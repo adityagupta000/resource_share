@@ -1,0 +1,76 @@
+export interface Profile {
+  id: string
+  name: string
+  email: string
+  roll_number: string | null
+  semester: number | null
+  branch: string | null
+  role: "student" | "admin" | "moderator"
+  profile_picture: string | null
+  reputation_score: number
+  created_at: string
+  last_login: string
+}
+
+export interface Resource {
+  id: string
+  title: string
+  description: string | null
+  category: "notes" | "pyq" | "assignment" | "books"
+  subject: string
+  semester: number | null
+  branch: string | null
+  file_url: string
+  file_size: number | null
+  file_type: string | null
+  uploaded_by: string
+  downloads: number
+  views: number
+  average_rating: number
+  tags: string[] | null
+  verified: boolean
+  created_at: string
+  updated_at: string
+  profiles?: Profile
+}
+
+export interface Rating {
+  id: string
+  resource_id: string
+  user_id: string
+  rating: number
+  comment: string | null
+  created_at: string
+  profiles?: Profile
+}
+
+export interface Assignment {
+  id: string
+  user_id: string
+  title: string
+  subject: string | null
+  description: string | null
+  due_date: string
+  priority: "low" | "medium" | "high"
+  status: "pending" | "in-progress" | "completed"
+  reminder_sent: boolean
+  created_at: string
+  completed_at: string | null
+}
+
+export interface Feedback {
+  id: string
+  user_id: string
+  type: "bug" | "feature" | "report" | "other"
+  subject: string
+  description: string
+  priority: "low" | "medium" | "high" | "critical"
+  status: "open" | "in-progress" | "resolved" | "closed"
+  resource_id: string | null
+  screenshot_url: string | null
+  admin_notes: string | null
+  created_at: string
+  updated_at: string
+  resolved_at: string | null
+  profiles?: Profile
+}
