@@ -1,0 +1,198 @@
+"use client"
+
+import type React from "react"
+
+import { useState } from "react"
+import { useRouter } from "next/navigation"
+import { createClient } from "@/lib/supabase/client"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { ArrowLeft, CheckSquare, Loader2 } from "lucide-react"
+import Link from "next/link"
+
+export default function CreateAssignmentPage() {
+  const router = useRouter()
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [formData, setFormData] = useState({
+    title: "",
+    subject: "",
+    description: "",
+    dueDate: "",
+    dueTime: "23:59",
+    priority: "medium",
+  })
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setIsLoading(true)
+    setError(null)
+
+    try {
+      const supabase = createClient()
+
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+
+      if (!user) {
+        throw new Error("You must be logged in to create an assignment")
+      }
+
+      // Combine date and time
+      const dueDateTime = new Date(`${formData.dueDate}T${formData.dueTime}:00`)
+
+      const { error: insertError } = await supabase.from("assignments").insert({
+        user_id: user.id,
+        title: formData.title,
+        subject: formData.subject || null,
+        description: formData.description || null,
+        due_date: dueDateTime.toISOString(),
+        priority: formData.priority,
+        status: "pending",
+      })
+
+      if (insertError) throw insertError
+
+      router.push("/assignments")
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create assignment")
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  // Get minimum date (today)
+  const today = new Date().toISOString().split("T")[0]
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-6">
+      <Button asChild variant="ghost" className="gap-2">
+        <Link href="/assignments">
+          <ArrowLeft className="h-4 w-4" />
+          Back to Assignments
+        </Link>
+      </Button>
+
+      <Card className="border-border/50 bg-card/50">
+        <CardHeader>
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
+              <CheckSquare className="h-5 w-5 text-primary" />
+            </div>
+            <div>
+              <CardTitle>Add Assignment</CardTitle>
+              <CardDescription>Track a new deadline or task</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSubmit} className="space-y-6">
+            {/* Title */}
+            <div className="space-y-2">
+              <Label htmlFor="title">Title</Label>
+              <Input
+                id="title"
+                placeholder="e.g., Data Structures Lab Report"
+                value={formData.title}
+                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                required
+                className="bg-background"
+              />
+            </div>
+
+            {/* Subject */}
+            <div className="space-y-2">
+              <Label htmlFor="subject">Subject (optional)</Label>
+              <Input
+                id="subject"
+                placeholder="e.g., Data Structures"
+                value={formData.subject}
+                onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
+                className="bg-background"
+              />
+            </div>
+
+            {/* Description */}
+            <div className="space-y-2">
+              <Label htmlFor="description">Description (optional)</Label>
+              <Textarea
+                id="description"
+                placeholder="Any additional details..."
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                rows={3}
+                className="bg-background"
+              />
+            </div>
+
+            {/* Due Date & Time */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="dueDate">Due Date</Label>
+                <Input
+                  id="dueDate"
+                  type="date"
+                  min={today}
+                  value={formData.dueDate}
+                  onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })}
+                  required
+                  className="bg-background"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="dueTime">Due Time</Label>
+                <Input
+                  id="dueTime"
+                  type="time"
+                  value={formData.dueTime}
+                  onChange={(e) => setFormData({ ...formData, dueTime: e.target.value })}
+                  className="bg-background"
+                />
+              </div>
+            </div>
+
+            {/* Priority */}
+            <div className="space-y-2">
+              <Label>Priority</Label>
+              <Select
+                value={formData.priority}
+                onValueChange={(value) => setFormData({ ...formData, priority: value })}
+              >
+                <SelectTrigger className="bg-background">
+                  <SelectValue placeholder="Select priority" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="low">Low</SelectItem>
+                  <SelectItem value="medium">Medium</SelectItem>
+                  <SelectItem value="high">High</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {error && <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
+
+            <Button type="submit" className="w-full" disabled={isLoading}>
+              {isLoading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Adding...
+                </>
+              ) : (
+                <>
+                  <CheckSquare className="mr-2 h-4 w-4" />
+                  Add Assignment
+                </>
+              )}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
