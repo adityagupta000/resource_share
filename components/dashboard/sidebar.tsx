@@ -1,0 +1,205 @@
+"use client"
+
+import Link from "next/link"
+import { usePathname, useRouter } from "next/navigation"
+import { cn } from "@/lib/utils"
+import {
+  BookOpen,
+  LayoutDashboard,
+  FileText,
+  CheckSquare,
+  User,
+  LogOut,
+  Menu,
+  X,
+  ShieldCheck,
+  MessageSquare,
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { useState, useEffect } from "react"
+import { createClient } from "@/lib/supabase/client"
+import type { Profile } from "@/lib/types"
+import { ThemeToggle } from "@/components/theme-toggle"
+
+const navigation = [
+  { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { name: "Resources", href: "/resources", icon: FileText },
+  { name: "Assignments", href: "/assignments", icon: CheckSquare },
+  { name: "Feedback", href: "/feedback", icon: MessageSquare },
+  { name: "Profile", href: "/profile", icon: User },
+]
+
+const adminNavigation = [{ name: "Admin Panel", href: "/admin", icon: ShieldCheck }]
+
+interface SidebarProps {
+  profile: Profile | null
+}
+
+export function Sidebar({ profile }: SidebarProps) {
+  const pathname = usePathname()
+  const router = useRouter()
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const [isCollapsed, setIsCollapsed] = useState(false)
+  const [isHovered, setIsHovered] = useState(false)
+
+  useEffect(() => {
+    const saved = localStorage.getItem("sidebar-collapsed")
+    if (saved) {
+      setIsCollapsed(saved === "true")
+    }
+  }, [])
+
+  const toggleCollapsed = () => {
+    const newState = !isCollapsed
+    setIsCollapsed(newState)
+    localStorage.setItem("sidebar-collapsed", String(newState))
+  }
+
+  const handleSignOut = async () => {
+    const supabase = createClient()
+    await supabase.auth.signOut()
+    router.push("/")
+  }
+
+  const isAdmin = profile?.role === "admin" || profile?.role === "moderator"
+
+  const SidebarContent = ({ collapsed = false }: { collapsed?: boolean }) => (
+    <div className="flex h-full flex-col">
+      {/* Logo */}
+      <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary">
+            <BookOpen className="h-5 w-5 text-sidebar-primary-foreground" />
+          </div>
+          {!collapsed && <span className="font-bold text-sidebar-foreground truncate">CampusConnect</span>}
+        </div>
+        {!collapsed && <ThemeToggle />}
+      </div>
+
+      {/* Navigation */}
+      <nav className="flex-1 space-y-1 p-3">
+        {navigation.map((item) => {
+          const isActive = pathname === item.href || pathname.startsWith(item.href + "/")
+          return (
+            <Link
+              key={item.name}
+              href={item.href}
+              onClick={() => setMobileOpen(false)}
+              className={cn(
+                "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                isActive
+                  ? "bg-sidebar-accent text-sidebar-primary"
+                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                collapsed && "justify-center",
+              )}
+              title={collapsed ? item.name : undefined}
+            >
+              <item.icon className="h-5 w-5 shrink-0" />
+              {!collapsed && <span className="truncate">{item.name}</span>}
+            </Link>
+          )
+        })}
+
+        {isAdmin && (
+          <>
+            <div className="my-2 border-t border-sidebar-border" />
+            {adminNavigation.map((item) => {
+              const isActive = pathname === item.href || pathname.startsWith(item.href + "/")
+              return (
+                <Link
+                  key={item.name}
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                    isActive
+                      ? "bg-sidebar-accent text-sidebar-primary"
+                      : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                    collapsed && "justify-center",
+                  )}
+                  title={collapsed ? item.name : undefined}
+                >
+                  <item.icon className="h-5 w-5 shrink-0" />
+                  {!collapsed && <span className="truncate">{item.name}</span>}
+                </Link>
+              )
+            })}
+          </>
+        )}
+      </nav>
+
+      {/* User section */}
+      <div className="border-t border-sidebar-border p-3">
+        {!collapsed && (
+          <div className="mb-3 flex items-center gap-3 rounded-lg bg-sidebar-accent px-3 py-2">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground">
+              {profile?.name?.charAt(0).toUpperCase() || "U"}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="truncate text-sm font-semibold text-sidebar-foreground">{profile?.name || "User"}</p>
+              <p className="truncate text-xs text-sidebar-primary">
+                {profile?.branch} - Sem {profile?.semester}
+              </p>
+            </div>
+          </div>
+        )}
+        <Button
+          variant="ghost"
+          className={cn(
+            "w-full justify-start gap-3 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground",
+            collapsed && "justify-center px-2",
+          )}
+          onClick={handleSignOut}
+          title={collapsed ? "Sign out" : undefined}
+        >
+          <LogOut className="h-5 w-5 shrink-0" />
+          {!collapsed && "Sign out"}
+        </Button>
+      </div>
+    </div>
+  )
+
+  return (
+    <>
+      {/* Mobile toggle */}
+      <Button
+        variant="ghost"
+        size="icon"
+        className="fixed left-4 top-4 z-50 rounded-lg bg-background hover:bg-accent md:hidden"
+        onClick={() => setMobileOpen(!mobileOpen)}
+      >
+        {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+      </Button>
+
+      {/* Mobile overlay */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-background/80 backdrop-blur-sm md:hidden"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+
+      {/* Mobile sidebar */}
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-50 w-64 transform border-r-2 border-sidebar-border bg-sidebar transition-transform duration-200 ease-in-out md:hidden",
+          mobileOpen ? "translate-x-0" : "-translate-x-full",
+        )}
+      >
+        <SidebarContent />
+      </aside>
+
+      {/* Desktop sidebar with collapse toggle */}
+      <aside
+        className={cn(
+          "hidden md:fixed md:inset-y-0 md:left-0 md:z-40 md:flex md:flex-col md:border-r-2 md:border-sidebar-border md:bg-sidebar md:transition-all md:duration-300 md:ease-in-out",
+          isHovered ? "md:w-64" : "md:w-16",
+        )}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+      >
+        <SidebarContent collapsed={!isHovered} />
+      </aside>
+    </>
+  )
+}
