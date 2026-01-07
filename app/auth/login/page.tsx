@@ -107,7 +107,7 @@ export default function LoginPage() {
               {isBlocked && (
                 <div className="mb-4 rounded-lg border border-destructive/50 bg-destructive/10 p-4">
                   <div className="flex gap-3">
-                    <AlertCircle className="h-5 w-5 text-destructive flex-shrink-0 mt-0.5" />
+                    <AlertCircle className="h-5 w-5 text-destructive mt-0.5" />
                     <div className="flex-1">
                       <h4 className="font-semibold text-destructive">
                         Account Temporarily Locked

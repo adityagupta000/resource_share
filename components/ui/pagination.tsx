@@ -1,26 +1,31 @@
 // components/ui/pagination.tsx
-"use client"
+"use client";
 
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select"
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react"
+} from "@/components/ui/select";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+} from "lucide-react";
 
 interface PaginationProps {
-  currentPage: number
-  totalPages: number
-  pageSize: number
-  totalItems: number
-  onPageChange: (page: number) => void
-  onPageSizeChange: (size: number) => void
-  pageSizeOptions?: number[]
-  showPageSizeSelector?: boolean
-  showPageInfo?: boolean
+  currentPage: number;
+  totalPages: number;
+  pageSize: number;
+  totalItems: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
+  pageSizeOptions?: number[];
+  showPageSizeSelector?: boolean;
+  showPageInfo?: boolean;
 }
 
 export function Pagination({
@@ -34,50 +39,50 @@ export function Pagination({
   showPageSizeSelector = true,
   showPageInfo = true,
 }: PaginationProps) {
-  const startItem = (currentPage - 1) * pageSize + 1
-  const endItem = Math.min(currentPage * pageSize, totalItems)
+  const startItem = (currentPage - 1) * pageSize + 1;
+  const endItem = Math.min(currentPage * pageSize, totalItems);
 
   const getPageNumbers = () => {
-    const pages: (number | "ellipsis")[] = []
-    const maxVisible = 7
+    const pages: (number | "ellipsis")[] = [];
+    const maxVisible = 7;
 
     if (totalPages <= maxVisible) {
       // Show all pages
       for (let i = 1; i <= totalPages; i++) {
-        pages.push(i)
+        pages.push(i);
       }
     } else {
       // Always show first page
-      pages.push(1)
+      pages.push(1);
 
       if (currentPage <= 3) {
         // Near start
         for (let i = 2; i <= 4; i++) {
-          pages.push(i)
+          pages.push(i);
         }
-        pages.push("ellipsis")
-        pages.push(totalPages)
+        pages.push("ellipsis");
+        pages.push(totalPages);
       } else if (currentPage >= totalPages - 2) {
         // Near end
-        pages.push("ellipsis")
+        pages.push("ellipsis");
         for (let i = totalPages - 3; i <= totalPages; i++) {
-          pages.push(i)
+          pages.push(i);
         }
       } else {
         // Middle
-        pages.push("ellipsis")
+        pages.push("ellipsis");
         for (let i = currentPage - 1; i <= currentPage + 1; i++) {
-          pages.push(i)
+          pages.push(i);
         }
-        pages.push("ellipsis")
-        pages.push(totalPages)
+        pages.push("ellipsis");
+        pages.push(totalPages);
       }
     }
 
-    return pages
-  }
+    return pages;
+  };
 
-  if (totalPages <= 1) return null
+  if (totalPages <= 1) return null;
 
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -95,8 +100,11 @@ export function Pagination({
         {showPageSizeSelector && (
           <div className="flex items-center gap-2">
             <span className="text-sm text-muted-foreground">Show</span>
-            <Select value={String(pageSize)} onValueChange={(v) => onPageSizeChange(Number(v))}>
-              <SelectTrigger className="w-[70px]">
+            <Select
+              value={String(pageSize)}
+              onValueChange={(v) => onPageSizeChange(Number(v))}
+            >
+              <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -138,7 +146,10 @@ export function Pagination({
           <div className="hidden sm:flex items-center gap-1">
             {getPageNumbers().map((page, index) =>
               page === "ellipsis" ? (
-                <span key={`ellipsis-${index}`} className="px-2 text-muted-foreground">
+                <span
+                  key={`ellipsis-${index}`}
+                  className="px-2 text-muted-foreground"
+                >
                   ...
                 </span>
               ) : (
@@ -184,7 +195,7 @@ export function Pagination({
         </div>
       </div>
     </div>
-  )
+  );
 }
 
 /**
@@ -195,17 +206,22 @@ export function LoadMoreButton({
   isLoading,
   hasMore,
 }: {
-  onLoadMore: () => void
-  isLoading: boolean
-  hasMore: boolean
+  onLoadMore: () => void;
+  isLoading: boolean;
+  hasMore: boolean;
 }) {
-  if (!hasMore) return null
+  if (!hasMore) return null;
 
   return (
     <div className="flex justify-center py-6">
-      <Button onClick={onLoadMore} disabled={isLoading} variant="outline" size="lg">
+      <Button
+        onClick={onLoadMore}
+        disabled={isLoading}
+        variant="outline"
+        size="lg"
+      >
         {isLoading ? "Loading..." : "Load More"}
       </Button>
     </div>
-  )
+  );
 }

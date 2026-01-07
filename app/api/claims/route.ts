@@ -1,30 +1,34 @@
-import { type NextRequest, NextResponse } from "next/server"
-import { createClient } from "@/lib/supabase/server"
-import { withRateLimit } from "@/lib/api-utils"
-import { revalidateTag } from "next/cache"
+import { type NextRequest, NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { withRateLimit } from "@/lib/api-utils";
+import { withCSRFProtection } from "@/lib/csrf";
+import { revalidateTag } from "next/cache";
 
-export async function POST(request: NextRequest) {
+const handlePOST = withCSRFProtection(async (request: NextRequest) => {
   // Rate limiting - 20 claims per minute per user
-  const rateLimit = await withRateLimit(request, "claims", 20)
+  const rateLimit = await withRateLimit(request, "claims", 20);
   if (!rateLimit.success) {
-    return rateLimit.response!
+    return rateLimit.response!;
   }
 
   try {
-    const supabase = await createClient()
+    const supabase = await createClient();
     const {
       data: { user },
-    } = await supabase.auth.getUser()
+    } = await supabase.auth.getUser();
 
     if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json()
-    const { item_id, claim_description } = body
+    const body = await request.json();
+    const { item_id, claim_description } = body;
 
     if (!item_id || !claim_description?.trim()) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 })
+      return NextResponse.json(
+        { error: "Missing required fields" },
+        { status: 400 }
+      );
     }
 
     // Insert claim
@@ -37,17 +41,22 @@ export async function POST(request: NextRequest) {
         claim_status: "pending",
       })
       .select()
-      .single()
+      .single();
 
-    if (claimError) throw claimError
+    if (claimError) throw claimError;
 
     // Revalidate cache
-    revalidateTag("lost_items")
-    revalidateTag(`lost-item-${item_id}`)
+    revalidateTag("lost_items", {});
+    revalidateTag(`lost-item-${item_id}`, {});
 
-    return NextResponse.json(claim, { status: 201 })
+    return NextResponse.json(claim, { status: 201 });
   } catch (error: any) {
-    console.error("[API] Claim error:", error)
-    return NextResponse.json({ error: error.message || "Internal server error" }, { status: 500 })
+    console.error("[API] Claim error:", error);
+    return NextResponse.json(
+      { error: error.message || "Internal server error" },
+      { status: 500 }
+    );
   }
-}
+});
+
+export { handlePOST as POST };
