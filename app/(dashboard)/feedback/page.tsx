@@ -1,12 +1,13 @@
-// app/(dashboard)/feedback/page.tsx - FIXED
 import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { FeedbackList } from "@/components/feedback/feedback-list";
 import { FeedbackFilters } from "@/components/feedback/feedback-filters";
+import { FeedbackSkeleton } from "@/components/skeletons/feedback-skeleton";
+import { Suspense } from "react";
 
-export default async function FeedbackPage({
+async function FeedbackContent({
   searchParams,
 }: {
   searchParams: Promise<{ type?: string; status?: string }>;
@@ -39,20 +40,20 @@ export default async function FeedbackPage({
       .from("feedback")
       .select(
         `
-      id,
-      user_id,
-      type,
-      subject,
-      description,
-      priority,
-      status,
-      resource_id,
-      screenshot_url,
-      created_at,
-      updated_at,
-      resolved_at,
-      profiles(name, email)
-    `
+        id,
+        user_id,
+        type,
+        subject,
+        description,
+        priority,
+        status,
+        resource_id,
+        screenshot_url,
+        created_at,
+        updated_at,
+        resolved_at,
+        profiles(name, email)
+      `
       )
       .eq("user_id", user?.id)
       .order("created_at", { ascending: false });
@@ -66,7 +67,7 @@ export default async function FeedbackPage({
     query = query.eq("status", params.status);
   }
 
-  const { data: feedback, error } = await query;
+  const { data: feedback } = await query;
 
   return (
     <div className="space-y-6">
@@ -88,11 +89,21 @@ export default async function FeedbackPage({
         </Button>
       </div>
 
-      {/* Filters */}
       <FeedbackFilters />
 
-      {/* Feedback List */}
       <FeedbackList feedback={feedback || []} isAdmin={isAdmin} />
     </div>
+  );
+}
+
+export default function FeedbackPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ type?: string; status?: string }>;
+}) {
+  return (
+    <Suspense fallback={<FeedbackSkeleton />}>
+      <FeedbackContent searchParams={searchParams} />
+    </Suspense>
   );
 }

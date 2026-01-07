@@ -1,24 +1,28 @@
-import { createClient } from "@/lib/supabase/server"
-import { getCachedProfile, getCachedDashboardStats } from "@/lib/cache"
-import { StatsCards } from "@/components/dashboard/stats-cards"
-import { RecentActivity } from "@/components/dashboard/recent-activity"
-import { QuickActions } from "@/components/dashboard/quick-actions"
-import { UpcomingDeadlines } from "@/components/dashboard/upcoming-deadlines"
+import { createClient } from "@/lib/supabase/server";
+import { getCachedProfile, getCachedDashboardStats } from "@/lib/cache";
+import { StatsCards } from "@/components/dashboard/stats-cards";
+import { RecentActivity } from "@/components/dashboard/recent-activity";
+import { QuickActions } from "@/components/dashboard/quick-actions";
+import { UpcomingDeadlines } from "@/components/dashboard/upcoming-deadlines";
+import { DashboardSkeleton } from "@/components/skeletons/dashboard-skeleton";
+import { Suspense } from "react";
 
-export const revalidate = 60 // Revalidate every minute
+export const revalidate = 60;
 
-export default async function DashboardPage() {
-  const supabase = await createClient()
+async function DashboardContent() {
+  const supabase = await createClient();
 
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await supabase.auth.getUser();
 
-  if (!user) return null
+  if (!user) return null;
 
-  const [profile, stats] = await Promise.all([getCachedProfile(user.id), getCachedDashboardStats(user.id)])
+  const [profile, stats] = await Promise.all([
+    getCachedProfile(supabase, user.id),
+    getCachedDashboardStats(supabase, user.id),
+  ]);
 
-  // Fetch recent activity (not cached as it changes frequently)
   const [{ data: resources }, { data: assignments }] = await Promise.all([
     supabase
       .from("resources")
@@ -26,8 +30,13 @@ export default async function DashboardPage() {
       .eq("uploaded_by", user.id)
       .order("created_at", { ascending: false })
       .limit(5),
-    supabase.from("assignments").select("*").eq("user_id", user.id).order("due_date", { ascending: true }).limit(10),
-  ])
+    supabase
+      .from("assignments")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("due_date", { ascending: true })
+      .limit(5),
+  ]);
 
   return (
     <div className="space-y-8">
@@ -41,13 +50,14 @@ export default async function DashboardPage() {
         </p>
       </div>
 
-      {/* Stats */}
       <StatsCards stats={stats} />
 
-      {/* Main content grid */}
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2 space-y-6">
-          <RecentActivity resources={resources || []} assignments={assignments || []} />
+          <RecentActivity
+            resources={resources || []}
+            assignments={assignments || []}
+          />
           <UpcomingDeadlines assignments={assignments || []} />
         </div>
         <div>
@@ -55,5 +65,13 @@ export default async function DashboardPage() {
         </div>
       </div>
     </div>
-  )
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={<DashboardSkeleton />}>
+      <DashboardContent />
+    </Suspense>
+  );
 }
