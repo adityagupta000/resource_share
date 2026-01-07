@@ -1,4 +1,5 @@
 import { unstable_cache } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   escapeLikePattern,
   sanitizeSearchQuery,
@@ -36,18 +37,24 @@ export const CACHE_TAGS_EXTENDED = {
   MESSAGES: "messages",
 };
 
-// Cached resource queries
-export const getCachedResources = (filters: {
-  category?: string;
-  semester?: string;
-  branch?: string;
-  search?: string;
-}) => {
+// ============================================
+// FIXED: All cache functions now accept supabase client
+// ============================================
+
+export const getCachedResources = async (
+  supabase: SupabaseClient,
+  filters: {
+    category?: string;
+    semester?: string;
+    branch?: string;
+    search?: string;
+  }
+) => {
   // Sanitize inputs BEFORE caching
   const sanitizedFilters = {
     category: validateCategory(filters.category, RESOURCE_CATEGORIES),
     semester: sanitizeInteger(filters.semester, 1, 8),
-    branch: filters.branch?.trim().slice(0, 50), // Basic sanitization
+    branch: filters.branch?.trim().slice(0, 50),
     search: sanitizeSearchQuery(filters.search),
   };
 
@@ -55,9 +62,6 @@ export const getCachedResources = (filters: {
 
   return unstable_cache(
     async () => {
-      const { createClient } = await import("@/lib/supabase/server");
-      const supabase = await createClient();
-
       let query = supabase
         .from("resources")
         .select("*, profiles(name, profile_picture)")
@@ -94,7 +98,10 @@ export const getCachedResources = (filters: {
 };
 
 // Cached resource by ID
-export const getCachedResourceById = (id: string) => {
+export const getCachedResourceById = async (
+  supabase: SupabaseClient,
+  id: string
+) => {
   // Validate UUID format
   const uuidRegex =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -104,9 +111,6 @@ export const getCachedResourceById = (id: string) => {
 
   return unstable_cache(
     async () => {
-      const { createClient } = await import("@/lib/supabase/server");
-      const supabase = await createClient();
-
       const { data, error } = await supabase
         .from("resources")
         .select("*, profiles(name, profile_picture, email)")
@@ -125,7 +129,8 @@ export const getCachedResourceById = (id: string) => {
 };
 
 // Cached user assignments
-export const getCachedUserAssignments = (
+export const getCachedUserAssignments = async (
+  supabase: SupabaseClient,
   userId: string,
   filters: {
     status?: string;
@@ -136,9 +141,6 @@ export const getCachedUserAssignments = (
 
   return unstable_cache(
     async () => {
-      const { createClient } = await import("@/lib/supabase/server");
-      const supabase = await createClient();
-
       let query = supabase
         .from("assignments")
         .select("*")
@@ -162,12 +164,12 @@ export const getCachedUserAssignments = (
 };
 
 // Cached user profile
-export const getCachedProfile = (userId: string) => {
+export const getCachedProfile = async (
+  supabase: SupabaseClient,
+  userId: string
+) => {
   return unstable_cache(
     async () => {
-      const { createClient } = await import("@/lib/supabase/server");
-      const supabase = await createClient();
-
       const { data, error } = await supabase
         .from("profiles")
         .select("*")
@@ -186,12 +188,12 @@ export const getCachedProfile = (userId: string) => {
 };
 
 // Cached dashboard stats
-export const getCachedDashboardStats = (userId: string) => {
+export const getCachedDashboardStats = async (
+  supabase: SupabaseClient,
+  userId: string
+) => {
   return unstable_cache(
     async () => {
-      const { createClient } = await import("@/lib/supabase/server");
-      const supabase = await createClient();
-
       const [{ count: resourceCount }, { data: assignments }] =
         await Promise.all([
           supabase
@@ -225,7 +227,8 @@ export const getCachedDashboardStats = (userId: string) => {
 };
 
 // Ultra-fast cached lost items with prefix search
-export const getCachedLostItems = (
+export const getCachedLostItems = async (
+  supabase: SupabaseClient,
   filters: {
     status?: string;
     category?: string;
@@ -245,9 +248,6 @@ export const getCachedLostItems = (
 
   return unstable_cache(
     async () => {
-      const { createClient } = await import("@/lib/supabase/server");
-      const supabase = await createClient();
-
       let query = supabase
         .from("lost_items")
         .select("*, profiles(name, profile_picture, reputation_score)")
@@ -287,12 +287,12 @@ export const getCachedLostItems = (
 };
 
 // Ultra-fast cached single lost item
-export const getCachedLostItemById = (id: string) => {
+export const getCachedLostItemById = async (
+  supabase: SupabaseClient,
+  id: string
+) => {
   return unstable_cache(
     async () => {
-      const { createClient } = await import("@/lib/supabase/server");
-      const supabase = await createClient();
-
       const { data, error } = await supabase
         .from("lost_items")
         .select("*, profiles(name, email, profile_picture, reputation_score)")
@@ -311,12 +311,12 @@ export const getCachedLostItemById = (id: string) => {
 };
 
 // Cached user's lost items
-export const getCachedUserLostItems = (userId: string) => {
+export const getCachedUserLostItems = async (
+  supabase: SupabaseClient,
+  userId: string
+) => {
   return unstable_cache(
     async () => {
-      const { createClient } = await import("@/lib/supabase/server");
-      const supabase = await createClient();
-
       const { data, error } = await supabase
         .from("lost_items")
         .select("*")
@@ -335,12 +335,12 @@ export const getCachedUserLostItems = (userId: string) => {
 };
 
 // Cached claims for user
-export const getCachedUserClaims = (userId: string) => {
+export const getCachedUserClaims = async (
+  supabase: SupabaseClient,
+  userId: string
+) => {
   return unstable_cache(
     async () => {
-      const { createClient } = await import("@/lib/supabase/server");
-      const supabase = await createClient();
-
       const { data, error } = await supabase
         .from("claims")
         .select(
@@ -361,12 +361,13 @@ export const getCachedUserClaims = (userId: string) => {
 };
 
 // Cached messages for item
-export const getCachedItemMessages = (itemId: string, userId: string) => {
+export const getCachedItemMessages = async (
+  supabase: SupabaseClient,
+  itemId: string,
+  userId: string
+) => {
   return unstable_cache(
     async () => {
-      const { createClient } = await import("@/lib/supabase/server");
-      const supabase = await createClient();
-
       const { data, error } = await supabase
         .from("item_messages")
         .select("*, profiles(name, profile_picture)")

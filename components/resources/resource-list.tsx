@@ -16,7 +16,6 @@ import type { Resource } from "@/lib/types";
 import { formatDistanceToNow } from "date-fns";
 import Link from "next/link";
 import { useCursorPagination } from "@/hooks/use-pagination";
-import { Pagination } from "@/components/ui/pagination";
 
 interface ResourceListProps {
   resources: (Resource & {
@@ -38,7 +37,7 @@ const categoryLabels: Record<string, string> = {
   books: "Book",
 };
 
-export function ResourceListPaginated({ resources }: ResourceListProps) {
+export function ResourceList({ resources }: ResourceListProps) {
   const {
     paginatedItems,
     currentPage,
@@ -54,7 +53,7 @@ export function ResourceListPaginated({ resources }: ResourceListProps) {
 
   if (resources.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 p-12">
+      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border p-12">
         <FileText className="h-12 w-12 text-muted-foreground/50" />
         <h3 className="mt-4 text-lg font-semibold">No resources found</h3>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -96,7 +95,7 @@ export function ResourceListPaginated({ resources }: ResourceListProps) {
                   href={`/resources/preview/${resource.id}`}
                   className="block"
                 >
-                  <h3 className="line-clamp-2 font-semibold group-hover:text-primary transition-colors">
+                  <h3 className="line-clamp-2 font-semibold transition-colors group-hover:text-primary">
                     {resource.title}
                   </h3>
                 </Link>
@@ -107,12 +106,12 @@ export function ResourceListPaginated({ resources }: ResourceListProps) {
 
               <div className="mt-3 flex flex-wrap gap-2">
                 {resource.semester && (
-                  <Badge variant="secondary" className="text-xs rounded-full">
+                  <Badge variant="secondary" className="rounded-full text-xs">
                     Sem {resource.semester}
                   </Badge>
                 )}
                 {resource.branch && (
-                  <Badge variant="secondary" className="text-xs rounded-full">
+                  <Badge variant="secondary" className="rounded-full text-xs">
                     {resource.branch}
                   </Badge>
                 )}
@@ -136,7 +135,7 @@ export function ResourceListPaginated({ resources }: ResourceListProps) {
               <div className="mt-4 flex items-center justify-between border-t border-border/50 pt-4">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <User className="h-3 w-3" />
-                  <span className="truncate ">
+                  <span className=" truncate">
                     {resource.profiles?.name || "Anonymous"}
                   </span>
                 </div>
@@ -151,8 +150,8 @@ export function ResourceListPaginated({ resources }: ResourceListProps) {
               <Button
                 asChild
                 variant="outline"
-                className="mt-3 w-full rounded-lg bg-transparent"
                 size="sm"
+                className="mt-3 w-full rounded-lg bg-transparent"
               >
                 <Link href={`/resources/preview/${resource.id}`}>
                   <ExternalLink className="mr-2 h-3 w-3" />
@@ -165,14 +164,32 @@ export function ResourceListPaginated({ resources }: ResourceListProps) {
       </div>
 
       {/* Pagination */}
-      <Pagination
-        currentPage={currentPage}
-        totalPages={totalPages}
-        pageSize={pageSize}
-        totalItems={resources.length}
-        onPageChange={setPage}
-        onPageSizeChange={setPageSize}
-      />
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-muted-foreground">
+            Showing {startIndex + 1} to {endIndex} of {resources.length}{" "}
+            resources
+          </p>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage(currentPage - 1)}
+              disabled={currentPage === 1}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage(currentPage + 1)}
+              disabled={currentPage === totalPages}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

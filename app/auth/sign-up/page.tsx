@@ -1,20 +1,44 @@
-"use client"
+"use client";
 
-import type React from "react"
-import { createClient } from "@/lib/supabase/client"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import Link from "next/link"
-import { useRouter } from "next/navigation"
-import { useState } from "react"
-import { BookOpen, Loader2 } from "lucide-react"
-import { validatePasswordStrength, checkPasswordRequirements } from "@/lib/auth/password-validation"
+import type React from "react";
+import { createClient } from "@/lib/supabase/client";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { BookOpen, Loader2 } from "lucide-react";
+import {
+  validatePasswordStrength,
+  checkPasswordRequirements,
+} from "@/lib/auth/password-validation";
 
-const BRANCHES = ["CSE", "ECE", "EEE", "ME", "CE", "IT", "AI/ML", "Data Science"]
-const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8]
+const BRANCHES = [
+  "CSE",
+  "ECE",
+  "EEE",
+  "ME",
+  "CE",
+  "IT",
+  "AI/ML",
+  "Data Science",
+];
+const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
 export default function SignUpPage() {
   const [formData, setFormData] = useState({
@@ -25,61 +49,82 @@ export default function SignUpPage() {
     rollNumber: "",
     semester: "",
     branch: "",
-  })
-  const [error, setError] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
-  const [passwordStrength, setPasswordStrength] = useState<any>(null)
-  const router = useRouter()
+  });
+  const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [passwordStrength, setPasswordStrength] = useState<any>(null);
+  const router = useRouter();
 
   const handlePasswordChange = (value: string) => {
-    setFormData({ ...formData, password: value })
-    const strength = validatePasswordStrength(value)
-    setPasswordStrength(strength)
-  }
+    setFormData({ ...formData, password: value });
+    const strength = validatePasswordStrength(value);
+    setPasswordStrength(strength);
+  };
 
   const handleSignUp = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const supabase = createClient()
-    setIsLoading(true)
-    setError(null)
+    e.preventDefault();
+    const supabase = createClient();
+    setIsLoading(true);
+    setError(null);
 
     if (formData.password !== formData.repeatPassword) {
-      setError("Passwords do not match")
-      setIsLoading(false)
-      return
+      setError("Passwords do not match");
+      setIsLoading(false);
+      return;
     }
 
-    const strength = validatePasswordStrength(formData.password)
+    const strength = validatePasswordStrength(formData.password);
     if (!strength.isValid) {
-      setError(`Password requirements: ${strength.feedback.join(", ")}`)
-      setIsLoading(false)
-      return
+      setError(`Password requirements: ${strength.feedback.join(", ")}`);
+      setIsLoading(false);
+      return;
     }
 
     try {
-      const { error } = await supabase.auth.signUp({
+      const { data, error } = await supabase.auth.signUp({
         email: formData.email,
         password: formData.password,
         options: {
-          emailRedirectTo: process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL || `${window.location.origin}/dashboard`,
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
           data: {
             name: formData.name,
             roll_number: formData.rollNumber,
-            semester: formData.semester ? Number.parseInt(formData.semester) : null,
+            semester: formData.semester
+              ? Number.parseInt(formData.semester)
+              : null,
             branch: formData.branch,
           },
         },
-      })
-      if (error) throw error
-      router.push("/auth/sign-up-success")
-    } catch (error: unknown) {
-      setError(error instanceof Error ? error.message : "An error occurred")
-    } finally {
-      setIsLoading(false)
-    }
-  }
+      });
 
-  const passwordReqs = checkPasswordRequirements(formData.password)
+      if (error) {
+        if (error.message.includes("already registered")) {
+          throw new Error(
+            "This email is already registered. Please login instead."
+          );
+        }
+        throw error;
+      }
+
+      if (data.user && !data.user.confirmed_at) {
+        console.log("Confirmation email sent to:", formData.email);
+        router.push("/auth/sign-up-success");
+      } else {
+        router.push("/dashboard");
+      }
+    } catch (error: unknown) {
+      console.error("Sign-up error:", error);
+      setError(
+        error instanceof Error
+          ? error.message
+          : "An error occurred during sign-up"
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const passwordReqs = checkPasswordRequirements(formData.password);
 
   return (
     <div className="flex min-h-svh w-full items-center justify-center bg-background p-6 md:p-10">
@@ -92,13 +137,17 @@ export default function SignUpPage() {
               </div>
               <span className="text-xl font-bold">CampusConnect</span>
             </Link>
-            <p className="text-sm text-muted-foreground">Your Campus, Connected</p>
+            <p className="text-sm text-muted-foreground">
+              Your Campus, Connected
+            </p>
           </div>
 
           <Card className="border-border/50">
             <CardHeader className="text-center">
               <CardTitle className="text-2xl">Create an account</CardTitle>
-              <CardDescription>Join your campus community today</CardDescription>
+              <CardDescription>
+                Join your campus community today
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={handleSignUp}>
@@ -111,7 +160,9 @@ export default function SignUpPage() {
                       placeholder="John Doe"
                       required
                       value={formData.name}
-                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      onChange={(e) =>
+                        setFormData({ ...formData, name: e.target.value })
+                      }
                       className="bg-background"
                     />
                   </div>
@@ -124,7 +175,9 @@ export default function SignUpPage() {
                       placeholder="your.email@college.edu"
                       required
                       value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                      onChange={(e) =>
+                        setFormData({ ...formData, email: e.target.value })
+                      }
                       className="bg-background"
                     />
                   </div>
@@ -136,7 +189,9 @@ export default function SignUpPage() {
                       type="text"
                       placeholder="21CSE001"
                       value={formData.rollNumber}
-                      onChange={(e) => setFormData({ ...formData, rollNumber: e.target.value })}
+                      onChange={(e) =>
+                        setFormData({ ...formData, rollNumber: e.target.value })
+                      }
                       className="bg-background"
                     />
                   </div>
@@ -146,7 +201,9 @@ export default function SignUpPage() {
                       <Label htmlFor="semester">Semester</Label>
                       <Select
                         value={formData.semester}
-                        onValueChange={(value) => setFormData({ ...formData, semester: value })}
+                        onValueChange={(value) =>
+                          setFormData({ ...formData, semester: value })
+                        }
                       >
                         <SelectTrigger className="bg-background">
                           <SelectValue placeholder="Select" />
@@ -165,7 +222,9 @@ export default function SignUpPage() {
                       <Label htmlFor="branch">Branch</Label>
                       <Select
                         value={formData.branch}
-                        onValueChange={(value) => setFormData({ ...formData, branch: value })}
+                        onValueChange={(value) =>
+                          setFormData({ ...formData, branch: value })
+                        }
                       >
                         <SelectTrigger className="bg-background">
                           <SelectValue placeholder="Select" />
@@ -203,8 +262,8 @@ export default function SignUpPage() {
                                   ? i < 2
                                     ? "bg-red-500"
                                     : i < 4
-                                      ? "bg-yellow-500"
-                                      : "bg-green-500"
+                                    ? "bg-yellow-500"
+                                    : "bg-green-500"
                                   : "bg-muted"
                               }`}
                             />
@@ -213,21 +272,27 @@ export default function SignUpPage() {
                         <div className="text-xs space-y-1">
                           <p
                             className={
-                              passwordReqs.hasMinLength ? "text-green-600 dark:text-green-400" : "text-muted-foreground"
+                              passwordReqs.hasMinLength
+                                ? "text-green-600 dark:text-green-400"
+                                : "text-muted-foreground"
                             }
                           >
                             ✓ 8+ characters
                           </p>
                           <p
                             className={
-                              passwordReqs.hasUppercase ? "text-green-600 dark:text-green-400" : "text-muted-foreground"
+                              passwordReqs.hasUppercase
+                                ? "text-green-600 dark:text-green-400"
+                                : "text-muted-foreground"
                             }
                           >
                             ✓ Uppercase letters
                           </p>
                           <p
                             className={
-                              passwordReqs.hasNumber ? "text-green-600 dark:text-green-400" : "text-muted-foreground"
+                              passwordReqs.hasNumber
+                                ? "text-green-600 dark:text-green-400"
+                                : "text-muted-foreground"
                             }
                           >
                             ✓ Numbers
@@ -253,12 +318,21 @@ export default function SignUpPage() {
                       type="password"
                       required
                       value={formData.repeatPassword}
-                      onChange={(e) => setFormData({ ...formData, repeatPassword: e.target.value })}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          repeatPassword: e.target.value,
+                        })
+                      }
                       className="bg-background"
                     />
                   </div>
 
-                  {error && <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
+                  {error && (
+                    <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
+                      {error}
+                    </div>
+                  )}
 
                   <Button type="submit" className="w-full" disabled={isLoading}>
                     {isLoading ? (
@@ -273,7 +347,10 @@ export default function SignUpPage() {
                 </div>
                 <div className="mt-4 text-center text-sm">
                   Already have an account?{" "}
-                  <Link href="/auth/login" className="font-medium text-primary underline-offset-4 hover:underline">
+                  <Link
+                    href="/auth/login"
+                    className="font-medium text-primary underline-offset-4 hover:underline"
+                  >
                     Sign in
                   </Link>
                 </div>
@@ -283,5 +360,5 @@ export default function SignUpPage() {
         </div>
       </div>
     </div>
-  )
+  );
 }
