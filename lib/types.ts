@@ -74,3 +74,42 @@ export interface Feedback {
   resolved_at: string | null
   profiles?: Profile
 }
+
+export interface LostItem {
+  id: string
+  user_id: string
+  title: string
+  description: string
+  category: string
+  location: string
+  item_image_url: string | null
+  status: "lost" | "found" | "claimed"
+  date_lost: string | null
+  reward_offered: string | null
+  created_at: string
+  updated_at: string
+  profiles?: Profile
+}
+
+export interface Claim {
+  id: string
+  item_id: string
+  claimer_id: string
+  claim_status: "pending" | "approved" | "rejected"
+  claim_description: string | null
+  claimed_at: string
+  resolved_at: string | null
+  profiles?: Profile
+  lost_items?: LostItem
+}
+
+export interface ItemMessage {
+  id: string
+  item_id: string
+  sender_id: string
+  receiver_id: string
+  message_text: string
+  is_read: boolean
+  sent_at: string
+  profiles?: Profile
+}

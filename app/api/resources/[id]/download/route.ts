@@ -1,0 +1,41 @@
+import { createClient } from "@/lib/supabase/server"
+import { type NextRequest, NextResponse } from "next/server"
+
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const { id } = await params
+    const supabase = await createClient()
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }
+
+    // Fetch resource
+    const { data: resource, error: fetchError } = await supabase
+      .from("resources")
+      .select("file_url, file_name, downloads")
+      .eq("id", id)
+      .single()
+
+    if (fetchError || !resource) {
+      return NextResponse.json({ error: "Resource not found" }, { status: 404 })
+    }
+
+    await supabase
+      .from("resources")
+      .update({ downloads: (resource.downloads || 0) + 1 })
+      .eq("id", id)
+
+    return NextResponse.json({
+      url: resource.file_url,
+      fileName: resource.file_name || "resource",
+    })
+  } catch (error) {
+    console.error("[v0] Download Error:", error)
+    return NextResponse.json({ error: "Failed to process download" }, { status: 500 })
+  }
+}

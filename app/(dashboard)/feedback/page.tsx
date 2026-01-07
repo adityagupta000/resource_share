@@ -1,42 +1,72 @@
-import { createClient } from "@/lib/supabase/server"
-import { Button } from "@/components/ui/button"
-import { Plus } from "lucide-react"
-import Link from "next/link"
-import { FeedbackList } from "@/components/feedback/feedback-list"
-import { FeedbackFilters } from "@/components/feedback/feedback-filters"
+// app/(dashboard)/feedback/page.tsx - FIXED
+import { createClient } from "@/lib/supabase/server";
+import { Button } from "@/components/ui/button";
+import { Plus } from "lucide-react";
+import Link from "next/link";
+import { FeedbackList } from "@/components/feedback/feedback-list";
+import { FeedbackFilters } from "@/components/feedback/feedback-filters";
 
 export default async function FeedbackPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string; status?: string }>
+  searchParams: Promise<{ type?: string; status?: string }>;
 }) {
-  const params = await searchParams
-  const supabase = await createClient()
+  const params = await searchParams;
+  const supabase = await createClient();
 
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await supabase.auth.getUser();
 
   // Get user profile to check if admin
-  const { data: profile } = await supabase.from("profiles").select("*").eq("id", user?.id).single()
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", user?.id)
+    .single();
 
-  const isAdmin = profile?.role === "admin" || profile?.role === "moderator"
+  const isAdmin = profile?.role === "admin" || profile?.role === "moderator";
 
-  // Build query - admins see all, users see only their own
-  let query = supabase.from("feedback").select("*, profiles(name, email)").order("created_at", { ascending: false })
+  let query;
 
-  if (!isAdmin) {
-    query = query.eq("user_id", user?.id)
+  if (isAdmin) {
+    query = supabase
+      .from("feedback")
+      .select("*, profiles(name, email)")
+      .order("created_at", { ascending: false });
+  } else {
+    query = supabase
+      .from("feedback")
+      .select(
+        `
+      id,
+      user_id,
+      type,
+      subject,
+      description,
+      priority,
+      status,
+      resource_id,
+      screenshot_url,
+      created_at,
+      updated_at,
+      resolved_at,
+      profiles(name, email)
+    `
+      )
+      .eq("user_id", user?.id)
+      .order("created_at", { ascending: false });
   }
 
   if (params.type) {
-    query = query.eq("type", params.type)
-  }
-  if (params.status) {
-    query = query.eq("status", params.status)
+    query = query.eq("type", params.type);
   }
 
-  const { data: feedback } = await query
+  if (params.status) {
+    query = query.eq("status", params.status);
+  }
+
+  const { data: feedback, error } = await query;
 
   return (
     <div className="space-y-6">
@@ -45,7 +75,9 @@ export default async function FeedbackPage({
         <div>
           <h1 className="text-2xl font-bold md:text-3xl">Feedback & Reports</h1>
           <p className="text-muted-foreground">
-            {isAdmin ? "Manage user feedback and reports." : "Submit feedback or report issues."}
+            {isAdmin
+              ? "Manage user feedback and reports."
+              : "Submit feedback or report issues."}
           </p>
         </div>
         <Button asChild>
@@ -62,5 +94,5 @@ export default async function FeedbackPage({
       {/* Feedback List */}
       <FeedbackList feedback={feedback || []} isAdmin={isAdmin} />
     </div>
-  )
+  );
 }

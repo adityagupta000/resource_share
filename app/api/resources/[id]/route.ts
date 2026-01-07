@@ -1,88 +1,192 @@
-import { type NextRequest, NextResponse } from "next/server"
-import { createClient } from "@/lib/supabase/server"
-import { withAuth } from "@/lib/api-utils"
-import { revalidateTag } from "next/cache"
-import { CACHE_TAGS } from "@/lib/cache"
+// app/api/resources/[id]/route.ts - FIXED
+import { type NextRequest, NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { withAuth } from "@/lib/api-utils";
+import { withCSRFProtection } from "@/lib/csrf";
+import { revalidateTag } from "next/cache";
+import { CACHE_TAGS } from "@/lib/cache";
+import {
+  verifyResourceOwnershipOrAdmin,
+  AuthorizationError,
+  validateUUID,
+} from "@/lib/authorization";
 
-// GET /api/resources/:id - Get single resource
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
+// GET /api/resources/:id - Get single resource (public read)
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
 
   try {
-    const supabase = await createClient()
+    validateUUID(id);
+
+    const supabase = await createClient();
 
     const { data, error } = await supabase
       .from("resources")
       .select("*, profiles(name, profile_picture, email)")
       .eq("id", id)
-      .single()
+      .single();
 
-    if (error) throw error
+    if (error || !data) {
+      return NextResponse.json(
+        { error: "Resource not found" },
+        { status: 404 }
+      );
+    }
 
-    // Increment view count asynchronously (don't wait)
+    // ✅ Increment view count asynchronously (fire and forget)
     supabase
       .from("resources")
       .update({ views: (data.views || 0) + 1 })
       .eq("id", id)
-      .then(() => revalidateTag(`resource-${id}`))
+      .then(
+        () => revalidateTag(`resource-${id}`, "default"),
+        (err) => console.error("Failed to increment views:", err)
+      );
 
-    return NextResponse.json(data)
+    return NextResponse.json(data);
   } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: error.message.includes("not found") ? 404 : 500 })
+    console.error("[API] Resource fetch error:", error);
+    return NextResponse.json(
+      { error: "Failed to fetch resource" },
+      { status: 500 }
+    );
   }
 }
 
-// PATCH /api/resources/:id - Update resource
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
+const handlePATCH = withCSRFProtection(
+  async (
+    request: NextRequest,
+    { params }: { params: Promise<{ id: string }> }
+  ) => {
+    const { id } = await params;
 
-  return withAuth(async (userId, supabase) => {
-    const body = await request.json()
+    return withAuth(async (userId, supabase) => {
+      try {
+        validateUUID(id);
 
-    // Check ownership
-    const { data: resource } = await supabase.from("resources").select("uploaded_by").eq("id", id).single()
+        await verifyResourceOwnershipOrAdmin(supabase, userId, id);
 
-    if (!resource || resource.uploaded_by !== userId) {
-      throw new Error("Forbidden")
-    }
+        const body = await request.json();
 
-    const { data, error } = await supabase.from("resources").update(body).eq("id", id).select().single()
+        // Validate allowed fields for update
+        const allowedFields = [
+          "title",
+          "description",
+          "category",
+          "subject",
+          "semester",
+          "branch",
+          "tags",
+        ];
 
-    if (error) throw error
+        const updateData: any = {};
+        for (const field of allowedFields) {
+          if (body[field] !== undefined) {
+            updateData[field] = body[field];
+          }
+        }
 
-    // Revalidate cache
-    revalidateTag(CACHE_TAGS.RESOURCES)
-    revalidateTag(`resource-${id}`)
+        if (Object.keys(updateData).length === 0) {
+          return NextResponse.json(
+            { error: "No valid fields to update" },
+            { status: 400 }
+          );
+        }
 
-    return { success: true, data }
-  })
-}
+        const { data, error } = await supabase
+          .from("resources")
+          .update(updateData)
+          .eq("id", id)
+          .select()
+          .single();
 
-// DELETE /api/resources/:id - Delete resource
-export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
+        if (error) throw error;
 
-  return withAuth(async (userId, supabase) => {
-    // Check ownership or admin
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).single()
+        revalidateTag(CACHE_TAGS.RESOURCES, "default");
+        revalidateTag(`resource-${id}`, "default");
 
-    const { data: resource } = await supabase.from("resources").select("uploaded_by").eq("id", id).single()
+        return NextResponse.json({ success: true, data });
+      } catch (error) {
+        if (error instanceof AuthorizationError) {
+          return NextResponse.json(
+            { error: "Resource not found or access denied" },
+            { status: 404 }
+          );
+        }
 
-    const isOwner = resource?.uploaded_by === userId
-    const isAdmin = profile?.role === "admin" || profile?.role === "moderator"
+        console.error("[API] Resource update error:", error);
+        return NextResponse.json(
+          { error: "Failed to update resource" },
+          { status: 500 }
+        );
+      }
+    });
+  }
+);
 
-    if (!isOwner && !isAdmin) {
-      throw new Error("Forbidden")
-    }
+// ✅ DELETE /api/resources/:id - Delete resource (CSRF Protected)
+const handleDELETE = withCSRFProtection(
+  async (
+    request: NextRequest,
+    { params }: { params: Promise<{ id: string }> }
+  ) => {
+    const { id } = await params;
 
-    const { error } = await supabase.from("resources").delete().eq("id", id)
+    return withAuth(async (userId, supabase) => {
+      try {
+        validateUUID(id);
 
-    if (error) throw error
+        await verifyResourceOwnershipOrAdmin(supabase, userId, id);
 
-    // Revalidate cache
-    revalidateTag(CACHE_TAGS.RESOURCES)
-    revalidateTag(`resource-${id}`)
+        // Get file path before deleting record
+        const { data: resource } = await supabase
+          .from("resources")
+          .select("file_url, uploaded_by")
+          .eq("id", id)
+          .single();
 
-    return { success: true }
-  })
-}
+        // Delete database record
+        const { error } = await supabase
+          .from("resources")
+          .delete()
+          .eq("id", id);
+
+        if (error) throw error;
+
+        // ✅ Delete file from storage (fire and forget)
+        if (resource?.file_url) {
+          const filePath = resource.file_url.split("/").slice(-3).join("/");
+          supabase.storage
+            .from("resources")
+            .remove([filePath])
+            .catch((err: any) =>
+              console.error("Failed to delete file from storage:", err)
+            );
+        }
+
+        revalidateTag(CACHE_TAGS.RESOURCES, "default");
+        revalidateTag(`resource-${id}`, "default");
+
+        return NextResponse.json({ success: true });
+      } catch (error) {
+        if (error instanceof AuthorizationError) {
+          return NextResponse.json(
+            { error: "Resource not found or access denied" },
+            { status: 404 }
+          );
+        }
+
+        console.error("[API] Resource delete error:", error);
+        return NextResponse.json(
+          { error: "Failed to delete resource" },
+          { status: 500 }
+        );
+      }
+    });
+  }
+);
+
+export { handlePATCH as PATCH, handleDELETE as DELETE };

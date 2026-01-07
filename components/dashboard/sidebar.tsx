@@ -14,6 +14,7 @@ import {
   X,
   ShieldCheck,
   MessageSquare,
+  Search,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useState, useEffect } from "react"
@@ -25,6 +26,7 @@ const navigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { name: "Resources", href: "/resources", icon: FileText },
   { name: "Assignments", href: "/assignments", icon: CheckSquare },
+  { name: "Lost & Found", href: "/lost-and-found", icon: Search },
   { name: "Feedback", href: "/feedback", icon: MessageSquare },
   { name: "Profile", href: "/profile", icon: User },
 ]

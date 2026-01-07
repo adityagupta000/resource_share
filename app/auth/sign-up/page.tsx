@@ -1,7 +1,6 @@
 "use client"
 
 import type React from "react"
-
 import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -12,6 +11,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { BookOpen, Loader2 } from "lucide-react"
+import { validatePasswordStrength, checkPasswordRequirements } from "@/lib/auth/password-validation"
 
 const BRANCHES = ["CSE", "ECE", "EEE", "ME", "CE", "IT", "AI/ML", "Data Science"]
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8]
@@ -28,7 +28,14 @@ export default function SignUpPage() {
   })
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  const [passwordStrength, setPasswordStrength] = useState<any>(null)
   const router = useRouter()
+
+  const handlePasswordChange = (value: string) => {
+    setFormData({ ...formData, password: value })
+    const strength = validatePasswordStrength(value)
+    setPasswordStrength(strength)
+  }
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -42,8 +49,9 @@ export default function SignUpPage() {
       return
     }
 
-    if (formData.password.length < 6) {
-      setError("Password must be at least 6 characters")
+    const strength = validatePasswordStrength(formData.password)
+    if (!strength.isValid) {
+      setError(`Password requirements: ${strength.feedback.join(", ")}`)
       setIsLoading(false)
       return
     }
@@ -70,6 +78,8 @@ export default function SignUpPage() {
       setIsLoading(false)
     }
   }
+
+  const passwordReqs = checkPasswordRequirements(formData.password)
 
   return (
     <div className="flex min-h-svh w-full items-center justify-center bg-background p-6 md:p-10">
@@ -178,9 +188,62 @@ export default function SignUpPage() {
                       type="password"
                       required
                       value={formData.password}
-                      onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                      onChange={(e) => handlePasswordChange(e.target.value)}
                       className="bg-background"
+                      placeholder="Min 8 chars with uppercase, number, special char"
                     />
+                    {formData.password && (
+                      <div className="space-y-2">
+                        <div className="flex gap-1">
+                          {[...Array(5)].map((_, i) => (
+                            <div
+                              key={i}
+                              className={`h-1 flex-1 rounded-full ${
+                                i < passwordStrength?.score
+                                  ? i < 2
+                                    ? "bg-red-500"
+                                    : i < 4
+                                      ? "bg-yellow-500"
+                                      : "bg-green-500"
+                                  : "bg-muted"
+                              }`}
+                            />
+                          ))}
+                        </div>
+                        <div className="text-xs space-y-1">
+                          <p
+                            className={
+                              passwordReqs.hasMinLength ? "text-green-600 dark:text-green-400" : "text-muted-foreground"
+                            }
+                          >
+                            ✓ 8+ characters
+                          </p>
+                          <p
+                            className={
+                              passwordReqs.hasUppercase ? "text-green-600 dark:text-green-400" : "text-muted-foreground"
+                            }
+                          >
+                            ✓ Uppercase letters
+                          </p>
+                          <p
+                            className={
+                              passwordReqs.hasNumber ? "text-green-600 dark:text-green-400" : "text-muted-foreground"
+                            }
+                          >
+                            ✓ Numbers
+                          </p>
+                          <p
+                            className={
+                              passwordReqs.hasSpecialChar
+                                ? "text-green-600 dark:text-green-400"
+                                : "text-muted-foreground"
+                            }
+                          >
+                            ✓ Special characters (!@#$%^&*)
+                          </p>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid gap-2">
