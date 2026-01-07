@@ -25,3 +25,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Ignore Python scripts
+script.py
+*.py
+
+# Ignore PDFs
+*.pdf
