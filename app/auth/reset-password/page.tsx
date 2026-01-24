@@ -1,87 +1,145 @@
-"use client"
+"use client";
 
-import type React from "react"
-import { createClient } from "@/lib/supabase/client"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import Link from "next/link"
-import { useRouter } from "next/navigation"
-import { useState, useEffect } from "react"
-import { BookOpen, Loader2, CheckCircle, AlertCircle } from "lucide-react"
-import { ThemeToggle } from "@/components/theme-toggle"
-import { validatePasswordStrength, checkPasswordRequirements } from "@/lib/auth/password-validation"
+import type React from "react";
+import { createClient } from "@/lib/supabase/client";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, useEffect } from "react";
+import {
+  BookOpen,
+  Loader2,
+  CheckCircle,
+  AlertCircle,
+  CheckCircle2,
+  X,
+} from "lucide-react";
+import { ThemeToggle } from "@/components/theme-toggle";
+import {
+  validatePasswordStrength,
+  checkPasswordRequirements,
+} from "@/lib/auth/password-validation";
 
 export default function ResetPasswordPage() {
-  const [password, setPassword] = useState("")
-  const [confirmPassword, setConfirmPassword] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState(false)
-  const [isLoading, setIsLoading] = useState(false)
-  const [isValidSession, setIsValidSession] = useState(false)
-  const [passwordStrength, setPasswordStrength] = useState<any>(null)
-  const router = useRouter()
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isValidSession, setIsValidSession] = useState(false);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const [passwordStrength, setPasswordStrength] = useState<any>(null);
+  const router = useRouter();
 
   useEffect(() => {
     // Check if user has a valid recovery session
     const checkSession = async () => {
-      const supabase = createClient()
-      const { data } = await supabase.auth.getSession()
+      try {
+        const supabase = createClient();
+        const { data, error } = await supabase.auth.getSession();
 
-      if (data.session) {
-        setIsValidSession(true)
+        if (error) {
+          console.error("Session check error:", error);
+          setIsValidSession(false);
+          return;
+        }
+
+        // Check for recovery session or authenticated session
+        if (data.session) {
+          setIsValidSession(true);
+        } else {
+          setIsValidSession(false);
+        }
+      } catch (err) {
+        console.error("Session check failed:", err);
+        setIsValidSession(false);
+      } finally {
+        setIsCheckingSession(false);
       }
+    };
+
+    checkSession();
+  }, []);
+
+  useEffect(() => {
+    if (password) {
+      const strength = validatePasswordStrength(password);
+      setPasswordStrength(strength);
+    } else {
+      setPasswordStrength(null);
     }
-
-    checkSession()
-  }, [])
-
-  const handlePasswordChange = (value: string) => {
-    setPassword(value)
-    const strength = validatePasswordStrength(value)
-    setPasswordStrength(strength)
-  }
+  }, [password]);
 
   const handleResetPassword = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const supabase = createClient()
-    setIsLoading(true)
-    setError(null)
-
-    if (password !== confirmPassword) {
-      setError("Passwords do not match")
-      setIsLoading(false)
-      return
-    }
-
-    const strength = validatePasswordStrength(password)
-    if (!strength.isValid) {
-      setError(`Password requirements: ${strength.feedback.join(", ")}`)
-      setIsLoading(false)
-      return
-    }
+    e.preventDefault();
+    setIsLoading(true);
+    setError(null);
 
     try {
+      // Validate password match
+      if (password !== confirmPassword) {
+        throw new Error("Passwords do not match");
+      }
+
+      // Validate password strength
+      const strength = validatePasswordStrength(password);
+      if (!strength.isValid) {
+        throw new Error(
+          `Password requirements not met: ${strength.feedback.join(", ")}`,
+        );
+      }
+
+      const supabase = createClient();
+
+      // Update password
       const { error } = await supabase.auth.updateUser({
         password: password,
-      })
+      });
 
-      if (error) throw error
+      if (error) throw error;
 
-      setSuccess(true)
+      setSuccess(true);
 
-      // Redirect to login after 2 seconds
+      // Redirect to login after 3 seconds
       setTimeout(() => {
-        router.push("/auth/login")
-      }, 2000)
+        router.push("/auth/login");
+      }, 3000);
     } catch (error: unknown) {
-      setError(error instanceof Error ? error.message : "An error occurred")
+      console.error("Password reset error:", error);
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Failed to reset password. Please try again.",
+      );
     } finally {
-      setIsLoading(false)
+      setIsLoading(false);
     }
+  };
+
+  // Loading state
+  if (isCheckingSession) {
+    return (
+      <div className="flex min-h-svh w-full items-center justify-center bg-background">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <p className="text-sm text-muted-foreground">
+            Verifying reset link...
+          </p>
+        </div>
+      </div>
+    );
   }
 
+  // Invalid session state
   if (!isValidSession) {
     return (
       <div className="flex min-h-svh w-full items-center justify-center bg-background p-6 md:p-10">
@@ -90,14 +148,17 @@ export default function ResetPasswordPage() {
         </div>
 
         <div className="w-full max-w-md">
-          <Card className="border-border/50">
+          <Card className="border-destructive/50">
             <CardContent className="pt-6">
               <div className="text-center space-y-4">
                 <AlertCircle className="mx-auto h-12 w-12 text-destructive" />
                 <div>
-                  <h3 className="text-lg font-semibold">Invalid or expired link</h3>
+                  <h3 className="text-lg font-semibold">
+                    Invalid or expired link
+                  </h3>
                   <p className="text-sm text-muted-foreground mt-2">
-                    This password reset link is invalid or has expired. Please request a new one.
+                    This password reset link is invalid or has expired. Please
+                    request a new one.
                   </p>
                 </div>
                 <Link href="/auth/forgot-password">
@@ -108,10 +169,10 @@ export default function ResetPasswordPage() {
           </Card>
         </div>
       </div>
-    )
+    );
   }
 
-  const passwordReqs = checkPasswordRequirements(password)
+  const passwordReqs = checkPasswordRequirements(password);
 
   return (
     <div className="flex min-h-svh w-full items-center justify-center bg-background p-6 md:p-10">
@@ -128,7 +189,9 @@ export default function ResetPasswordPage() {
               </div>
               <span className="text-xl font-bold">CampusConnect</span>
             </Link>
-            <p className="text-sm text-muted-foreground">Your Campus, Connected</p>
+            <p className="text-sm text-muted-foreground">
+              Your Campus, Connected
+            </p>
           </div>
 
           <Card className="border-border/50">
@@ -139,10 +202,14 @@ export default function ResetPasswordPage() {
             <CardContent>
               {success ? (
                 <div className="space-y-4">
-                  <div className="rounded-lg bg-green-500/10 p-4 text-center">
-                    <CheckCircle className="mx-auto h-12 w-12 text-green-500 mb-2" />
-                    <p className="text-sm font-medium text-green-600 dark:text-green-400">Password reset successful!</p>
-                    <p className="mt-2 text-xs text-muted-foreground">Redirecting you to login...</p>
+                  <div className="rounded-lg bg-green-500/10 p-4 text-center border border-green-500/20">
+                    <CheckCircle className="mx-auto h-12 w-12 text-green-500 mb-3" />
+                    <p className="text-sm font-medium text-green-600 dark:text-green-400">
+                      Password reset successfully!
+                    </p>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Redirecting you to login...
+                    </p>
                   </div>
                 </div>
               ) : (
@@ -155,18 +222,20 @@ export default function ResetPasswordPage() {
                         type="password"
                         required
                         value={password}
-                        onChange={(e) => handlePasswordChange(e.target.value)}
+                        onChange={(e) => setPassword(e.target.value)}
                         className="bg-background"
                         placeholder="Enter new password"
+                        autoComplete="new-password"
                       />
                       {password && (
                         <div className="space-y-2">
+                          {/* Strength bar */}
                           <div className="flex gap-1">
                             {[...Array(5)].map((_, i) => (
                               <div
                                 key={i}
-                                className={`h-1 flex-1 rounded-full ${
-                                  i < passwordStrength?.score
+                                className={`h-1 flex-1 rounded-full transition-colors ${
+                                  i < (passwordStrength?.score || 0)
                                     ? i < 2
                                       ? "bg-red-500"
                                       : i < 4
@@ -177,48 +246,73 @@ export default function ResetPasswordPage() {
                               />
                             ))}
                           </div>
+                          {/* Requirements */}
                           <div className="text-xs space-y-1">
-                            <p
-                              className={
+                            <div
+                              className={`flex items-center gap-1 ${
                                 passwordReqs.hasMinLength
                                   ? "text-green-600 dark:text-green-400"
                                   : "text-muted-foreground"
-                              }
+                              }`}
                             >
-                              ✓ 8+ characters
-                            </p>
-                            <p
-                              className={
+                              {passwordReqs.hasMinLength ? (
+                                <CheckCircle2 className="h-3 w-3" />
+                              ) : (
+                                <X className="h-3 w-3" />
+                              )}
+                              <span>8+ characters</span>
+                            </div>
+                            <div
+                              className={`flex items-center gap-1 ${
                                 passwordReqs.hasUppercase
                                   ? "text-green-600 dark:text-green-400"
                                   : "text-muted-foreground"
-                              }
+                              }`}
                             >
-                              ✓ Uppercase letters
-                            </p>
-                            <p
-                              className={
-                                passwordReqs.hasNumber ? "text-green-600 dark:text-green-400" : "text-muted-foreground"
-                              }
+                              {passwordReqs.hasUppercase ? (
+                                <CheckCircle2 className="h-3 w-3" />
+                              ) : (
+                                <X className="h-3 w-3" />
+                              )}
+                              <span>Uppercase letters</span>
+                            </div>
+                            <div
+                              className={`flex items-center gap-1 ${
+                                passwordReqs.hasNumber
+                                  ? "text-green-600 dark:text-green-400"
+                                  : "text-muted-foreground"
+                              }`}
                             >
-                              ✓ Numbers
-                            </p>
-                            <p
-                              className={
+                              {passwordReqs.hasNumber ? (
+                                <CheckCircle2 className="h-3 w-3" />
+                              ) : (
+                                <X className="h-3 w-3" />
+                              )}
+                              <span>Numbers</span>
+                            </div>
+                            <div
+                              className={`flex items-center gap-1 ${
                                 passwordReqs.hasSpecialChar
                                   ? "text-green-600 dark:text-green-400"
                                   : "text-muted-foreground"
-                              }
+                              }`}
                             >
-                              ✓ Special characters (!@#$%^&*)
-                            </p>
+                              {passwordReqs.hasSpecialChar ? (
+                                <CheckCircle2 className="h-3 w-3" />
+                              ) : (
+                                <X className="h-3 w-3" />
+                              )}
+                              <span>Special characters (!@#$%^&*)</span>
+                            </div>
                           </div>
                         </div>
                       )}
                     </div>
 
                     <div className="grid gap-2">
-                      <Label htmlFor="confirmPassword">Confirm New Password</Label>
+                      <Label htmlFor="confirmPassword">
+                        Confirm New Password
+                      </Label>
                       <Input
                         id="confirmPassword"
                         type="password"
@@ -227,12 +321,28 @@ export default function ResetPasswordPage() {
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         className="bg-background"
                         placeholder="Confirm new password"
+                        autoComplete="new-password"
                       />
+                      {confirmPassword && password !== confirmPassword && (
+                        <p className="text-xs text-destructive flex items-center gap-1">
+                          <AlertCircle className="h-3 w-3" />
+                          Passwords do not match
+                        </p>
+                      )}
                     </div>
 
-                    {error && <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
+                    {error && (
+                      <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive border border-destructive/20 flex items-start gap-2">
+                        <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+                        <span>{error}</span>
+                      </div>
+                    )}
 
-                    <Button type="submit" className="w-full" disabled={isLoading}>
+                    <Button
+                      type="submit"
+                      className="w-full"
+                      disabled={isLoading || password !== confirmPassword}
+                    >
                       {isLoading ? (
                         <>
                           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -250,5 +360,5 @@ export default function ResetPasswordPage() {
         </div>
       </div>
     </div>
-  )
+  );
 }

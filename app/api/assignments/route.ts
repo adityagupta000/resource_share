@@ -1,7 +1,7 @@
 // app/api/assignments/route.ts - CSRF PROTECTED
 import type { NextRequest } from "next/server";
 import { withAuth, withRateLimit } from "@/lib/api-utils";
-import { withCSRFProtection } from "@/lib/csrf";
+import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
 

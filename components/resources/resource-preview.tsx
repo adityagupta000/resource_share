@@ -1,26 +1,36 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import { useRouter } from "next/navigation"
-import { Card, CardContent } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
-import { ArrowLeft, Download, Star, Eye, Calendar, FileText, Loader2, ExternalLink } from "lucide-react"
-import type { Resource } from "@/lib/types"
-import { format } from "date-fns"
-import Link from "next/link"
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  ArrowLeft,
+  Download,
+  Star,
+  Eye,
+  Calendar,
+  FileText,
+  Loader2,
+  ExternalLink,
+} from "lucide-react";
+import type { Resource } from "@/lib/types";
+import { format } from "date-fns";
+import Link from "next/link";
+import { fetchWithCSRF } from "@/lib/csrf";
 
 interface ResourcePreviewProps {
   resource: Resource & {
     profiles?: {
-      id: string
-      name: string
-      profile_picture: string | null
-      semester: number | null
-      branch: string | null
-    }
-  }
-  userId?: string
+      id: string;
+      name: string;
+      profile_picture: string | null;
+      semester: number | null;
+      branch: string | null;
+    };
+  };
+  userId?: string;
 }
 
 const categoryColors: Record<string, string> = {
@@ -28,43 +38,51 @@ const categoryColors: Record<string, string> = {
   pyq: "bg-chart-2/10 text-chart-2 border-chart-2/20",
   assignment: "bg-chart-3/10 text-chart-3 border-chart-3/20",
   books: "bg-chart-4/10 text-chart-4 border-chart-4/20",
-}
+};
 
 export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
-  const router = useRouter()
-  const [isDownloading, setIsDownloading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const router = useRouter();
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleDownload = async () => {
-    setIsDownloading(true)
-    setError(null)
+    setIsDownloading(true);
+    setError(null);
     try {
-      const response = await fetch(`/api/resources/${resource.id}/download`, {
-        method: "POST",
-      })
+      // Use fetchWithCSRF to include CSRF token
+      const response = await fetchWithCSRF(
+        `/api/resources/${resource.id}/download`,
+        {
+          method: "POST",
+        },
+      );
 
       if (!response.ok) {
-        const errorData = await response.json()
-        throw new Error(errorData.error || "Failed to process download")
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to process download");
       }
 
-      const data = await response.json()
+      const data = await response.json();
 
       if (data.url) {
-        const link = document.createElement("a")
-        link.href = data.url
-        link.download = data.fileName || "resource"
-        document.body.appendChild(link)
-        link.click()
-        document.body.removeChild(link)
+        const link = document.createElement("a");
+        link.href = data.url;
+        link.download = data.fileName || "resource";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
       }
     } catch (err) {
-      console.error("[v0] Download Error:", err)
-      setError(err instanceof Error ? err.message : "Failed to download file. Please try again.")
+      console.error("[Download Error]:", err);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to download file. Please try again.",
+      );
     } finally {
-      setIsDownloading(false)
+      setIsDownloading(false);
     }
-  }
+  };
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-0">
@@ -76,13 +94,21 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
           </Link>
         </Button>
         <div className="flex gap-2 flex-wrap">
-          <Button asChild variant="outline" className="gap-2 rounded-lg bg-transparent">
+          <Button
+            asChild
+            variant="outline"
+            className="gap-2 rounded-lg bg-transparent"
+          >
             <Link href={`/resources/${resource.id}`}>
               <ExternalLink className="h-4 w-4" />
               Details
             </Link>
           </Button>
-          <Button onClick={handleDownload} disabled={isDownloading} className="gap-2 rounded-lg">
+          <Button
+            onClick={handleDownload}
+            disabled={isDownloading}
+            className="gap-2 rounded-lg"
+          >
             {isDownloading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -110,11 +136,18 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
                     <FileText className="h-7 w-7 text-primary" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <Badge variant="outline" className={`mb-2 rounded-full ${categoryColors[resource.category]}`}>
+                    <Badge
+                      variant="outline"
+                      className={`mb-2 rounded-full ${categoryColors[resource.category]}`}
+                    >
                       {resource.category.toUpperCase()}
                     </Badge>
-                    <h1 className="text-2xl font-bold break-words md:text-3xl">{resource.title}</h1>
-                    <p className="mt-1 text-muted-foreground">{resource.subject}</p>
+                    <h1 className="text-2xl font-bold break-words md:text-3xl">
+                      {resource.title}
+                    </h1>
+                    <p className="mt-1 text-muted-foreground">
+                      {resource.subject}
+                    </p>
                   </div>
                 </div>
 
@@ -130,7 +163,11 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
                     </Badge>
                   )}
                   {resource.tags?.map((tag) => (
-                    <Badge key={tag} variant="outline" className="bg-transparent rounded-full">
+                    <Badge
+                      key={tag}
+                      variant="outline"
+                      className="bg-transparent rounded-full"
+                    >
                       #{tag}
                     </Badge>
                   ))}
@@ -141,7 +178,9 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
                 <div className="flex items-center gap-6 text-sm">
                   <div className="flex items-center gap-1">
                     <Star className="h-4 w-4 fill-primary text-primary" />
-                    <span className="font-medium">{resource.average_rating?.toFixed(1) || "0.0"}</span>
+                    <span className="font-medium">
+                      {resource.average_rating?.toFixed(1) || "0.0"}
+                    </span>
                   </div>
                   <div className="flex items-center gap-1">
                     <Download className="h-4 w-4" />
@@ -153,7 +192,10 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
                   </div>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  PDF • {resource.file_size ? `${(resource.file_size / 1024 / 1024).toFixed(2)} MB` : "Unknown"}
+                  PDF •{" "}
+                  {resource.file_size
+                    ? `${(resource.file_size / 1024 / 1024).toFixed(2)} MB`
+                    : "Unknown size"}
                 </p>
               </div>
             </div>
@@ -162,7 +204,9 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
             {resource.description && (
               <div className="rounded-lg border border-border/50 bg-background/30 p-4">
                 <h3 className="mb-2 font-semibold">Description</h3>
-                <p className="text-muted-foreground text-sm break-words">{resource.description}</p>
+                <p className="text-muted-foreground text-sm break-words">
+                  {resource.description}
+                </p>
               </div>
             )}
 
@@ -182,10 +226,16 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
                 <div>
                   <h3 className="text-lg font-semibold">Document Preview</h3>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Preview functionality coming soon. Download the file to view contents.
+                    Preview functionality coming soon. Download the file to view
+                    contents.
                   </p>
                 </div>
-                <Button onClick={handleDownload} size="lg" disabled={isDownloading} className="rounded-lg">
+                <Button
+                  onClick={handleDownload}
+                  size="lg"
+                  disabled={isDownloading}
+                  className="rounded-lg"
+                >
                   {isDownloading ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -204,13 +254,16 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
             {/* Uploader info */}
             <div className="flex flex-col gap-4 rounded-lg border border-border/50 bg-background/30 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/20 text-sm font-medium text-primary">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/20 text-lg font-semibold">
                   {resource.profiles?.name?.charAt(0).toUpperCase() || "U"}
                 </div>
                 <div>
-                  <p className="font-medium">{resource.profiles?.name || "Anonymous"}</p>
+                  <p className="font-medium">
+                    {resource.profiles?.name || "Anonymous"}
+                  </p>
                   <p className="text-xs text-muted-foreground">
-                    {resource.profiles?.branch} - Sem {resource.profiles?.semester}
+                    {resource.profiles?.branch} - Sem{" "}
+                    {resource.profiles?.semester}
                   </p>
                 </div>
               </div>
@@ -223,5 +276,5 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
         </CardContent>
       </Card>
     </div>
-  )
+  );
 }

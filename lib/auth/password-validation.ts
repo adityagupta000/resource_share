@@ -1,10 +1,8 @@
 // lib/auth/password-validation.ts
-
-export interface PasswordStrength {
-  score: number; // 0-5
-  isValid: boolean;
-  feedback: string[];
-}
+/**
+ * Password validation utilities with strength checking
+ * Enforces security best practices for password creation
+ */
 
 export interface PasswordRequirements {
   hasMinLength: boolean;
@@ -14,85 +12,17 @@ export interface PasswordRequirements {
   hasSpecialChar: boolean;
 }
 
-/**
- * Validates password strength
- * Returns score from 0-5 based on complexity
- */
-export function validatePasswordStrength(password: string): PasswordStrength {
-  const feedback: string[] = [];
-  let score = 0;
-
-  // Check length
-  if (password.length >= 8) {
-    score++;
-  } else {
-    feedback.push("At least 8 characters required");
-  }
-
-  if (password.length >= 12) {
-    score++;
-  }
-
-  // Check for uppercase
-  if (/[A-Z]/.test(password)) {
-    score++;
-  } else {
-    feedback.push("Add uppercase letters");
-  }
-
-  // Check for lowercase
-  if (/[a-z]/.test(password)) {
-    score++;
-  } else {
-    feedback.push("Add lowercase letters");
-  }
-
-  // Check for numbers
-  if (/[0-9]/.test(password)) {
-    score++;
-  } else {
-    feedback.push("Add numbers");
-  }
-
-  // Check for special characters
-  if (/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) {
-    score++;
-  } else {
-    feedback.push("Add special characters (!@#$%^&*)");
-  }
-
-  // Check for common patterns (weak passwords)
-  const weakPatterns = [
-    /^123/,
-    /password/i,
-    /qwerty/i,
-    /^abc/i,
-    /(.)\1{2,}/, // Repeated characters
-  ];
-
-  for (const pattern of weakPatterns) {
-    if (pattern.test(password)) {
-      score = Math.max(0, score - 1);
-      feedback.push("Avoid common patterns");
-      break;
-    }
-  }
-
-  const isValid = score >= 4 && password.length >= 8;
-
-  return {
-    score: Math.min(score, 5),
-    isValid,
-    feedback: isValid ? [] : feedback,
-  };
+export interface PasswordStrength {
+  score: number; // 0-5
+  isValid: boolean;
+  feedback: string[];
 }
 
 /**
- * Checks individual password requirements
- * Used for showing real-time requirement checklist in UI
+ * Check individual password requirements
  */
 export function checkPasswordRequirements(
-  password: string
+  password: string,
 ): PasswordRequirements {
   return {
     hasMinLength: password.length >= 8,
@@ -104,7 +34,89 @@ export function checkPasswordRequirements(
 }
 
 /**
- * Returns a user-friendly strength label
+ * Calculate password strength score
+ */
+export function validatePasswordStrength(password: string): PasswordStrength {
+  const requirements = checkPasswordRequirements(password);
+  const feedback: string[] = [];
+  let score = 0;
+
+  // Check minimum requirements
+  if (!requirements.hasMinLength) {
+    feedback.push("Must be at least 8 characters");
+  } else {
+    score++;
+  }
+
+  if (!requirements.hasUppercase) {
+    feedback.push("Must include uppercase letters");
+  } else {
+    score++;
+  }
+
+  if (!requirements.hasLowercase) {
+    feedback.push("Must include lowercase letters");
+  } else {
+    score++;
+  }
+
+  if (!requirements.hasNumber) {
+    feedback.push("Must include numbers");
+  } else {
+    score++;
+  }
+
+  if (!requirements.hasSpecialChar) {
+    feedback.push("Must include special characters (!@#$%^&*)");
+  } else {
+    score++;
+  }
+
+  // Bonus points for length
+  if (password.length >= 12) score++;
+  if (password.length >= 16) score++;
+
+  // Check for common patterns (reduce score)
+  const commonPatterns = [
+    /^password/i,
+    /^12345/,
+    /^qwerty/i,
+    /^abc123/i,
+    /(.)\1{2,}/, // Repeated characters
+  ];
+
+  for (const pattern of commonPatterns) {
+    if (pattern.test(password)) {
+      score = Math.max(0, score - 1);
+      feedback.push("Avoid common patterns");
+      break;
+    }
+  }
+
+  const isValid =
+    requirements.hasMinLength &&
+    requirements.hasUppercase &&
+    requirements.hasLowercase &&
+    requirements.hasNumber &&
+    requirements.hasSpecialChar;
+
+  return {
+    score: Math.min(5, score),
+    isValid,
+    feedback,
+  };
+}
+
+/**
+ * Check if password meets minimum security requirements
+ */
+export function isPasswordSecure(password: string): boolean {
+  const strength = validatePasswordStrength(password);
+  return strength.isValid;
+}
+
+/**
+ * Generate password strength label
  */
 export function getPasswordStrengthLabel(score: number): string {
   if (score <= 1) return "Very Weak";
@@ -112,4 +124,15 @@ export function getPasswordStrengthLabel(score: number): string {
   if (score === 3) return "Fair";
   if (score === 4) return "Strong";
   return "Very Strong";
+}
+
+/**
+ * Get color class for password strength
+ */
+export function getPasswordStrengthColor(score: number): string {
+  if (score <= 1) return "text-red-600 dark:text-red-400";
+  if (score === 2) return "text-orange-600 dark:text-orange-400";
+  if (score === 3) return "text-yellow-600 dark:text-yellow-400";
+  if (score === 4) return "text-green-600 dark:text-green-400";
+  return "text-emerald-600 dark:text-emerald-400";
 }

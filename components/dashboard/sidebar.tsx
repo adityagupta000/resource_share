@@ -1,8 +1,9 @@
-"use client"
+"use client";
 
-import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
-import { cn } from "@/lib/utils"
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { cn } from "@/lib/utils";
+import Image from "next/image";
 import {
   BookOpen,
   LayoutDashboard,
@@ -15,12 +16,12 @@ import {
   ShieldCheck,
   MessageSquare,
   Search,
-} from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { useState, useEffect } from "react"
-import { createClient } from "@/lib/supabase/client"
-import type { Profile } from "@/lib/types"
-import { ThemeToggle } from "@/components/theme-toggle"
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useState, useEffect } from "react";
+import { createClient } from "@/lib/supabase/client";
+import type { Profile } from "@/lib/types";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 const navigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -29,51 +30,64 @@ const navigation = [
   { name: "Lost & Found", href: "/lost-and-found", icon: Search },
   { name: "Feedback", href: "/feedback", icon: MessageSquare },
   { name: "Profile", href: "/profile", icon: User },
-]
+];
 
-const adminNavigation = [{ name: "Admin Panel", href: "/admin", icon: ShieldCheck }]
+const adminNavigation = [
+  { name: "Admin Panel", href: "/admin", icon: ShieldCheck },
+];
 
 interface SidebarProps {
-  profile: Profile | null
+  profile: Profile | null;
 }
 
 export function Sidebar({ profile }: SidebarProps) {
-  const pathname = usePathname()
-  const router = useRouter()
-  const [mobileOpen, setMobileOpen] = useState(false)
-  const [isCollapsed, setIsCollapsed] = useState(false)
-  const [isHovered, setIsHovered] = useState(false)
+  const pathname = usePathname();
+  const router = useRouter();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
 
   useEffect(() => {
-    const saved = localStorage.getItem("sidebar-collapsed")
+    const saved = localStorage.getItem("sidebar-collapsed");
     if (saved) {
-      setIsCollapsed(saved === "true")
+      setIsCollapsed(saved === "true");
     }
-  }, [])
+  }, []);
 
   const toggleCollapsed = () => {
-    const newState = !isCollapsed
-    setIsCollapsed(newState)
-    localStorage.setItem("sidebar-collapsed", String(newState))
-  }
+    const newState = !isCollapsed;
+    setIsCollapsed(newState);
+    localStorage.setItem("sidebar-collapsed", String(newState));
+  };
 
   const handleSignOut = async () => {
-    const supabase = createClient()
-    await supabase.auth.signOut()
-    router.push("/")
-  }
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    router.push("/");
+  };
 
-  const isAdmin = profile?.role === "admin" || profile?.role === "moderator"
+  const isAdmin = profile?.role === "admin" || profile?.role === "moderator";
 
   const SidebarContent = ({ collapsed = false }: { collapsed?: boolean }) => (
     <div className="flex h-full flex-col">
       {/* Logo */}
       <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary">
-            <BookOpen className="h-5 w-5 text-sidebar-primary-foreground" />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ">
+            <Image
+              src="/cam_logo.png"
+              alt="CampusConnect Logo"
+              width={32}
+              height={32}
+              className="object-contain"
+              priority
+            />
           </div>
-          {!collapsed && <span className="font-bold text-sidebar-foreground truncate">CampusConnect</span>}
+          {!collapsed && (
+            <span className="font-bold text-sidebar-foreground truncate">
+              CampusConnect
+            </span>
+          )}
         </div>
         {!collapsed && <ThemeToggle />}
       </div>
@@ -81,7 +95,8 @@ export function Sidebar({ profile }: SidebarProps) {
       {/* Navigation */}
       <nav className="flex-1 space-y-1 p-3">
         {navigation.map((item) => {
-          const isActive = pathname === item.href || pathname.startsWith(item.href + "/")
+          const isActive =
+            pathname === item.href || pathname.startsWith(item.href + "/");
           return (
             <Link
               key={item.name}
@@ -99,14 +114,15 @@ export function Sidebar({ profile }: SidebarProps) {
               <item.icon className="h-5 w-5 shrink-0" />
               {!collapsed && <span className="truncate">{item.name}</span>}
             </Link>
-          )
+          );
         })}
 
         {isAdmin && (
           <>
             <div className="my-2 border-t border-sidebar-border" />
             {adminNavigation.map((item) => {
-              const isActive = pathname === item.href || pathname.startsWith(item.href + "/")
+              const isActive =
+                pathname === item.href || pathname.startsWith(item.href + "/");
               return (
                 <Link
                   key={item.name}
@@ -124,7 +140,7 @@ export function Sidebar({ profile }: SidebarProps) {
                   <item.icon className="h-5 w-5 shrink-0" />
                   {!collapsed && <span className="truncate">{item.name}</span>}
                 </Link>
-              )
+              );
             })}
           </>
         )}
@@ -138,7 +154,9 @@ export function Sidebar({ profile }: SidebarProps) {
               {profile?.name?.charAt(0).toUpperCase() || "U"}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="truncate text-sm font-semibold text-sidebar-foreground">{profile?.name || "User"}</p>
+              <p className="truncate text-sm font-semibold text-sidebar-foreground">
+                {profile?.name || "User"}
+              </p>
               <p className="truncate text-xs text-sidebar-primary">
                 {profile?.branch} - Sem {profile?.semester}
               </p>
@@ -159,7 +177,7 @@ export function Sidebar({ profile }: SidebarProps) {
         </Button>
       </div>
     </div>
-  )
+  );
 
   return (
     <>
@@ -203,5 +221,5 @@ export function Sidebar({ profile }: SidebarProps) {
         <SidebarContent collapsed={!isHovered} />
       </aside>
     </>
-  )
+  );
 }

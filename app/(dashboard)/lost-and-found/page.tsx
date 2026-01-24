@@ -6,6 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { createClient } from "@/lib/supabase/server";
 import { getCachedLostItems } from "@/lib/cache";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 async function LostAndFoundContent({
   searchTerm,
@@ -72,8 +79,8 @@ async function LostAndFoundContent({
                       item.status === "lost"
                         ? "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-100"
                         : item.status === "found"
-                        ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-100"
-                        : "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-100"
+                          ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-100"
+                          : "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-100"
                     }`}
                   >
                     {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
@@ -158,31 +165,35 @@ export default async function LostAndFoundPage({
 
           <div>
             <label className="block text-sm font-medium mb-2">Status</label>
-            <select
-              defaultValue={params.status || "all"}
-              className="w-full rounded-lg border-2 border-sidebar-border px-3 py-2 bg-background text-foreground"
-            >
-              <option value="all">All Status</option>
-              <option value="lost">Lost</option>
-              <option value="found">Found</option>
-              <option value="claimed">Claimed</option>
-            </select>
+            <Select defaultValue={params.status || "all"}>
+              <SelectTrigger className="w-full rounded-lg border-2 border-sidebar-border">
+                <SelectValue placeholder="All Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Status</SelectItem>
+                <SelectItem value="lost">Lost</SelectItem>
+                <SelectItem value="found">Found</SelectItem>
+                <SelectItem value="claimed">Claimed</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div>
             <label className="block text-sm font-medium mb-2">Category</label>
-            <select
-              defaultValue={params.category || "all"}
-              className="w-full rounded-lg border-2 border-sidebar-border px-3 py-2 bg-background text-foreground"
-            >
-              <option value="all">All Categories</option>
-              <option value="wallet">Wallet</option>
-              <option value="keys">Keys</option>
-              <option value="phone">Phone</option>
-              <option value="laptop">Laptop</option>
-              <option value="accessories">Accessories</option>
-              <option value="other">Other</option>
-            </select>
+            <Select defaultValue={params.category || "all"}>
+              <SelectTrigger className="w-full rounded-lg border-2 border-sidebar-border">
+                <SelectValue placeholder="All Categories" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Categories</SelectItem>
+                <SelectItem value="wallet">Wallet</SelectItem>
+                <SelectItem value="keys">Keys</SelectItem>
+                <SelectItem value="phone">Phone</SelectItem>
+                <SelectItem value="laptop">Laptop</SelectItem>
+                <SelectItem value="accessories">Accessories</SelectItem>
+                <SelectItem value="other">Other</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="flex items-end">

@@ -3,12 +3,13 @@ import { getCachedResources } from "@/lib/cache";
 import { ResourceList } from "@/components/resources/resource-list";
 import { ResourceFilters } from "@/components/resources/resource-filters";
 import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
+import { Plus, CheckCircle } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 
-export const revalidate = 300; // Revalidate every 5 minutes
+// ✅ FIX: Remove static caching
+// export const revalidate = 300; // Remove this line
 
 export default async function ResourcesPage({
   searchParams,
@@ -18,6 +19,7 @@ export default async function ResourcesPage({
     semester?: string;
     branch?: string;
     search?: string;
+    uploaded?: string; // Add this
   }>;
 }) {
   const params = await searchParams;
@@ -32,6 +34,16 @@ export default async function ResourcesPage({
 
   return (
     <div className="space-y-6">
+      {/* Success message */}
+      {params.uploaded === "true" && (
+        <div className="rounded-lg bg-green-500/10 p-4 border border-green-500/20 flex items-center gap-3">
+          <CheckCircle className="h-5 w-5 text-green-600" />
+          <p className="text-sm text-green-600 dark:text-green-400">
+            Resource uploaded successfully!
+          </p>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>

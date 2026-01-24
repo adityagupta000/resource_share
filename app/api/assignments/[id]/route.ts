@@ -1,8 +1,8 @@
-// app/api/assignments/[id]/route.ts - FIXED
+// app/api/assignments/[id]/route.ts
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { withAuth } from "@/lib/api-utils";
-import { withCSRFProtection } from "@/lib/csrf";
+import { withCSRFProtection } from "@/lib/csrf.server"; // ✅ Use .server
 import { revalidateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
 import {
@@ -11,20 +11,17 @@ import {
   validateUUID,
 } from "@/lib/authorization";
 
-// ✅ PATCH /api/assignments/:id - Update assignment (CSRF Protected)
+// PATCH /api/assignments/:id - Update assignment (CSRF Protected)
 const handlePATCH = withCSRFProtection(
   async (
     request: NextRequest,
-    { params }: { params: Promise<{ id: string }> }
+    { params }: { params: Promise<{ id: string }> },
   ) => {
     const { id } = await params;
 
     return withAuth(async (userId, supabase) => {
       try {
-        // ✅ Validate UUID format first
         validateUUID(id);
-
-        // ✅ Verify ownership with consistent error message
         await verifyAssignmentOwnership(supabase, userId, id);
 
         const body = await request.json();
@@ -36,7 +33,7 @@ const handlePATCH = withCSRFProtection(
         ) {
           return NextResponse.json(
             { error: "Invalid status value" },
-            { status: 400 }
+            { status: 400 },
           );
         }
 
@@ -46,11 +43,10 @@ const handlePATCH = withCSRFProtection(
         ) {
           return NextResponse.json(
             { error: "Invalid priority value" },
-            { status: 400 }
+            { status: 400 },
           );
         }
 
-        // Update assignment
         const { data, error } = await supabase
           .from("assignments")
           .update(body)
@@ -60,7 +56,6 @@ const handlePATCH = withCSRFProtection(
 
         if (error) throw error;
 
-        // Revalidate caches
         revalidateTag(CACHE_TAGS.ASSIGNMENTS, {});
         revalidateTag(`assignments-${userId}`, {});
         revalidateTag(`dashboard-${userId}`, {});
@@ -70,24 +65,24 @@ const handlePATCH = withCSRFProtection(
         if (error instanceof AuthorizationError) {
           return NextResponse.json(
             { error: "Assignment not found or access denied" },
-            { status: 404 }
+            { status: 404 },
           );
         }
 
         console.error("[API] Assignment update error:", error);
         return NextResponse.json(
           { error: "Failed to update assignment" },
-          { status: 500 }
+          { status: 500 },
         );
       }
     });
-  }
+  },
 );
 
 const handleDELETE = withCSRFProtection(
   async (
     request: NextRequest,
-    { params }: { params: Promise<{ id: string }> }
+    { params }: { params: Promise<{ id: string }> },
   ) => {
     const { id } = await params;
 
@@ -112,18 +107,18 @@ const handleDELETE = withCSRFProtection(
         if (error instanceof AuthorizationError) {
           return NextResponse.json(
             { error: "Assignment not found or access denied" },
-            { status: 404 }
+            { status: 404 },
           );
         }
 
         console.error("[API] Assignment delete error:", error);
         return NextResponse.json(
           { error: "Failed to delete assignment" },
-          { status: 500 }
+          { status: 500 },
         );
       }
     });
-  }
+  },
 );
 
 export { handlePATCH as PATCH, handleDELETE as DELETE };

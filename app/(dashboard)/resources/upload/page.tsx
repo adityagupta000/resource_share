@@ -1,34 +1,54 @@
-"use client"
+"use client";
 
-import type React from "react"
-import { useState } from "react"
-import { useRouter } from "next/navigation"
-import { createClient } from "@/lib/supabase/client"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ArrowLeft, Upload, Loader2, FileText, X } from "lucide-react"
-import Link from "next/link"
+import type React from "react";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ArrowLeft, Upload, Loader2, FileText, X } from "lucide-react";
+import Link from "next/link";
 
 const CATEGORIES = [
   { value: "notes", label: "Notes" },
   { value: "pyq", label: "Previous Year Papers" },
   { value: "assignment", label: "Assignments" },
   { value: "books", label: "Books" },
-]
+];
 
-const BRANCHES = ["CSE", "ECE", "EEE", "ME", "CE", "IT", "AI/ML", "Data Science"]
-const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8]
+const BRANCHES = [
+  "CSE",
+  "ECE",
+  "EEE",
+  "ME",
+  "CE",
+  "IT",
+  "AI/ML",
+  "Data Science",
+];
+const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
 export default function UploadResourcePage() {
-  const router = useRouter()
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [file, setFile] = useState<File | null>(null)
-  const [uploadProgress, setUploadProgress] = useState(0)
+  const router = useRouter();
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
   const [formData, setFormData] = useState({
     title: "",
     description: "",
@@ -37,54 +57,57 @@ export default function UploadResourcePage() {
     semester: "",
     branch: "",
     tags: "",
-  })
+  });
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFile = e.target.files?.[0]
+    const selectedFile = e.target.files?.[0];
     if (selectedFile) {
       if (selectedFile.size > 50 * 1024 * 1024) {
-        setError("File size must be less than 50MB")
-        return
+        setError("File size must be less than 50MB");
+        return;
       }
-      setFile(selectedFile)
-      setError(null)
+      setFile(selectedFile);
+      setError(null);
     }
-  }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setIsLoading(true)
-    setError(null)
+    e.preventDefault();
+    setIsLoading(true);
+    setError(null);
 
     try {
-      const supabase = createClient()
+      const supabase = createClient();
 
       const {
         data: { user },
-      } = await supabase.auth.getUser()
+      } = await supabase.auth.getUser();
 
       if (!user) {
-        throw new Error("You must be logged in to upload resources")
+        throw new Error("You must be logged in to upload resources");
       }
 
-      let fileUrl = ""
-      let fileName = ""
+      let fileUrl = "";
+      let fileName = "";
 
       if (file) {
-        fileName = `${Date.now()}-${file.name}`
-        const filePath = `resources/${user.id}/${fileName}`
+        fileName = `${Date.now()}-${file.name}`;
+        const filePath = `resources/${user.id}/${fileName}`;
 
         const { data: uploadData, error: uploadError } = await supabase.storage
           .from("resources")
           .upload(filePath, file, {
             cacheControl: "3600",
             upsert: false,
-          })
+          });
 
-        if (uploadError) throw new Error(`Upload failed: ${uploadError.message}`)
+        if (uploadError)
+          throw new Error(`Upload failed: ${uploadError.message}`);
 
-        const { data } = supabase.storage.from("resources").getPublicUrl(filePath)
-        fileUrl = data.publicUrl
+        const { data } = supabase.storage
+          .from("resources")
+          .getPublicUrl(filePath);
+        fileUrl = data.publicUrl;
       }
 
       const { error: insertError } = await supabase.from("resources").insert({
@@ -99,20 +122,31 @@ export default function UploadResourcePage() {
         file_size: file?.size || 0,
         file_type: file?.type || "application/pdf",
         uploaded_by: user.id,
-        tags: formData.tags ? formData.tags.split(",").map((t) => t.trim()) : [],
+        tags: formData.tags
+          ? formData.tags.split(",").map((t) => t.trim())
+          : [],
         downloads: 0,
         views: 0,
-      })
+      });
 
-      if (insertError) throw insertError
+      if (insertError) throw insertError;
 
-      router.push("/resources?success=uploaded")
+      // ✅ FIX 1: Force refresh the router to update cache
+      router.refresh();
+
+      // ✅ FIX 2: Small delay to ensure cache invalidation completes
+      await new Promise((resolve) => setTimeout(resolve, 500));
+
+      // ✅ FIX 3: Navigate with success parameter
+      router.push("/resources?uploaded=true");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to upload resource")
+      setError(
+        err instanceof Error ? err.message : "Failed to upload resource",
+      );
     } finally {
-      setIsLoading(false)
+      setIsLoading(false);
     }
-  }
+  };
 
   return (
     <div className="mx-auto max-w-2xl space-y-6 p-4 sm:p-0">
@@ -126,7 +160,9 @@ export default function UploadResourcePage() {
       <Card className="border-border/50 bg-card/50 rounded-xl">
         <CardHeader>
           <CardTitle>Upload Resource</CardTitle>
-          <CardDescription>Share study materials with your campus community</CardDescription>
+          <CardDescription>
+            Share study materials with your campus community
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
@@ -138,7 +174,9 @@ export default function UploadResourcePage() {
                   <FileText className="h-8 w-8 text-primary" />
                   <div className="flex-1 min-w-0">
                     <p className="truncate font-medium">{file.name}</p>
-                    <p className="text-xs text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
+                    <p className="text-xs text-muted-foreground">
+                      {(file.size / 1024 / 1024).toFixed(2)} MB
+                    </p>
                   </div>
                   <Button
                     type="button"
@@ -158,10 +196,14 @@ export default function UploadResourcePage() {
                     onChange={handleFileChange}
                     className="absolute inset-0 cursor-pointer opacity-0"
                   />
-                  <div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-border bg-background p-8 text-center hover:border-primary/50 transition-colors">
+                  <div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-border bg-background p-12 text-center">
                     <Upload className="h-10 w-10 text-muted-foreground" />
-                    <p className="mt-2 font-medium">Click to upload or drag and drop</p>
-                    <p className="text-sm text-muted-foreground">PDF, DOC, DOCX, PPT, TXT, XLS, XLSX (max 50MB)</p>
+                    <p className="mt-2 font-medium">
+                      Click to upload or drag and drop
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      PDF, DOC, DOCX, PPT, TXT, XLS, XLSX (max 50MB)
+                    </p>
                   </div>
                 </div>
               )}
@@ -174,7 +216,9 @@ export default function UploadResourcePage() {
                 id="title"
                 placeholder="e.g., Data Structures Complete Notes"
                 value={formData.title}
-                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, title: e.target.value })
+                }
                 required
                 className="bg-background rounded-lg"
               />
@@ -187,7 +231,9 @@ export default function UploadResourcePage() {
                 id="description"
                 placeholder="Brief description of the resource..."
                 value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, description: e.target.value })
+                }
                 rows={3}
                 className="bg-background rounded-lg"
               />
@@ -199,7 +245,9 @@ export default function UploadResourcePage() {
                 <Label>Category</Label>
                 <Select
                   value={formData.category}
-                  onValueChange={(value) => setFormData({ ...formData, category: value })}
+                  onValueChange={(value) =>
+                    setFormData({ ...formData, category: value })
+                  }
                   required
                 >
                   <SelectTrigger className="bg-background rounded-lg">
@@ -221,7 +269,9 @@ export default function UploadResourcePage() {
                   id="subject"
                   placeholder="e.g., Data Structures"
                   value={formData.subject}
-                  onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
+                  onChange={(e) =>
+                    setFormData({ ...formData, subject: e.target.value })
+                  }
                   required
                   className="bg-background rounded-lg"
                 />
@@ -234,7 +284,9 @@ export default function UploadResourcePage() {
                 <Label>Semester</Label>
                 <Select
                   value={formData.semester}
-                  onValueChange={(value) => setFormData({ ...formData, semester: value })}
+                  onValueChange={(value) =>
+                    setFormData({ ...formData, semester: value })
+                  }
                 >
                   <SelectTrigger className="bg-background rounded-lg">
                     <SelectValue placeholder="Select semester" />
@@ -251,7 +303,12 @@ export default function UploadResourcePage() {
 
               <div className="space-y-2">
                 <Label>Branch</Label>
-                <Select value={formData.branch} onValueChange={(value) => setFormData({ ...formData, branch: value })}>
+                <Select
+                  value={formData.branch}
+                  onValueChange={(value) =>
+                    setFormData({ ...formData, branch: value })
+                  }
+                >
                   <SelectTrigger className="bg-background rounded-lg">
                     <SelectValue placeholder="Select branch" />
                   </SelectTrigger>
@@ -273,7 +330,9 @@ export default function UploadResourcePage() {
                 id="tags"
                 placeholder="e.g., algorithms, trees, graphs"
                 value={formData.tags}
-                onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, tags: e.target.value })
+                }
                 className="bg-background rounded-lg"
               />
             </div>
@@ -284,7 +343,11 @@ export default function UploadResourcePage() {
               </div>
             )}
 
-            <Button type="submit" className="w-full rounded-lg" disabled={isLoading || !file}>
+            <Button
+              type="submit"
+              className="w-full rounded-lg"
+              disabled={isLoading || !file}
+            >
               {isLoading ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -301,5 +364,5 @@ export default function UploadResourcePage() {
         </CardContent>
       </Card>
     </div>
-  )
+  );
 }

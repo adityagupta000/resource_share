@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { type NextRequest, NextResponse } from "next/server";
-import { withCSRFProtection } from "@/lib/csrf";
+import { withCSRFProtection } from "@/lib/csrf.server";
 
 export async function GET(request: NextRequest) {
   try {

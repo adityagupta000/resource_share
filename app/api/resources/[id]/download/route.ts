@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { type NextRequest, NextResponse } from "next/server";
-import { withCSRFProtection } from "@/lib/csrf";
+import { withCSRFProtection } from "@/lib/csrf.server";
 import { withRateLimit } from "@/lib/api-utils";
 
 const handlePOST = withCSRFProtection(

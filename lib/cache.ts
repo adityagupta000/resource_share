@@ -48,7 +48,7 @@ export const getCachedResources = async (
     semester?: string;
     branch?: string;
     search?: string;
-  }
+  },
 ) => {
   // Sanitize inputs BEFORE caching
   const sanitizedFilters = {
@@ -80,7 +80,7 @@ export const getCachedResources = async (
       if (sanitizedFilters.search) {
         const escaped = escapeLikePattern(sanitizedFilters.search);
         query = query.or(
-          `title.ilike.%${escaped}%,subject.ilike.%${escaped}%,description.ilike.%${escaped}%`
+          `title.ilike.%${escaped}%,subject.ilike.%${escaped}%,description.ilike.%${escaped}%`,
         );
       }
 
@@ -91,16 +91,16 @@ export const getCachedResources = async (
     },
     [cacheKey],
     {
-      revalidate: CACHE_DURATION.MEDIUM,
+      revalidate: 60,
       tags: [CACHE_TAGS.RESOURCES],
-    }
+    },
   )();
 };
 
 // Cached resource by ID
 export const getCachedResourceById = async (
   supabase: SupabaseClient,
-  id: string
+  id: string,
 ) => {
   // Validate UUID format
   const uuidRegex =
@@ -124,7 +124,7 @@ export const getCachedResourceById = async (
     {
       revalidate: CACHE_DURATION.MEDIUM,
       tags: [CACHE_TAGS.RESOURCES, `resource-${id}`],
-    }
+    },
   )();
 };
 
@@ -135,7 +135,7 @@ export const getCachedUserAssignments = async (
   filters: {
     status?: string;
     priority?: string;
-  }
+  },
 ) => {
   const cacheKey = `assignments-${userId}-${JSON.stringify(filters)}`;
 
@@ -159,14 +159,14 @@ export const getCachedUserAssignments = async (
     {
       revalidate: CACHE_DURATION.SHORT,
       tags: [CACHE_TAGS.ASSIGNMENTS, `assignments-${userId}`],
-    }
+    },
   )();
 };
 
 // Cached user profile
 export const getCachedProfile = async (
   supabase: SupabaseClient,
-  userId: string
+  userId: string,
 ) => {
   return unstable_cache(
     async () => {
@@ -183,14 +183,14 @@ export const getCachedProfile = async (
     {
       revalidate: CACHE_DURATION.LONG,
       tags: [CACHE_TAGS.PROFILES, `profile-${userId}`],
-    }
+    },
   )();
 };
 
 // Cached dashboard stats
 export const getCachedDashboardStats = async (
   supabase: SupabaseClient,
-  userId: string
+  userId: string,
 ) => {
   return unstable_cache(
     async () => {
@@ -222,7 +222,7 @@ export const getCachedDashboardStats = async (
         CACHE_TAGS.RESOURCES,
         CACHE_TAGS.ASSIGNMENTS,
       ],
-    }
+    },
   )();
 };
 
@@ -234,7 +234,7 @@ export const getCachedLostItems = async (
     category?: string;
     location?: string;
     search?: string;
-  } = {}
+  } = {},
 ) => {
   // Sanitize all inputs
   const sanitizedFilters = {
@@ -269,7 +269,7 @@ export const getCachedLostItems = async (
       if (sanitizedFilters.search) {
         const escaped = escapeLikePattern(sanitizedFilters.search);
         query = query.or(
-          `title.ilike.%${escaped}%,description.ilike.%${escaped}%`
+          `title.ilike.%${escaped}%,description.ilike.%${escaped}%`,
         );
       }
 
@@ -282,14 +282,14 @@ export const getCachedLostItems = async (
     {
       revalidate: CACHE_DURATION.SHORT,
       tags: [CACHE_TAGS.LOST_ITEMS],
-    }
+    },
   )();
 };
 
 // Ultra-fast cached single lost item
 export const getCachedLostItemById = async (
   supabase: SupabaseClient,
-  id: string
+  id: string,
 ) => {
   return unstable_cache(
     async () => {
@@ -306,14 +306,14 @@ export const getCachedLostItemById = async (
     {
       revalidate: CACHE_DURATION.MEDIUM,
       tags: [CACHE_TAGS_EXTENDED.LOST_ITEMS, `lost-item-${id}`],
-    }
+    },
   )();
 };
 
 // Cached user's lost items
 export const getCachedUserLostItems = async (
   supabase: SupabaseClient,
-  userId: string
+  userId: string,
 ) => {
   return unstable_cache(
     async () => {
@@ -330,21 +330,21 @@ export const getCachedUserLostItems = async (
     {
       revalidate: CACHE_DURATION.SHORT,
       tags: [CACHE_TAGS_EXTENDED.LOST_ITEMS, `user-lost-${userId}`],
-    }
+    },
   )();
 };
 
 // Cached claims for user
 export const getCachedUserClaims = async (
   supabase: SupabaseClient,
-  userId: string
+  userId: string,
 ) => {
   return unstable_cache(
     async () => {
       const { data, error } = await supabase
         .from("claims")
         .select(
-          "*, lost_items(title, location), profiles(name, profile_picture)"
+          "*, lost_items(title, location), profiles(name, profile_picture)",
         )
         .eq("claimer_id", userId)
         .order("claimed_at", { ascending: false });
@@ -356,7 +356,7 @@ export const getCachedUserClaims = async (
     {
       revalidate: CACHE_DURATION.SHORT,
       tags: [CACHE_TAGS_EXTENDED.CLAIMS, `claims-${userId}`],
-    }
+    },
   )();
 };
 
@@ -364,7 +364,7 @@ export const getCachedUserClaims = async (
 export const getCachedItemMessages = async (
   supabase: SupabaseClient,
   itemId: string,
-  userId: string
+  userId: string,
 ) => {
   return unstable_cache(
     async () => {
@@ -382,6 +382,6 @@ export const getCachedItemMessages = async (
     {
       revalidate: CACHE_DURATION.SHORT,
       tags: [CACHE_TAGS_EXTENDED.MESSAGES, `messages-${itemId}`],
-    }
+    },
   )();
 };
