@@ -1,14 +1,14 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { BookOpen, AlertCircle } from "lucide-react"
-import Link from "next/link"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { BookOpen, AlertCircle } from "lucide-react";
+import Link from "next/link";
 
 export default async function AuthErrorPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error: string }>
+  searchParams: Promise<{ error: string }>;
 }) {
-  const params = await searchParams
+  const params = await searchParams;
 
   return (
     <div className="flex min-h-svh w-full items-center justify-center bg-background p-6 md:p-10">
@@ -32,15 +32,22 @@ export default async function AuthErrorPage({
             </CardHeader>
             <CardContent className="text-center">
               <p className="mb-6 text-sm text-muted-foreground">
-                {params?.error ? `Error: ${params.error}` : "An unspecified error occurred during authentication."}
+                {params?.error
+                  ? `Error: ${params.error}`
+                  : "An unspecified error occurred during authentication."}
               </p>
-              <Button asChild className="w-full">
-                <Link href="/auth/login">Try again</Link>
-              </Button>
+              <div className="space-y-2">
+                <Button asChild className="w-full">
+                  <Link href="/auth/login">Back to Login</Link>
+                </Button>
+                <Button asChild variant="outline" className="w-full">
+                  <Link href="/auth/sign-up">Try Signing Up Again</Link>
+                </Button>
+              </div>
             </CardContent>
           </Card>
         </div>
       </div>
     </div>
-  )
+  );
 }
