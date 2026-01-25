@@ -41,15 +41,15 @@ const categoryColors: Record<string, string> = {
 };
 
 export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
-  const router = useRouter();
   const [isDownloading, setIsDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleDownload = async () => {
     setIsDownloading(true);
     setError(null);
+
     try {
-      // Use fetchWithCSRF to include CSRF token
+      // ✅ fetchWithCSRF automatically includes CSRF token
       const response = await fetchWithCSRF(
         `/api/resources/${resource.id}/download`,
         {
@@ -59,12 +59,15 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || "Failed to process download");
+        throw new Error(
+          errorData.message || errorData.error || "Download failed",
+        );
       }
 
       const data = await response.json();
 
       if (data.url) {
+        // Trigger download
         const link = document.createElement("a");
         link.href = data.url;
         link.download = data.fileName || "resource";
@@ -142,7 +145,7 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
                     >
                       {resource.category.toUpperCase()}
                     </Badge>
-                    <h1 className="text-2xl font-bold break-words md:text-3xl">
+                    <h1 className="text-2xl font-bold wrap-words md:text-3xl">
                       {resource.title}
                     </h1>
                     <p className="mt-1 text-muted-foreground">
@@ -204,7 +207,7 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
             {resource.description && (
               <div className="rounded-lg border border-border/50 bg-background/30 p-4">
                 <h3 className="mb-2 font-semibold">Description</h3>
-                <p className="text-muted-foreground text-sm break-words">
+                <p className="text-muted-foreground text-sm wrap-words">
                   {resource.description}
                 </p>
               </div>

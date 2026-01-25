@@ -1,80 +1,44 @@
 // lib/csrf.server.ts
 /**
- * Server-side CSRF Protection utilities
- * IMPORTANT: Only import this in Server Components and API routes
+ * INDUSTRY-STANDARD Server-side CSRF Protection
+ * CRITICAL: Only import in Server Components and API routes
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 
-const CSRF_TOKEN_NAME = "csrf_token";
-const CSRF_HEADER_NAME = "x-csrf-token";
-const TOKEN_LENGTH = 32;
+const CSRF_TOKEN_NAME = "csrf_token"; // httpOnly cookie
+const CSRF_HEADER_NAME = "x-csrf-token"; // header from client
 
 /**
- * Generate cryptographically secure random token
- */
-function generateToken(): string {
-  const array = new Uint8Array(TOKEN_LENGTH);
-  crypto.getRandomValues(array);
-  return Array.from(array, (byte) => byte.toString(16).padStart(2, "0")).join(
-    "",
-  );
-}
-
-/**
- * Server-side: Get or create CSRF token
- */
-export async function getCSRFToken(): Promise<string> {
-  const cookieStore = await cookies();
-  let token = cookieStore.get(CSRF_TOKEN_NAME)?.value;
-
-  if (!token) {
-    token = generateToken();
-  }
-
-  return token;
-}
-
-/**
- * Server-side: Set CSRF token cookie
- */
-export async function setCSRFToken(
-  response: NextResponse,
-  token: string,
-): Promise<void> {
-  response.cookies.set(CSRF_TOKEN_NAME, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "strict",
-    path: "/",
-    maxAge: 60 * 60 * 24, // 24 hours
-  });
-}
-
-/**
- * Server-side: Validate CSRF token from request
+ * Validate CSRF token (Double Submit Cookie pattern)
+ *
+ * Security checks:
+ * 1. Token exists in httpOnly cookie
+ * 2. Token exists in request header
+ * 3. Both tokens match (timing-safe comparison)
  */
 export async function validateCSRFToken(
   request: NextRequest,
 ): Promise<boolean> {
-  // Get token from cookie
+  // Get token from httpOnly cookie (set by middleware)
   const cookieToken = request.cookies.get(CSRF_TOKEN_NAME)?.value;
 
-  // Get token from header
+  // Get token from request header (sent by client)
   const headerToken = request.headers.get(CSRF_HEADER_NAME);
 
-  // Both must exist and match
+  // Both must exist
   if (!cookieToken || !headerToken) {
     return false;
   }
 
-  // Constant-time comparison to prevent timing attacks
+  // Timing-safe comparison to prevent timing attacks
   return timingSafeEqual(cookieToken, headerToken);
 }
 
 /**
- * Timing-safe string comparison
+ * Constant-time string comparison
+ * Prevents timing attacks that could leak token information
  */
 function timingSafeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) {
@@ -90,10 +54,36 @@ function timingSafeEqual(a: string, b: string): boolean {
 }
 
 /**
- * Middleware to add CSRF token to responses
- * Use this wrapper for API routes that need CSRF protection
+ * Get CSRF token for rendering in pages
  */
-export function withCSRFProtection(handler: Function) {
+export async function getCSRFToken(): Promise<string> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(CSRF_TOKEN_NAME)?.value;
+
+  if (!token) {
+    throw new Error("CSRF token not found. User may not be authenticated.");
+  }
+
+  return token;
+}
+
+/**
+ * API Route wrapper with CSRF protection
+ *
+ * @example
+ * ```typescript
+ * export const POST = withCSRFProtection(async (request) => {
+ *   // Your handler code here
+ *   return NextResponse.json({ success: true });
+ * });
+ * ```
+ */
+export function withCSRFProtection(
+  handler: (
+    request: NextRequest,
+    context?: any,
+  ) => Promise<Response | NextResponse>,
+) {
   return async (request: NextRequest, context?: any) => {
     const method = request.method;
 
@@ -102,27 +92,26 @@ export function withCSRFProtection(handler: Function) {
       const isValid = await validateCSRFToken(request);
 
       if (!isValid) {
+        console.warn(
+          `[CSRF] Invalid token for ${method} ${request.nextUrl.pathname}`,
+        );
+
         return NextResponse.json(
-          { error: "Invalid CSRF token" },
+          {
+            error: "Invalid or missing CSRF token",
+            message:
+              "This request could not be verified. Please refresh and try again.",
+          },
           { status: 403 },
         );
       }
     }
 
     // Call the original handler
-    const response = await handler(request, context);
-
-    // Add CSRF token to response for next request
-    if (response instanceof NextResponse) {
-      const token = await getCSRFToken();
-      await setCSRFToken(response, token);
-    }
-
-    return response;
+    return handler(request, context);
   };
 }
 
-// Export constants for use in client
 export const CSRF_CONFIG = {
   TOKEN_NAME: CSRF_TOKEN_NAME,
   HEADER_NAME: CSRF_HEADER_NAME,

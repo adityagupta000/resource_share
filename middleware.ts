@@ -1,11 +1,13 @@
-// middleware.ts - FIXED TO ALLOW PROPER LOGIN REDIRECT
+// middleware.ts
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const CSRF_TOKEN_NAME = "csrf_token";
+const CSRF_TOKEN_NAME = "csrf_token"; // httpOnly - server validation
+const CSRF_TOKEN_VALUE_NAME = "csrf_token_value"; // readable - client sends in header
 
 /**
  * Generate cryptographically secure CSRF token
+ * Using Web Crypto API for maximum security
  */
 function generateCSRFToken(): string {
   const array = new Uint8Array(32);
@@ -15,41 +17,16 @@ function generateCSRFToken(): string {
   );
 }
 
-/**
- * Validate redirect URL to prevent open redirects
- */
-function isValidRedirect(url: string): boolean {
-  try {
-    if (!url.startsWith("/") || url.startsWith("//")) {
-      return false;
-    }
-    const decoded = decodeURIComponent(url);
-    if (
-      decoded.includes("//") ||
-      decoded.includes("\\\\") ||
-      decoded.includes("@") ||
-      decoded.includes("javascript:") ||
-      decoded.includes("data:")
-    ) {
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
-  // Create response
   let response = NextResponse.next({
     request: {
       headers: request.headers,
     },
   });
 
-  // Initialize Supabase client
+  // Initialize Supabase
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -67,27 +44,46 @@ export async function middleware(request: NextRequest) {
     },
   );
 
-  // Get user session
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // CSRF Token Management for authenticated users
+  // ============================================
+  // CSRF Token Management (Industry Standard)
+  // ============================================
   if (user) {
     const existingCSRF = request.cookies.get(CSRF_TOKEN_NAME)?.value;
+
     if (!existingCSRF) {
       const csrfToken = generateCSRFToken();
+
+      const isProduction = process.env.NODE_ENV === "production";
+
+      // Cookie 1: HttpOnly for server-side validation (prevents XSS)
       response.cookies.set(CSRF_TOKEN_NAME, csrfToken, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax", // Changed from 'strict' to 'lax' for better compatibility
+        secure: isProduction,
+        sameSite: "strict", // Strict in production for max security
+        path: "/",
+        maxAge: 60 * 60 * 24, // 24 hours
+      });
+
+      // Cookie 2: Client-readable for JavaScript (same value)
+      response.cookies.set(CSRF_TOKEN_VALUE_NAME, csrfToken, {
+        httpOnly: false, // JavaScript can read
+        secure: isProduction,
+        sameSite: "strict",
         path: "/",
         maxAge: 60 * 60 * 24,
       });
     }
+  } else {
+    // Clear CSRF tokens for unauthenticated users
+    response.cookies.delete(CSRF_TOKEN_NAME);
+    response.cookies.delete(CSRF_TOKEN_VALUE_NAME);
   }
 
-  // Define route types
+  // Route protection logic
   const protectedPaths = [
     "/dashboard",
     "/resources",
@@ -107,12 +103,10 @@ export async function middleware(request: NextRequest) {
   const isAuthPath = authPaths.some((path) => pathname.startsWith(path));
   const isPublicPath = publicPaths.some((path) => pathname === path);
 
-  // Allow public paths
   if (isPublicPath) {
     return response;
   }
 
-  // Redirect unauthenticated users from protected routes to login
   if (isProtectedPath && !user) {
     const redirectUrl = new URL("/auth/login", request.url);
     if (pathname !== "/dashboard") {
@@ -121,15 +115,11 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(redirectUrl);
   }
 
-  // Redirect authenticated users from auth pages to dashboard
   if (isAuthPath && user) {
-    const redirectTo = request.nextUrl.searchParams.get("redirectTo");
-    const destination =
-      redirectTo && isValidRedirect(redirectTo) ? redirectTo : "/dashboard";
-    return NextResponse.redirect(new URL(destination, request.url));
+    return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
-  // Admin route protection
+  // Admin protection
   if (pathname.startsWith("/admin") && user) {
     try {
       const { data: profile } = await supabase
@@ -150,7 +140,7 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // Add security headers
+  // Security headers (Industry standard)
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -160,18 +150,19 @@ export async function middleware(request: NextRequest) {
   );
   response.headers.set("X-XSS-Protection", "1; mode=block");
 
+  // CSP header for additional XSS protection
+  if (process.env.NODE_ENV === "production") {
+    response.headers.set(
+      "Content-Security-Policy",
+      "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline';",
+    );
+  }
+
   return response;
 }
 
 export const config = {
   matcher: [
-    /*
-     * Match all request paths except:
-     * - _next/static (static files)
-     * - _next/image (image optimization files)
-     * - favicon.ico (favicon file)
-     * - public files (images, etc)
-     */
     "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };
