@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,11 +14,27 @@ import {
   FileText,
   Loader2,
   ExternalLink,
+  AlertCircle,
 } from "lucide-react";
 import type { Resource } from "@/lib/types";
 import { format } from "date-fns";
 import Link from "next/link";
 import { fetchWithCSRF } from "@/lib/csrf";
+import dynamic from "next/dynamic"; // ✅ Import dynamic
+
+// ✅ Dynamically import PDFViewer with SSR disabled
+const PDFViewer = dynamic(
+  () => import("./pdf-viewer").then((mod) => mod.PDFViewer),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex flex-col items-center justify-center py-20 space-y-4">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+        <p className="text-sm text-muted-foreground">Loading PDF viewer...</p>
+      </div>
+    ),
+  },
+);
 
 interface ResourcePreviewProps {
   resource: Resource & {
@@ -41,15 +57,40 @@ const categoryColors: Record<string, string> = {
 };
 
 export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
+  const router = useRouter();
   const [isDownloading, setIsDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Safe file name extraction
+  const getFileName = (): string => {
+    if ("file_name" in resource && resource.file_name) {
+      return resource.file_name;
+    }
+
+    try {
+      const urlParts = resource.file_url.split("/");
+      const fileName = urlParts[urlParts.length - 1];
+      return decodeURIComponent(fileName);
+    } catch {
+      return `${resource.title}.pdf`;
+    }
+  };
+
+  // Safe PDF detection
+  const isPDF = useMemo(() => {
+    if (resource.file_type === "application/pdf") {
+      return true;
+    }
+
+    const fileName = getFileName().toLowerCase();
+    return fileName.endsWith(".pdf");
+  }, [resource.file_type, resource.file_url]);
 
   const handleDownload = async () => {
     setIsDownloading(true);
     setError(null);
 
     try {
-      // ✅ fetchWithCSRF automatically includes CSRF token
       const response = await fetchWithCSRF(
         `/api/resources/${resource.id}/download`,
         {
@@ -64,16 +105,35 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
         );
       }
 
-      const data = await response.json();
+      // ✅ Check if response is JSON (fallback mode) or file blob
+      const contentType = response.headers.get("Content-Type");
 
-      if (data.url) {
-        // Trigger download
+      if (contentType?.includes("application/json")) {
+        // Fallback mode: got URL instead of file
+        const data = await response.json();
+
+        if (data.url) {
+          const link = document.createElement("a");
+          link.href = data.url;
+          link.download = data.fileName || getFileName();
+          link.target = "_blank"; // Open in new tab as fallback
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+        }
+      } else {
+        // ✅ Direct file download
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
         const link = document.createElement("a");
-        link.href = data.url;
-        link.download = data.fileName || "resource";
+        link.href = url;
+        link.download = getFileName();
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+
+        // Clean up the blob URL
+        setTimeout(() => window.URL.revokeObjectURL(url), 100);
       }
     } catch (err) {
       console.error("[Download Error]:", err);
@@ -89,6 +149,7 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-0">
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Button asChild variant="ghost" className="gap-2 rounded-lg">
           <Link href="/resources">
@@ -104,7 +165,7 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
           >
             <Link href={`/resources/${resource.id}`}>
               <ExternalLink className="h-4 w-4" />
-              Details
+              Details & Reviews
             </Link>
           </Button>
           <Button
@@ -127,11 +188,11 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
         </div>
       </div>
 
-      {/* Preview Card */}
+      {/* Resource Info Card */}
       <Card className="border-border/50 bg-card/50 rounded-xl">
         <CardContent className="p-4 sm:p-6">
           <div className="space-y-6">
-            {/* Header */}
+            {/* Header Info */}
             <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
               <div className="flex-1 space-y-3">
                 <div className="flex items-start gap-4">
@@ -195,7 +256,7 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
                   </div>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  PDF •{" "}
+                  {resource.file_type?.split("/")[1]?.toUpperCase() || "PDF"} •{" "}
                   {resource.file_size
                     ? `${(resource.file_size / 1024 / 1024).toFixed(2)} MB`
                     : "Unknown size"}
@@ -215,22 +276,40 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
 
             {/* Error Message */}
             {error && (
-              <div className="rounded-lg bg-destructive/10 p-4 border border-destructive/20">
+              <div className="rounded-lg bg-destructive/10 p-4 border border-destructive/20 flex items-start gap-3">
+                <AlertCircle className="h-5 w-5 text-destructive mt-0.5 shrink-0" />
                 <p className="text-sm text-destructive">{error}</p>
               </div>
             )}
+          </div>
+        </CardContent>
+      </Card>
 
-            {/* Preview Area */}
+      {/* Preview Section */}
+      <Card className="border-border/50 bg-card/50 rounded-xl">
+        <CardContent className="p-4 sm:p-6">
+          {isPDF ? (
+            <PDFViewer
+              fileUrl={resource.file_url}
+              fileName={getFileName()}
+              onDownload={handleDownload}
+            />
+          ) : (
             <div className="rounded-lg border-2 border-dashed border-border/50 bg-muted/20 p-8 sm:p-12">
               <div className="flex flex-col items-center justify-center gap-4 text-center">
                 <div className="rounded-full bg-primary/10 p-6">
                   <FileText className="h-12 w-12 text-primary" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-semibold">Document Preview</h3>
+                  <h3 className="text-lg font-semibold">
+                    Preview Not Available
+                  </h3>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Preview functionality coming soon. Download the file to view
-                    contents.
+                    Preview is only available for PDF files. Download the file
+                    to view contents.
+                  </p>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    File type: {resource.file_type || "Unknown"}
                   </p>
                 </div>
                 <Button
@@ -247,33 +326,37 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
                   ) : (
                     <>
                       <Download className="mr-2 h-4 w-4" />
-                      Download Now
+                      Download File
                     </>
                   )}
                 </Button>
               </div>
             </div>
+          )}
+        </CardContent>
+      </Card>
 
-            {/* Uploader info */}
-            <div className="flex flex-col gap-4 rounded-lg border border-border/50 bg-background/30 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/20 text-lg font-semibold">
-                  {resource.profiles?.name?.charAt(0).toUpperCase() || "U"}
-                </div>
-                <div>
-                  <p className="font-medium">
-                    {resource.profiles?.name || "Anonymous"}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {resource.profiles?.branch} - Sem{" "}
-                    {resource.profiles?.semester}
-                  </p>
-                </div>
+      {/* Uploader Info */}
+      <Card className="border-border/50 bg-card/50 rounded-xl">
+        <CardContent className="p-4 sm:p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-border/50 bg-background/30 p-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/20 text-lg font-bold">
+                {resource.profiles?.name?.charAt(0).toUpperCase() || "U"}
               </div>
-              <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                <Calendar className="h-4 w-4" />
-                {format(new Date(resource.created_at), "MMM d, yyyy")}
+              <div>
+                <p className="font-medium">
+                  {resource.profiles?.name || "Anonymous"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {resource.profiles?.branch} - Sem{" "}
+                  {resource.profiles?.semester}
+                </p>
               </div>
+            </div>
+            <div className="flex items-center gap-1 text-sm text-muted-foreground">
+              <Calendar className="h-4 w-4" />
+              {format(new Date(resource.created_at), "MMM d, yyyy")}
             </div>
           </div>
         </CardContent>

@@ -21,6 +21,7 @@ export interface Resource {
   semester: number | null
   branch: string | null
   file_url: string
+  file_name: string 
   file_size: number | null
   file_type: string | null
   uploaded_by: string
