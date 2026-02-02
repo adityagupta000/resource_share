@@ -14,7 +14,11 @@
     "test:lib": "jest tests/lib",
     "test:components": "jest tests/components",
     "test:integration": "jest tests/integration",
-    "test:all": "jest --coverage --verbose"
+    "test:all": "jest --coverage --verbose",
+    "test:report": "jest --coverage --verbose && echo '\n✅ Reports generated in ./test-reports'",
+    "test:html": "jest --coverage --verbose && start ./test-reports/test-report.html",
+    "test:junit": "jest --coverage --verbose && echo 'JUnit report: ./test-reports/junit.xml'",
+    "test:ci": "jest --coverage --ci --verbose"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -81,6 +85,8 @@
     "@types/react-dom": "^19",
     "jest": "^29.7.0",
     "jest-environment-jsdom": "^29.7.0",
+    "jest-html-reporters": "^3.1.7",
+    "jest-junit": "^16.0.0",
     "jest-mock-extended": "^3.0.5",
     "postcss": "^8.5",
     "tailwindcss": "^4.1.9",
