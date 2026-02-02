@@ -1,6 +1,6 @@
-// middleware.ts
+// proxy.ts - Modern Next.js request handler (replaces deprecated middleware.ts)
 import { createServerClient } from "@supabase/ssr";
-import { NextResponse, type NextRequest } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 
 const CSRF_TOKEN_NAME = "csrf_token"; // httpOnly - server validation
 const CSRF_TOKEN_VALUE_NAME = "csrf_token_value"; // readable - client sends in header
@@ -17,7 +17,7 @@ function generateCSRFToken(): string {
   );
 }
 
-export async function middleware(request: NextRequest) {
+export default async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
   let response = NextResponse.next({
@@ -160,9 +160,3 @@ export async function middleware(request: NextRequest) {
 
   return response;
 }
-
-export const config = {
-  matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
-  ],
-};
