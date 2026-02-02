@@ -18,7 +18,11 @@
     "test:report": "jest --coverage --verbose && echo '\n✅ Reports generated in ./test-reports'",
     "test:html": "jest --coverage --verbose && start ./test-reports/test-report.html",
     "test:junit": "jest --coverage --verbose && echo 'JUnit report: ./test-reports/junit.xml'",
-    "test:ci": "jest --coverage --ci --verbose"
+    "test:ci": "jest --coverage --ci --verbose",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:debug": "playwright test --debug",
+    "test:e2e:report": "playwright test && playwright show-report test-reports/e2e"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -76,6 +80,7 @@
     "zod": "3.25.76"
   },
   "devDependencies": {
+    "@playwright/test": "^1.58.1",
     "@tailwindcss/postcss": "^4.1.9",
     "@testing-library/jest-dom": "^6.1.5",
     "@testing-library/react": "^14.1.2",
