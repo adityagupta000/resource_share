@@ -1,0 +1,54 @@
+# Page snapshot
+
+```yaml
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - button "Toggle theme" [ref=e4]:
+      - img
+      - img
+      - generic [ref=e5]: Toggle theme
+    - generic [ref=e7]:
+      - generic [ref=e8]:
+        - link "CampusConnect" [ref=e9] [cursor=pointer]:
+          - /url: /
+          - img [ref=e11]
+          - generic [ref=e13]: CampusConnect
+        - paragraph [ref=e14]: Your Campus, Connected
+      - generic [ref=e15]:
+        - generic [ref=e16]:
+          - generic [ref=e17]: Welcome back
+          - generic [ref=e18]: Enter your credentials to access your account
+        - generic [ref=e20]:
+          - generic [ref=e21]:
+            - generic [ref=e22]:
+              - generic [ref=e23]: Email
+              - textbox "Email" [ref=e24]:
+                - /placeholder: your.email@college.edu
+                - text: e2e-test@example.com
+            - generic [ref=e25]:
+              - generic [ref=e26]:
+                - generic [ref=e27]: Password
+                - link "Forgot password?" [ref=e28] [cursor=pointer]:
+                  - /url: /auth/forgot-password
+              - textbox "Password" [ref=e29]: TestPass123!
+            - generic [ref=e30]:
+              - img [ref=e31]
+              - generic [ref=e33]: Failed to fetch
+            - button "Sign in" [ref=e34]
+          - generic [ref=e35]:
+            - text: Don't have an account?
+            - link "Sign up" [ref=e36] [cursor=pointer]:
+              - /url: /auth/sign-up
+  - generic [ref=e41] [cursor=pointer]:
+    - button "Open Next.js Dev Tools" [ref=e42]:
+      - img [ref=e43]
+    - generic [ref=e46]:
+      - button "Open issues overlay" [ref=e47]:
+        - generic [ref=e48]:
+          - generic [ref=e49]: "0"
+          - generic [ref=e50]: "1"
+        - generic [ref=e51]: Issue
+      - button "Collapse issues badge" [ref=e52]:
+        - img [ref=e53]
+  - alert [ref=e55]
+```

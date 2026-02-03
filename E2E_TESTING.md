@@ -9,6 +9,7 @@ This project uses **Playwright** for comprehensive end-to-end testing. E2E tests
 ### Installation
 
 Playwright is already installed:
+
 ```powershell
 npm install -D @playwright/test
 ```
@@ -18,6 +19,7 @@ npm install -D @playwright/test
 Configuration file: `playwright.config.ts`
 
 **Key Settings:**
+
 - Base URL: `http://localhost:3000`
 - Test directory: `tests/e2e`
 - Browsers: Chromium, Firefox, WebKit
@@ -28,32 +30,42 @@ Configuration file: `playwright.config.ts`
 ## Running E2E Tests
 
 ### Basic Test Run
+
 ```powershell
 npm run test:e2e
 ```
+
 Runs all E2E tests in headless mode across all configured browsers.
 
 ### UI Mode (Recommended for Development)
+
 ```powershell
 npm run test:e2e:ui
 ```
+
 Opens interactive browser UI showing tests with live execution, step-by-step debugging, and trace viewer.
 
 ### Debug Mode
+
 ```powershell
 npm run test:e2e:debug
 ```
+
 Launches Playwright Inspector with full debugging capabilities:
+
 - Step through test execution
 - Inspect elements
 - Modify locators in real-time
 - View network activity
 
 ### Generate Report
+
 ```powershell
 npm run test:e2e:report
 ```
+
 Runs tests and generates an interactive HTML report showing:
+
 - Test results and timings
 - Screenshots/videos of failures
 - Test traces
@@ -118,62 +130,72 @@ Located in `tests/e2e/`:
 ## Key Testing Patterns
 
 ### Login Before Tests
+
 ```typescript
 test.beforeEach(async ({ page }) => {
-  await page.goto('/auth/login');
-  await page.fill('input[type="email"]', 'e2e-test@example.com');
-  await page.fill('input[type="password"]', 'TestPass123!');
+  await page.goto("/auth/login");
+  await page.fill('input[type="email"]', "e2e-test@example.com");
+  await page.fill('input[type="password"]', "TestPass123!");
   await page.click('button[type="submit"]');
-  await page.waitForURL('**/dashboard');
+  await page.waitForURL("**/dashboard");
 });
 ```
 
 ### Waiting for Elements
+
 ```typescript
 // Wait for network idle
-await page.waitForLoadState('networkidle');
+await page.waitForLoadState("networkidle");
 
 // Wait for URL
-await page.waitForURL('**/resources/*');
+await page.waitForURL("**/resources/*");
 
 // Wait for element visibility
-await expect(page.locator('[data-testid="resource"]')).toBeVisible({ timeout: 5000 });
+await expect(page.locator('[data-testid="resource"]')).toBeVisible({
+  timeout: 5000,
+});
 ```
 
 ### Locating Elements
+
 ```typescript
 // By test ID (recommended)
-page.locator('[data-testid="save-button"]')
+page.locator('[data-testid="save-button"]');
 
 // By text
-page.locator('text=/Upload|Save/i')
+page.locator("text=/Upload|Save/i");
 
 // By role
-page.locator('button:has-text("Submit")')
+page.locator('button:has-text("Submit")');
 
 // By placeholder
-page.locator('input[placeholder*="Search"]')
+page.locator('input[placeholder*="Search"]');
 ```
 
 ### Handling Conditional Elements
+
 ```typescript
 if (await element.isVisible()) {
   await element.click();
 }
 
-if (await items.count() > 0) {
+if ((await items.count()) > 0) {
   await items.first().click();
 }
 ```
 
 ### File Upload
+
 ```typescript
-await page.locator('input[type="file"]').setInputFiles('./tests/fixtures/file.pdf');
+await page
+  .locator('input[type="file"]')
+  .setInputFiles("./tests/fixtures/file.pdf");
 ```
 
 ### Download Handling
+
 ```typescript
-const downloadPromise = page.waitForEvent('download');
+const downloadPromise = page.waitForEvent("download");
 await page.click('button:has-text("Download")');
 const download = await downloadPromise;
 ```
@@ -211,23 +233,23 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    
+
     steps:
       - uses: actions/checkout@v4
-      
+
       - uses: actions/setup-node@v4
         with:
           node-version: 18
-          cache: 'npm'
-      
+          cache: "npm"
+
       - run: npm ci --legacy-peer-deps
-      
+
       - run: npm run build
-      
+
       - run: npx playwright install
-      
+
       - run: npm run test:e2e
-      
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -252,6 +274,7 @@ jobs:
 ### Creating Test User
 
 Run in Supabase SQL Editor:
+
 ```sql
 -- Create auth user
 INSERT INTO auth.users (email, raw_app_meta_data, raw_user_meta_data, encrypted_password)
@@ -310,6 +333,7 @@ test.setTimeout(60000);
 ### Mobile Test Issues
 
 Mobile tests use Pixel 5 (Android) and iPhone 12 (iOS) emulation. If tests fail on mobile:
+
 1. Check responsive design
 2. Verify touch-friendly elements
 3. Use UI mode to debug mobile viewport
@@ -329,27 +353,28 @@ Mobile tests use Pixel 5 (Android) and iPhone 12 (iOS) emulation. If tests fail 
 
 ```typescript
 // Navigation
-await expect(page).toHaveURL('/dashboard');
+await expect(page).toHaveURL("/dashboard");
 
 // Visibility
-await expect(page.locator('button')).toBeVisible();
+await expect(page.locator("button")).toBeVisible();
 
 // Text
-await expect(page.locator('h1')).toContainText('Title');
+await expect(page.locator("h1")).toContainText("Title");
 
 // Count
-await expect(page.locator('.item')).toHaveCount(5);
+await expect(page.locator(".item")).toHaveCount(5);
 
 // Attributes
-await expect(page.locator('input')).toHaveAttribute('disabled');
+await expect(page.locator("input")).toHaveAttribute("disabled");
 
 // Classes
-await expect(page.locator('div')).toHaveClass('active');
+await expect(page.locator("div")).toHaveClass("active");
 ```
 
 ## Performance Metrics
 
 Each test run generates performance data:
+
 - Test duration
 - Navigation timing
 - Resource loading times
