@@ -6,6 +6,7 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  output: 'standalone', // Enable for Docker deployment
 };
 
 export default nextConfig;

@@ -1,0 +1,44 @@
+version: "3.8"
+
+services:
+  # Development server with hot reload
+  campusconnect-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    image: campusconnect:dev
+    container_name: campusconnect-dev
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+      - NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL=${NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL:-http://localhost:3000}
+      - WATCHPACK_POLLING=true
+      - CHOKIDAR_USEPOLLING=true
+    env_file:
+      - .env.local
+    volumes:
+      # Mount source code for hot reload (optimized for Windows)
+      - .:/app:cached
+      - /app/node_modules
+      - /app/.next
+      - /app/test-reports
+      - /app/test-results
+    restart: unless-stopped
+    networks:
+      - campusconnect-dev-network
+    # Resource limits for development
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 2G
+    stdin_open: true
+    tty: true
+    command: npm run dev
+
+networks:
+  campusconnect-dev-network:
+    driver: bridge

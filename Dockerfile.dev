@@ -1,0 +1,28 @@
+# Dockerfile.dev for CampusConnect Development Environment
+
+FROM node:20-alpine
+
+WORKDIR /app
+
+# Install dependencies for development
+RUN apk add --no-cache \
+    libc6-compat \
+    git \
+    && apk upgrade --no-cache
+
+# Copy package files first for better layer caching
+COPY package.json package-lock.json* ./
+
+# Install all dependencies (including devDependencies)
+RUN npm install && npm cache clean --force
+
+# Copy the rest of the application
+COPY . .
+
+EXPOSE 3000
+
+ENV PORT=3000
+ENV NODE_ENV=development
+
+# Start development server with hot reload
+CMD ["npm", "run", "dev"]

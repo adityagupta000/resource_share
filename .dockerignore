@@ -1,0 +1,81 @@
+# Git
+.git
+.gitignore
+.github
+
+# Dependencies
+node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Next.js build artifacts
+.next/
+out/
+build/
+.swc/
+
+# Environment variables (keep .env.example for reference)
+.env.local
+.env*.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Testing
+coverage
+test-reports
+test-results
+.jest-cache
+playwright-report
+*.log
+test-output.txt
+test-output.log
+
+# Misc
+.DS_Store
+*.pem
+
+# Debug logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Local
+.vercel
+
+# TypeScript
+*.tsbuildinfo
+
+# Documentation
+CAMPUSCONNECT_FINAL_DOCUMENTATION.md
+FINAL_PROJECT_DOCUMENTATION.md
+PROJECT_DOCUMENTATION.md
+AGENTS.md
+E2E_TESTING.md
+MIDDLEWARE_MIGRATION.md
+TESTING_GUIDE.md
+README.Docker.md
+TEST_*.md
+*.pdf
+Code_Export*.pdf
+
+# Scripts
+script.py
+*.py
+docker.ps1
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# Windows
+Thumbs.db
+desktop.ini
+
+# Docker
+docker-compose*.yml
+Dockerfile*
