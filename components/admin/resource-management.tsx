@@ -1,67 +1,93 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import { Card } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
-import { Input } from "@/components/ui/input"
-import type { Resource } from "@/lib/types"
-import { Search, Trash2, CheckCircle, XCircle } from "lucide-react"
-import { createClient } from "@/lib/supabase/client"
-import { useRouter } from "next/navigation"
+import { useState } from "react";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import type { Resource } from "@/lib/types";
+import { Search, Trash2, CheckCircle, XCircle } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { useRouter } from "next/navigation";
 
 interface ResourceManagementProps {
-  resources: Resource[]
+  resources: Resource[];
 }
 
 export function ResourceManagement({ resources }: ResourceManagementProps) {
-  const router = useRouter()
-  const [search, setSearch] = useState("")
-  const [loading, setLoading] = useState<string | null>(null)
+  const router = useRouter();
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState<string | null>(null);
 
   const filteredResources = resources.filter(
     (resource) =>
       resource.title.toLowerCase().includes(search.toLowerCase()) ||
       resource.subject.toLowerCase().includes(search.toLowerCase()),
-  )
+  );
 
   const handleDeleteResource = async (resourceId: string) => {
-    if (!confirm("Are you sure you want to delete this resource?")) return
+    if (!confirm("Are you sure you want to delete this resource?")) return;
 
-    setLoading(resourceId)
-    const supabase = createClient()
-    const { error } = await supabase.from("resources").delete().eq("id", resourceId)
-
-    if (error) {
-      alert("Failed to delete resource")
-    } else {
-      router.refresh()
-    }
-    setLoading(null)
-  }
-
-  const handleVerifyResource = async (resourceId: string, verified: boolean) => {
-    setLoading(resourceId)
-    const supabase = createClient()
-    const { error } = await supabase.from("resources").update({ verified }).eq("id", resourceId)
+    setLoading(resourceId);
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("resources")
+      .delete()
+      .eq("id", resourceId);
 
     if (error) {
-      alert("Failed to update resource")
+      alert("Failed to delete resource");
     } else {
-      router.refresh()
+      router.refresh();
     }
-    setLoading(null)
-  }
+    setLoading(null);
+  };
+
+  const handleVerifyResource = async (
+    resourceId: string,
+    verified: boolean,
+  ) => {
+    setLoading(resourceId);
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("resources")
+      .update({ verified })
+      .eq("id", resourceId);
+
+    if (error) {
+      alert("Failed to update resource");
+    } else {
+      router.refresh();
+    }
+    setLoading(null);
+  };
 
   const getCategoryColor = (category: string) => {
-    const colors: Record<string, { bg: string; text: string; border: string }> = {
-      notes: { bg: "bg-blue-500/10", text: "text-blue-600", border: "border-blue-500/20" },
-      pyq: { bg: "bg-orange-500/10", text: "text-orange-600", border: "border-orange-500/20" },
-      assignment: { bg: "bg-red-500/10", text: "text-red-600", border: "border-red-500/20" },
-      books: { bg: "bg-purple-500/10", text: "text-purple-600", border: "border-purple-500/20" },
-    }
-    return colors[category] || colors.notes
-  }
+    const colors: Record<string, { bg: string; text: string; border: string }> =
+      {
+        notes: {
+          bg: "bg-blue-500/10",
+          text: "text-blue-600",
+          border: "border-blue-500/20",
+        },
+        pyq: {
+          bg: "bg-orange-500/10",
+          text: "text-orange-600",
+          border: "border-orange-500/20",
+        },
+        assignment: {
+          bg: "bg-red-500/10",
+          text: "text-red-600",
+          border: "border-red-500/20",
+        },
+        books: {
+          bg: "bg-purple-500/10",
+          text: "text-purple-600",
+          border: "border-purple-500/20",
+        },
+      };
+    return colors[category] || colors.notes;
+  };
 
   return (
     <div className="space-y-4">
@@ -77,7 +103,7 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
 
       <div className="grid gap-3">
         {filteredResources.map((resource) => {
-          const categoryColor = getCategoryColor(resource.category)
+          const categoryColor = getCategoryColor(resource.category);
           return (
             <Card
               key={resource.id}
@@ -87,26 +113,25 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
                 <div className="flex-1 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-bold text-base">{resource.title}</h3>
-                    <div className={`px-2 py-1 rounded-lg ${categoryColor.bg} ${categoryColor.text} ${categoryColor.border} border text-xs font-semibold uppercase tracking-wide`}>
+                    <div
+                      className={`px-2 py-1 rounded-lg ${categoryColor.bg} ${categoryColor.text} ${categoryColor.border} border text-xs font-semibold uppercase tracking-wide`}
+                    >
                       {resource.category}
                     </div>
                     {resource.verified && (
                       <div className="px-2 py-1 rounded-lg bg-green-500/10 text-green-600 border border-green-500/20 text-xs font-semibold uppercase tracking-wide flex items-center gap-1">
-                        ✓ Verified
+                        Verified
                       </div>
                     )}
                   </div>
                   <div className="flex flex-wrap gap-4 text-sm text-muted-foreground font-mono">
                     <span className="inline-flex items-center gap-1">
-                      <span className="text-xs text-muted-foreground/60">📚</span>
                       {resource.subject}
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <span className="text-xs text-muted-foreground/60">📅</span>
                       Sem {resource.semester}
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <span className="text-xs text-muted-foreground/60">👤</span>
                       By: {resource.profiles?.name}
                     </span>
                   </div>
@@ -115,11 +140,21 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => handleVerifyResource(resource.id, !resource.verified)}
+                    onClick={() =>
+                      handleVerifyResource(resource.id, !resource.verified)
+                    }
                     disabled={loading === resource.id}
-                    className={resource.verified ? "hover:bg-red-500/10 hover:border-red-500/50" : "hover:bg-green-500/10 hover:border-green-500/50"}
+                    className={
+                      resource.verified
+                        ? "hover:bg-red-500/10 hover:border-red-500/50"
+                        : "hover:bg-green-500/10 hover:border-green-500/50"
+                    }
                   >
-                    {resource.verified ? <XCircle className="h-4 w-4" /> : <CheckCircle className="h-4 w-4" />}
+                    {resource.verified ? (
+                      <XCircle className="h-4 w-4" />
+                    ) : (
+                      <CheckCircle className="h-4 w-4" />
+                    )}
                   </Button>
                   <Button
                     variant="outline"
@@ -133,15 +168,17 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
                 </div>
               </div>
             </Card>
-          )
+          );
         })}
       </div>
 
       {filteredResources.length === 0 && (
         <Card className="border-2 p-12 text-center bg-muted/30">
-          <p className="text-muted-foreground">No resources found matching your search.</p>
+          <p className="text-muted-foreground">
+            No resources found matching your search.
+          </p>
         </Card>
       )}
     </div>
-  )
+  );
 }

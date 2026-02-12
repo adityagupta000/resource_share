@@ -99,24 +99,15 @@ export function UserManagement({ users }: UserManagementProps) {
                   </div>
                   <div className="flex flex-wrap gap-4 text-sm text-muted-foreground font-mono">
                     <span className="inline-flex items-center gap-1">
-                      <span className="text-xs text-muted-foreground/60">
-                        ✉️
-                      </span>
                       {user.email}
                     </span>
                     {user.roll_number && (
                       <span className="inline-flex items-center gap-1">
-                        <span className="text-xs text-muted-foreground/60">
-                          🆔
-                        </span>
                         {user.roll_number}
                       </span>
                     )}
                     {user.branch && user.semester && (
                       <span className="inline-flex items-center gap-1">
-                        <span className="text-xs text-muted-foreground/60">
-                          🎓
-                        </span>
                         {user.branch} - Sem {user.semester}
                       </span>
                     )}
@@ -142,7 +133,7 @@ export function UserManagement({ users }: UserManagementProps) {
       {filteredUsers.length === 0 && (
         <Card className="border-2 p-12 text-center bg-muted/30">
           <p className="text-muted-foreground">
-            📭 No users found matching your search.
+            No users found matching your search.
           </p>
         </Card>
       )}

@@ -172,7 +172,6 @@ export function FeedbackManagement({ feedback }: FeedbackManagementProps) {
                         {item.priority}
                       </div>
                       <span className="text-xs text-muted-foreground inline-flex items-center gap-1 px-2 py-1">
-                        <span>👤</span>
                         {item.profiles?.name}
                       </span>
                     </div>
@@ -194,12 +193,12 @@ export function FeedbackManagement({ feedback }: FeedbackManagementProps) {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="open">🔵 Open</SelectItem>
+                      <SelectItem value="open">Open</SelectItem>
                       <SelectItem value="in-progress">
-                        🟠 In Progress
+                        In Progress
                       </SelectItem>
-                      <SelectItem value="resolved">✅ Resolved</SelectItem>
-                      <SelectItem value="closed">⚫ Closed</SelectItem>
+                      <SelectItem value="resolved">Resolved</SelectItem>
+                      <SelectItem value="closed">Closed</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -212,7 +211,7 @@ export function FeedbackManagement({ feedback }: FeedbackManagementProps) {
       {filteredFeedback.length === 0 && (
         <Card className="border-2 p-12 text-center bg-muted/30">
           <p className="text-muted-foreground">
-            📭 No feedback found matching your search.
+            No feedback found matching your search.
           </p>
         </Card>
       )}
