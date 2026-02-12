@@ -25,6 +25,7 @@ interface PDFViewerProps {
 
 export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const renderTaskRef = useRef<any>(null);
   const [pdfDoc, setPdfDoc] = useState<any>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
@@ -59,23 +60,36 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
 
   // Render current page
   useEffect(() => {
-    if (!pdfDoc || !canvasRef.current) return;
+    if (!pdfDoc || !canvasRef.current || rendering) return;
 
     const renderPage = async () => {
       setRendering(true);
       try {
+        // Cancel any previous render task
+        if (renderTaskRef.current) {
+          renderTaskRef.current.cancel();
+          renderTaskRef.current = null;
+        }
+
         const page = await pdfDoc.getPage(currentPage);
         const canvas = canvasRef.current;
-        if (!canvas) return;
+        if (!canvas) {
+          setRendering(false);
+          return;
+        }
 
         const context = canvas.getContext("2d");
-        if (!context) return;
+        if (!context) {
+          setRendering(false);
+          return;
+        }
 
         const viewport = page.getViewport({ scale });
 
-        // Set canvas dimensions
+        // Clear canvas before rendering
         canvas.height = viewport.height;
         canvas.width = viewport.width;
+        context.clearRect(0, 0, canvas.width, canvas.height);
 
         // Render PDF page
         const renderContext = {
@@ -83,15 +97,34 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
           viewport: viewport,
         };
 
-        await page.render(renderContext).promise;
-        setRendering(false);
+        const renderTask = page.render(renderContext);
+        renderTaskRef.current = renderTask;
+        
+        await renderTask.promise;
+        
+        // Only set rendering to false if this is still the current render task
+        if (renderTaskRef.current === renderTask) {
+          renderTaskRef.current = null;
+          setRendering(false);
+        }
       } catch (err) {
-        console.error("Error rendering page:", err);
+        // Don't log cancellation errors as they're expected
+        if (err instanceof Error && err.message !== "Rendering cancelled") {
+          console.error("Error rendering page:", err);
+        }
         setRendering(false);
       }
     };
 
     renderPage();
+
+    // Cleanup: cancel render task on unmount or when dependencies change
+    return () => {
+      if (renderTaskRef.current) {
+        renderTaskRef.current.cancel();
+        renderTaskRef.current = null;
+      }
+    };
   }, [pdfDoc, currentPage, scale]);
 
   const goToNextPage = () => {
