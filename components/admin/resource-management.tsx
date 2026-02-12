@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { DeleteConfirmationDialog } from "@/components/delete-confirmation-dialog";
 import type { Resource } from "@/lib/types";
 import { Search, Trash2, CheckCircle, XCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -18,6 +19,7 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState<string | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState<string | null>(null);
 
   const filteredResources = resources.filter(
     (resource) =>
@@ -26,8 +28,6 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
   );
 
   const handleDeleteResource = async (resourceId: string) => {
-    if (!confirm("Are you sure you want to delete this resource?")) return;
-
     setLoading(resourceId);
     const supabase = createClient();
     const { error } = await supabase
@@ -159,12 +159,21 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => handleDeleteResource(resource.id)}
+                    onClick={() => setDeleteDialogOpen(resource.id)}
                     disabled={loading === resource.id}
                     className="hover:bg-red-500/10 hover:border-red-500/50"
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
+                  <DeleteConfirmationDialog
+                    open={deleteDialogOpen === resource.id}
+                    onOpenChange={(open) => !open && setDeleteDialogOpen(null)}
+                    title="Delete Resource"
+                    description="Are you sure you want to delete this resource?"
+                    itemName={resource.title}
+                    isLoading={loading === resource.id}
+                    onConfirm={() => handleDeleteResource(resource.id)}
+                  />
                 </div>
               </div>
             </Card>
