@@ -11,7 +11,7 @@ export default async function ResourceDetailPage({ params }: { params: Promise<{
   } = await supabase.auth.getUser()
 
   // Fetch resource with uploader profile
-  const { data: resource } = await supabase
+  let { data: resource } = await supabase
     .from("resources")
     .select("*, profiles(id, name, profile_picture, semester, branch)")
     .eq("id", id)
@@ -26,6 +26,15 @@ export default async function ResourceDetailPage({ params }: { params: Promise<{
     .from("resources")
     .update({ views: resource.views + 1 })
     .eq("id", id)
+
+  // ✅ CRITICAL FIX: Fetch updated resource to get incremented view count
+  const { data: updatedResource } = await supabase
+    .from("resources")
+    .select("*, profiles(id, name, profile_picture, semester, branch)")
+    .eq("id", id)
+    .single()
+
+  resource = updatedResource || resource
 
   // Fetch ratings
   const { data: ratings } = await supabase

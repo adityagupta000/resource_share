@@ -36,15 +36,9 @@ export async function GET(
       );
     }
 
-    // ✅ Increment view count asynchronously (fire and forget)
-    supabase
-      .from("resources")
-      .update({ views: (data.views || 0) + 1 })
-      .eq("id", id)
-      .then(
-        () => revalidateTag(`resource-${id}`, "default"),
-        (err) => console.error("Failed to increment views:", err)
-      );
+    // ✅ REMOVED: View tracking is handled by page components (/resources/[id] and /resources/preview/[id])
+    // This prevents duplicate view increments and ensures consistent counts
+    // View tracking moved to server-side page components that can properly fetch updated data
 
     return NextResponse.json(data);
   } catch (error: any) {
