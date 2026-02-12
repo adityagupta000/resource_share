@@ -161,8 +161,8 @@ const handleDELETE = withCSRFProtection(
             );
         }
 
-        revalidateTag(CACHE_TAGS.RESOURCES, "default");
-        revalidateTag(`resource-${id}`, "default");
+        revalidateTag(CACHE_TAGS.RESOURCES);
+        revalidateTag(`resource-${id}`);
 
         return NextResponse.json({ success: true });
       } catch (error) {

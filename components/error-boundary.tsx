@@ -55,8 +55,18 @@ export class ErrorBoundary extends Component<Props, State> {
     // Call custom error handler if provided
     this.props.onError?.(error, errorInfo);
 
-    // TODO: Send error to logging service (Sentry, LogRocket, etc.)
-    // logErrorToService(error, errorInfo)
+    // ✅ Send error to reporting service
+    try {
+      // Dynamically import to avoid build issues
+      import("@/lib/error-reporting").then(({ reportComponentError }) => {
+        reportComponentError("ErrorBoundary", error, {
+          componentStack: errorInfo.componentStack,
+        });
+      });
+    } catch (err) {
+      // Silently fail if error reporting fails
+      console.warn("Error reporting failed:", err);
+    }
 
     this.setState({
       errorInfo,

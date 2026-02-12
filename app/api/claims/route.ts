@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { withRateLimit } from "@/lib/api-utils";
 import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag } from "next/cache";
+import { CACHE_TAGS } from "@/lib/cache";
 
 const handlePOST = withCSRFProtection(async (request: NextRequest) => {
   // Rate limiting - 20 claims per minute per user
@@ -27,7 +28,7 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
     if (!item_id || !claim_description?.trim()) {
       return NextResponse.json(
         { error: "Missing required fields" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -46,15 +47,15 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
     if (claimError) throw claimError;
 
     // Revalidate cache
-    revalidateTag("lost_items", {});
-    revalidateTag(`lost-item-${item_id}`, {});
+    revalidateTag(CACHE_TAGS.LOST_ITEMS);
+    revalidateTag(`lost-item-${item_id}`);
 
     return NextResponse.json(claim, { status: 201 });
   } catch (error: any) {
     console.error("[API] Claim error:", error);
     return NextResponse.json(
       { error: error.message || "Internal server error" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 });

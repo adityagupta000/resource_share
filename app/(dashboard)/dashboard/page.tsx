@@ -48,7 +48,7 @@ async function DashboardContent() {
         <div className="flex items-center justify-between gap-4">
           <div className="space-y-1 flex-1">
             <div className="flex items-center gap-3">
-              <div className="hidden sm:flex h-12 w-12 items-center justify-center rounded-lg bg-gradient-to-br from-primary/20 to-primary/10 border-2 border-primary/30">
+              <div className="hidden sm:flex h-12 w-12 items-center justify-center rounded-lg bg-linear-to-br from-primary/20 to-primary/10 border-2 border-primary/30">
                 <Zap className="h-6 w-6 text-primary" />
               </div>
               <h1 className="text-3xl font-bold md:text-4xl tracking-tight">
@@ -124,7 +124,7 @@ async function DashboardContent() {
           </div>
 
           {/* Quick Stats Cards */}
-          <Card className="border-2 border-primary/50 bg-gradient-to-br from-primary/10 to-transparent">
+          <Card className="border-2 border-primary/50 bg-linear-to-br from-primary/10 to-transparent">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-bold uppercase tracking-wide">
                 Semester Overview
@@ -150,7 +150,7 @@ async function DashboardContent() {
                 </div>
                 <div className="h-2 bg-muted rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-primary to-primary/60 transition-all"
+                    className="h-full bg-linear-to-r from-primary to-primary/60 transition-all"
                     style={{
                       width: `${
                         stats.completedAssignments + stats.pendingAssignments >

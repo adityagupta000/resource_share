@@ -74,10 +74,10 @@ export function AdminStats({ stats }: AdminStatsProps) {
 
   const getGradient = (color: string) => {
     const gradients: Record<string, string> = {
-      blue: "bg-gradient-to-br from-blue-500/10 to-blue-500/5",
-      orange: "bg-gradient-to-br from-orange-500/10 to-orange-500/5",
-      red: "bg-gradient-to-br from-red-500/10 to-red-500/5",
-      green: "bg-gradient-to-br from-green-500/10 to-green-500/5",
+      blue: "bg-linear-to-br from-blue-500/10 to-blue-500/5",
+      orange: "bg-linear-to-br from-orange-500/10 to-orange-500/5",
+      red: "bg-linear-to-br from-red-500/10 to-red-500/5",
+      green: "bg-linear-to-br from-green-500/10 to-green-500/5",
     };
     return gradients[color] || "bg-background";
   };

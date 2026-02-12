@@ -1,23 +1,25 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import { useRouter } from "next/navigation"
-import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
-import { Textarea } from "@/components/ui/textarea"
-import { Send, Loader2 } from "lucide-react"
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useToast } from "@/hooks/use-toast";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import { Send, Loader2, CheckCircle, AlertCircle } from "lucide-react";
 
 export function ClaimForm({ itemId }: { itemId: string }) {
-  const router = useRouter()
-  const [claimText, setClaimText] = useState("")
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState("")
+  const router = useRouter();
+  const { toast } = useToast();
+  const [claimText, setClaimText] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   const handleClaimItem = async () => {
-    if (!claimText.trim()) return
+    if (!claimText.trim()) return;
 
-    setLoading(true)
-    setError("")
+    setLoading(true);
+    setError("");
 
     try {
       const response = await fetch(`/api/claims`, {
@@ -27,28 +29,47 @@ export function ClaimForm({ itemId }: { itemId: string }) {
           item_id: itemId,
           claim_description: claimText,
         }),
-      })
+      });
 
       if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.error || "Failed to submit claim")
+        const data = await response.json();
+        throw new Error(data.error || "Failed to submit claim");
       }
 
-      setClaimText("")
-      alert("Claim submitted successfully! The item owner will review your claim.")
-      router.refresh()
+      setClaimText("");
+
+      // Show success toast
+      toast({
+        title: "Success",
+        description:
+          "Claim submitted successfully! The item owner will review your claim.",
+        variant: "default",
+      });
+
+      router.refresh();
     } catch (err: any) {
-      setError(err.message || "Error submitting claim")
-      console.error("Error submitting claim:", err)
+      const errorMessage = err.message || "Error submitting claim";
+      setError(errorMessage);
+
+      // Show error toast
+      toast({
+        title: "Error",
+        description: errorMessage,
+        variant: "destructive",
+      });
+
+      console.error("Error submitting claim:", err);
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
-  }
+  };
 
   return (
     <Card className="rounded-xl border-2 border-sidebar-border p-6">
       <h2 className="text-xl font-bold mb-4">Claim This Item</h2>
-      <p className="text-sidebar-foreground/70 mb-4">If this is your item, provide details about it to claim.</p>
+      <p className="text-sidebar-foreground/70 mb-4">
+        If this is your item, provide details about it to claim.
+      </p>
 
       {error && (
         <div className="mb-4 p-3 rounded-lg bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-100 text-sm">
@@ -70,9 +91,13 @@ export function ClaimForm({ itemId }: { itemId: string }) {
         disabled={!claimText.trim() || loading}
         className="w-full gap-2 rounded-lg bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/90"
       >
-        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+        {loading ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Send className="h-4 w-4" />
+        )}
         {loading ? "Submitting..." : "Submit Claim"}
       </Button>
     </Card>
-  )
+  );
 }

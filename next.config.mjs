@@ -1,12 +1,12 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   typescript: {
-    ignoreBuildErrors: true,
+    ignoreBuildErrors: false,
   },
   images: {
     unoptimized: true,
   },
-  output: 'standalone', // Enable for Docker deployment
+  output: "standalone", // Enable for Docker deployment
 };
 
 export default nextConfig;

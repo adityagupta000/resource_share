@@ -26,32 +26,38 @@ async function AdminContent() {
   }
 
   const [
-    { data: users },
-    { data: resources },
-    { data: feedback },
+    { data: users, count: usersCount },
+    { data: resources, count: resourcesCount },
+    { data: feedback, count: feedbackCount },
     { data: assignments },
   ] = await Promise.all([
     supabase
       .from("profiles")
-      .select("*")
-      .order("created_at", { ascending: false }),
+      .select("*", { count: "exact" })
+      .order("created_at", { ascending: false })
+      .limit(50),
     supabase
       .from("resources")
-      .select("*, profiles(name)")
-      .order("created_at", { ascending: false }),
+      .select("*, profiles(name)", { count: "exact" })
+      .order("created_at", { ascending: false })
+      .limit(50),
     supabase
       .from("feedback")
-      .select("*, profiles(name)")
-      .order("created_at", { ascending: false }),
+      .select("*, profiles(name)", { count: "exact" })
+      .order("created_at", { ascending: false })
+      .limit(50),
     supabase.from("assignments").select("*"),
   ]);
 
   const stats = {
-    totalUsers: users?.length || 0,
-    totalResources: resources?.length || 0,
-    totalFeedback: feedback?.length || 0,
+    totalUsers: usersCount || 0,
+    totalResources: resourcesCount || 0,
+    totalFeedback: feedbackCount || 0,
     pendingFeedback: feedback?.filter((f) => f.status === "open").length || 0,
     totalAssignments: assignments?.length || 0,
+    usersDisplayed: users?.length || 0,
+    resourcesDisplayed: resources?.length || 0,
+    feedbackDisplayed: feedback?.length || 0,
   };
 
   return (
