@@ -1,40 +1,44 @@
-import { notFound } from "next/navigation"
-import { createClient } from "@/lib/supabase/server"
-import { ResourcePreview } from "@/components/resources/resource-preview"
+import { notFound } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { ResourcePreview } from "@/components/resources/resource-preview";
 
-export default async function ResourcePreviewPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
-  const supabase = await createClient()
+export default async function ResourcePreviewPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const supabase = await createClient();
 
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await supabase.auth.getUser();
 
   // Fetch resource with uploader profile
   let { data: resource } = await supabase
     .from("resources")
     .select("*, profiles(id, name, profile_picture, semester, branch)")
     .eq("id", id)
-    .single()
+    .single();
 
   if (!resource) {
-    notFound()
+    notFound();
   }
 
   // Increment view count
   await supabase
     .from("resources")
     .update({ views: resource.views + 1 })
-    .eq("id", id)
+    .eq("id", id);
 
   // ✅ CRITICAL FIX: Fetch updated resource to get incremented view count
   const { data: updatedResource } = await supabase
     .from("resources")
     .select("*, profiles(id, name, profile_picture, semester, branch)")
     .eq("id", id)
-    .single()
+    .single();
 
-  resource = updatedResource || resource
+  resource = updatedResource || resource;
 
-  return <ResourcePreview resource={resource} userId={user?.id} />
+  return <ResourcePreview resource={resource} userId={user?.id} />;
 }

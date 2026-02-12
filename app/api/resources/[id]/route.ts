@@ -14,7 +14,7 @@ import {
 // GET /api/resources/:id - Get single resource (public read)
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
 
@@ -32,7 +32,7 @@ export async function GET(
     if (error || !data) {
       return NextResponse.json(
         { error: "Resource not found" },
-        { status: 404 }
+        { status: 404 },
       );
     }
 
@@ -45,7 +45,7 @@ export async function GET(
     console.error("[API] Resource fetch error:", error);
     return NextResponse.json(
       { error: "Failed to fetch resource" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
@@ -53,7 +53,7 @@ export async function GET(
 const handlePATCH = withCSRFProtection(
   async (
     request: NextRequest,
-    { params }: { params: Promise<{ id: string }> }
+    { params }: { params: Promise<{ id: string }> },
   ) => {
     const { id } = await params;
 
@@ -86,7 +86,7 @@ const handlePATCH = withCSRFProtection(
         if (Object.keys(updateData).length === 0) {
           return NextResponse.json(
             { error: "No valid fields to update" },
-            { status: 400 }
+            { status: 400 },
           );
         }
 
@@ -107,25 +107,25 @@ const handlePATCH = withCSRFProtection(
         if (error instanceof AuthorizationError) {
           return NextResponse.json(
             { error: "Resource not found or access denied" },
-            { status: 404 }
+            { status: 404 },
           );
         }
 
         console.error("[API] Resource update error:", error);
         return NextResponse.json(
           { error: "Failed to update resource" },
-          { status: 500 }
+          { status: 500 },
         );
       }
     });
-  }
+  },
 );
 
 // ✅ DELETE /api/resources/:id - Delete resource (CSRF Protected)
 const handleDELETE = withCSRFProtection(
   async (
     request: NextRequest,
-    { params }: { params: Promise<{ id: string }> }
+    { params }: { params: Promise<{ id: string }> },
   ) => {
     const { id } = await params;
 
@@ -157,7 +157,7 @@ const handleDELETE = withCSRFProtection(
             .from("resources")
             .remove([filePath])
             .catch((err: any) =>
-              console.error("Failed to delete file from storage:", err)
+              console.error("Failed to delete file from storage:", err),
             );
         }
 
@@ -169,18 +169,18 @@ const handleDELETE = withCSRFProtection(
         if (error instanceof AuthorizationError) {
           return NextResponse.json(
             { error: "Resource not found or access denied" },
-            { status: 404 }
+            { status: 404 },
           );
         }
 
         console.error("[API] Resource delete error:", error);
         return NextResponse.json(
           { error: "Failed to delete resource" },
-          { status: 500 }
+          { status: 500 },
         );
       }
     });
-  }
+  },
 );
 
 export { handlePATCH as PATCH, handleDELETE as DELETE };

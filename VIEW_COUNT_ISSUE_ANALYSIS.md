@@ -1,13 +1,16 @@
 # View Count Inconsistency Issue - Root Cause Analysis
 
 ## Problem Summary
+
 Resources show **different view counts** in different places:
+
 - Resource list/preview page shows one count
 - Resource detail page shows different count
 
 ## Root Cause: Three Competing View Increment Mechanisms
 
 ### Location 1: Detail Page (`/app/(dashboard)/resources/[id]/page.tsx`)
+
 ```typescript
 // Fetches resource FIRST
 const { data: resource } = await supabase
@@ -25,11 +28,13 @@ await supabase
 // BUT returns the OLD resource object to component
 return <ResourceDetail resource={resource} ... />
 ```
+
 **Issue:** Component receives `resource` with OLD view count (before increment)
 
 ---
 
 ### Location 2: Preview Page (`/app/(dashboard)/resources/preview/[id]/page.tsx`)
+
 ```typescript
 // Identical flow to detail page
 const { data: resource } = await supabase
@@ -46,11 +51,13 @@ await supabase
 
 return <ResourcePreview resource={resource} ... />
 ```
+
 **Issue:** Same problem - displays stale view count
 
 ---
 
 ### Location 3: API Endpoint (`/app/api/resources/[id]/route.ts`)
+
 ```typescript
 // Fetches resource
 const { data, error } = await supabase
@@ -68,7 +75,9 @@ supabase
 
 return NextResponse.json(data)
 ```
-**Issue:** 
+
+**Issue:**
+
 - Returns OLD view count in response
 - May also increment views multiple times if called alongside page routes
 
@@ -77,6 +86,7 @@ return NextResponse.json(data)
 ## Why View Counts Don't Match
 
 **Scenario:**
+
 1. User views Resource A (detail page shows 0 views)
    - Page fetches: `views = 0`
    - Page updates DB: `views = 1`
@@ -100,16 +110,16 @@ return NextResponse.json(data)
 Time  Action                          DB Value  Component Shows
 ────────────────────────────────────────────────────────────────
 t0    Resource created                0         -
-t1    User views detail page          
+t1    User views detail page
       - Fetch (gets 0)                0         (about to show)
       - Increment DB                  1         (still using old)
       - Render component              1         → Shows 0 ✗
-      
+
 t2    User views preview
       - Fetch (gets 1)                1         (about to show)
       - Increment DB                  2         (still using old)
       - Render component              2         → Shows 1 ✗
-      
+
 t3    User likes post (refresh)
       - Fetch detail again            2         (about to show)
       - Increment DB                  3         (still using old)
@@ -171,6 +181,7 @@ return <ResourceDetail resource={updatedResource || resource} ... />
 ## Why This Happens (Technical Explanation)
 
 **Next.js Server-Side Rendering Flow:**
+
 ```
 1. Page component runs on server
 2. Fetches data from database
@@ -186,13 +197,13 @@ The database has the NEW value, but the component never reads it!
 
 ## Test Cases to Verify Fix
 
-| Test | Before Fix | After Fix |
-|------|-----------|-----------|
-| View detail page | Shows N-1 views | Shows N views ✓ |
-| View preview page | Shows N-1 views | Shows N views ✓ |
-| Switch between pages | Different counts | Same count ✓ |
-| Refresh page | Still N-1 | Shows N ✓ |
-| Multiple users view | Inconsistent | Consistent ✓ |
+| Test                 | Before Fix       | After Fix       |
+| -------------------- | ---------------- | --------------- |
+| View detail page     | Shows N-1 views  | Shows N views ✓ |
+| View preview page    | Shows N-1 views  | Shows N views ✓ |
+| Switch between pages | Different counts | Same count ✓    |
+| Refresh page         | Still N-1        | Shows N ✓       |
+| Multiple users view  | Inconsistent     | Consistent ✓    |
 
 ---
 
