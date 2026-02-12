@@ -6,7 +6,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -51,16 +50,16 @@ export function DeleteConfirmationDialog({
       <AlertDialogContent className="max-w-sm">
         <AlertDialogHeader>
           <AlertDialogTitle className="text-xl">{title}</AlertDialogTitle>
-          <AlertDialogDescription className="mt-3 space-y-2">
-            <div>{description}</div>
-            {itemName && (
-              <div className="font-semibold text-foreground">{itemName}</div>
-            )}
-            <div className="text-sm text-destructive font-medium">
-              ⚠️ This action cannot be undone.
-            </div>
-          </AlertDialogDescription>
         </AlertDialogHeader>
+        <div className="space-y-2 text-sm text-muted-foreground">
+          <div>{description}</div>
+          {itemName && (
+            <div className="font-semibold text-foreground">{itemName}</div>
+          )}
+          <div className="text-destructive font-medium">
+            ⚠️ This action cannot be undone.
+          </div>
+        </div>
         <div className="flex gap-3 justify-end pt-4">
           <AlertDialogCancel disabled={isConfirming || isLoading}>
             {cancelText}
