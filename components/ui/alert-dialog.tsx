@@ -47,7 +47,9 @@ function AlertDialogOverlay({
 function AlertDialogContent({
   className,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Content>) {
+}: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
+  'aria-describedby'?: string
+}) {
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay />
