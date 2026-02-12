@@ -52,13 +52,13 @@ export function DeleteConfirmationDialog({
         <AlertDialogHeader>
           <AlertDialogTitle className="text-xl">{title}</AlertDialogTitle>
           <AlertDialogDescription className="mt-3 space-y-2">
-            <p>{description}</p>
+            <div>{description}</div>
             {itemName && (
-              <p className="font-semibold text-foreground">{itemName}</p>
+              <div className="font-semibold text-foreground">{itemName}</div>
             )}
-            <p className="text-sm text-destructive font-medium">
-              This action cannot be undone.
-            </p>
+            <div className="text-sm text-destructive font-medium">
+              ⚠️ This action cannot be undone.
+            </div>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="flex gap-3 justify-end pt-4">
