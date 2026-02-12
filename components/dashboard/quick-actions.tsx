@@ -28,7 +28,7 @@ export function QuickActions() {
   ];
 
   return (
-    <Card className="border-2 border-primary/50 bg-gradient-to-br from-primary/5 to-transparent">
+    <Card className="border-2 border-primary/50 bg-linear-to-br from-primary/5 to-transparent">
       <CardHeader className="pb-4">
         <CardTitle className="text-lg font-bold uppercase tracking-wide">
           Quick Actions
@@ -45,7 +45,7 @@ export function QuickActions() {
               key={action.title}
               asChild
               variant="outline"
-              className={`group h-auto justify-between gap-3 border-2 ${action.borderColor} bg-gradient-to-br ${action.bgGradient} p-4 text-left hover:border-primary/60 transition-all duration-300`}
+              className={`group h-auto justify-between gap-3 border-2 ${action.borderColor} bg-linear-to-br ${action.bgGradient} p-4 text-left hover:border-primary/60 transition-all duration-300`}
             >
               <Link
                 href={action.href}

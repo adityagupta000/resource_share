@@ -69,7 +69,7 @@ export function StatsCards({ stats }: StatsCardsProps) {
         return (
           <Card
             key={card.title}
-            className={`border-2 ${card.borderColor} bg-gradient-to-br ${card.bgGradient} backdrop-blur-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-1`}
+            className={`border-2 ${card.borderColor} bg-linear-to-br ${card.bgGradient} backdrop-blur-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-1`}
           >
             <CardContent className="p-6 space-y-4">
               <div className="flex items-start justify-between">

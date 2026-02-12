@@ -73,13 +73,14 @@ export function Sidebar({ profile }: SidebarProps) {
       {/* Logo */}
       <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
             <Image
               src="/cam_logo.png"
               alt="CampusConnect Logo"
-              width={32}
-              height={32}
+              width={36}
+              height={36}
               className="object-contain"
+              style={{ width: "auto", height: "auto" }}
               priority
             />
           </div>
