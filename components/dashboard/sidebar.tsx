@@ -91,13 +91,13 @@ export function Sidebar({ profile }: SidebarProps) {
       <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
         <div className="flex items-center gap-2 min-w-0">
           {/* ✅ PERFORMANCE: Fixed dimensions prevent CLS */}
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg aspect-square">
             <Image
               src="/cam_logo.png"
               alt="CampusConnect Logo"
               width={36}
               height={36}
-              className="object-contain"
+              className="object-contain w-full h-full"
               priority // ✅ LCP optimization - prioritize logo image
             />
           </div>
