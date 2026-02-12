@@ -21,7 +21,6 @@ export function AdminStats({ stats }: AdminStatsProps) {
       color: "blue",
       gradient: "from-blue/10 to-blue/5",
       border: "border-blue-500/30",
-      bgIcon: "bg-black",
     },
     {
       title: "Total Resources",
@@ -30,7 +29,6 @@ export function AdminStats({ stats }: AdminStatsProps) {
       color: "orange",
       gradient: "from-orange/10 to-orange/5",
       border: "border-orange-500/30",
-      bgIcon: "bg-black",
     },
     {
       title: "Pending Feedback",
@@ -39,7 +37,6 @@ export function AdminStats({ stats }: AdminStatsProps) {
       color: "red",
       gradient: "from-red/10 to-red/5",
       border: "border-red-500/30",
-      bgIcon: "bg-black",
     },
     {
       title: "Total Assignments",
@@ -48,18 +45,11 @@ export function AdminStats({ stats }: AdminStatsProps) {
       color: "green",
       gradient: "from-green/10 to-green/5",
       border: "border-green-500/30",
-      bgIcon: "bg-black",
     },
   ];
 
-  const getIconColor = (color: string) => {
-    const colors: Record<string, string> = {
-      blue: "text-blue-600",
-      orange: "text-orange-600",
-      red: "text-red-600",
-      green: "text-green-600",
-    };
-    return colors[color] || "text-primary";
+  const getIconColor = () => {
+    return "text-primary";
   };
 
   const getColorClass = (color: string) => {
@@ -103,9 +93,9 @@ export function AdminStats({ stats }: AdminStatsProps) {
                 <p className="text-3xl font-bold">{card.value}</p>
               </div>
               <div
-                className={`p-3 rounded-lg ${card.bgIcon} border-2 border-${card.color}-500/30`}
+                className={`p-3 rounded-lg bg-primary/10 border-2 border-${card.color}-500/30`}
               >
-                <card.icon className={`h-6 w-6 ${getIconColor(card.color)}`} />
+                <card.icon className={`h-6 w-6 ${getIconColor()}`} />
               </div>
             </div>
           </Card>

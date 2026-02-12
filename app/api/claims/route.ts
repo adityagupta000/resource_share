@@ -47,8 +47,8 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
     if (claimError) throw claimError;
 
     // Revalidate cache
-    revalidateTag(CACHE_TAGS.LOST_ITEMS);
-    revalidateTag(`lost-item-${item_id}`);
+    revalidateTag(CACHE_TAGS.LOST_ITEMS, {});
+    revalidateTag(`lost-item-${item_id}`, {});
 
     return NextResponse.json(claim, { status: 201 });
   } catch (error: any) {

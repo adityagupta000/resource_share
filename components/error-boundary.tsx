@@ -60,7 +60,7 @@ export class ErrorBoundary extends Component<Props, State> {
       // Dynamically import to avoid build issues
       import("@/lib/error-reporting").then(({ reportComponentError }) => {
         reportComponentError("ErrorBoundary", error, {
-          componentStack: errorInfo.componentStack,
+          componentStack: errorInfo.componentStack || "N/A",
         });
       });
     } catch (err) {

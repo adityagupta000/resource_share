@@ -53,7 +53,7 @@ export function QuickActions() {
               >
                 <div className="flex items-center gap-3 flex-1">
                   <div
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border-2 ${action.borderColor} bg-black transition-colors group-hover:border-primary/60`}
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border-2 ${action.borderColor} bg-primary/10 transition-colors group-hover:border-primary/60`}
                   >
                     <Icon className={`h-5 w-5 ${action.textColor}`} />
                   </div>

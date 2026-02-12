@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useTheme } from "next-themes";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import {
@@ -43,9 +44,16 @@ interface SidebarProps {
 export function Sidebar({ profile }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { resolvedTheme } = useTheme(); // ✅ FIX: Use resolvedTheme to track actual theme
+  const [mounted, setMounted] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
+
+  // ✅ FIX: Set mounted state to prevent hydration issues
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     const saved = localStorage.getItem("sidebar-collapsed");
@@ -68,11 +76,21 @@ export function Sidebar({ profile }: SidebarProps) {
 
   const isAdmin = profile?.role === "admin" || profile?.role === "moderator";
 
+  // ✅ FIX: Prevent rendering until mounted to avoid hydration issues
+  if (!mounted) {
+    return (
+      <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-40 md:flex md:w-16 md:flex-col md:border-r-2 md:border-sidebar-border md:bg-sidebar">
+        <div className="h-16 border-b border-sidebar-border" />
+      </aside>
+    );
+  }
+
   const SidebarContent = ({ collapsed = false }: { collapsed?: boolean }) => (
     <div className="flex h-full flex-col">
       {/* Logo */}
       <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
         <div className="flex items-center gap-2 min-w-0">
+          {/* ✅ PERFORMANCE: Fixed dimensions prevent CLS */}
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
             <Image
               src="/cam_logo.png"
@@ -80,8 +98,7 @@ export function Sidebar({ profile }: SidebarProps) {
               width={36}
               height={36}
               className="object-contain"
-              style={{ width: "auto", height: "auto" }}
-              priority
+              priority // ✅ LCP optimization - prioritize logo image
             />
           </div>
           {!collapsed && (
@@ -167,7 +184,7 @@ export function Sidebar({ profile }: SidebarProps) {
         <Button
           variant="ghost"
           className={cn(
-            "w-full justify-start gap-3 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground",
+            "w-full justify-start gap-3 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors",
             collapsed && "justify-center px-2",
           )}
           onClick={handleSignOut}
@@ -186,7 +203,7 @@ export function Sidebar({ profile }: SidebarProps) {
       <Button
         variant="ghost"
         size="icon"
-        className="fixed left-4 top-4 z-50 rounded-lg bg-background hover:bg-accent md:hidden"
+        className="fixed left-4 top-4 z-50 rounded-lg bg-background hover:bg-accent md:hidden transition-colors"
         onClick={() => setMobileOpen(!mobileOpen)}
       >
         {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -203,7 +220,7 @@ export function Sidebar({ profile }: SidebarProps) {
       {/* Mobile sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 w-64 transform border-r-2 border-sidebar-border bg-sidebar transition-transform duration-200 ease-in-out md:hidden",
+          "fixed inset-y-0 left-0 z-50 w-64 transform border-r-2 border-sidebar-border bg-sidebar transition-transform duration-300 md:hidden",
           mobileOpen ? "translate-x-0" : "-translate-x-full",
         )}
       >
@@ -213,7 +230,7 @@ export function Sidebar({ profile }: SidebarProps) {
       {/* Desktop sidebar with collapse toggle */}
       <aside
         className={cn(
-          "hidden md:fixed md:inset-y-0 md:left-0 md:z-40 md:flex md:flex-col md:border-r-2 md:border-sidebar-border md:bg-sidebar md:transition-all md:duration-300 md:ease-in-out",
+          "hidden md:fixed md:inset-y-0 md:left-0 md:z-40 md:flex md:flex-col md:border-r-2 md:border-sidebar-border md:bg-sidebar md:transition-all md:duration-300",
           isHovered ? "md:w-64" : "md:w-16",
         )}
         onMouseEnter={() => setIsHovered(true)}

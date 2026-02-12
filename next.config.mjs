@@ -3,10 +3,35 @@ const nextConfig = {
   typescript: {
     ignoreBuildErrors: false,
   },
+  // ✅ PERFORMANCE: Enable image optimization for LCP improvement
   images: {
-    unoptimized: true,
+    // Use default remote pattern handling
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "*.supabase.co",
+      },
+    ],
+    // Optimize images automatically
+    formats: ["image/avif", "image/webp"],
   },
-  output: "standalone", // Enable for Docker deployment
+  output: "standalone",
+
+  // ✅ PERFORMANCE: Compress responses
+  compress: true,
+
+  // ✅ PERFORMANCE: Static optimization
+  staticPageGenerationTimeout: 60,
+
+  experimental: {
+    // ✅ PERFORMANCE: Enable optimizations for Turbopack
+    optimizePackageImports: [
+      "lucide-react",
+      "@radix-ui/react-slot",
+      "@radix-ui/react-dialog",
+      "@supabase/supabase-js",
+    ],
+  },
 };
 
 export default nextConfig;

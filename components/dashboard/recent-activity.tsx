@@ -81,7 +81,7 @@ export function RecentActivity({
                 key={activity.id}
                 className="group flex items-start gap-4 rounded-lg border border-border/50 bg-background/50 p-4 hover:bg-background/80 transition-all duration-300 hover:border-primary/50"
               >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border-2 border-primary/30 bg-black group-hover:border-primary/60 transition-colors">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border-2 border-primary/30 bg-primary/10 group-hover:border-primary/60 transition-colors">
                   <activity.icon className="h-5 w-5 text-primary" />
                 </div>
                 <div className="flex-1 min-w-0">

@@ -20,7 +20,7 @@ export function StatsCards({ stats }: StatsCardsProps) {
       trend: "+12%",
       bgGradient: "from-blue-500/10 to-blue-400/5",
       borderColor: "border-blue-500/30",
-      textColor: "text-blue-600 dark:text-blue-400",
+      textColor: "text-primary",
     },
     {
       title: "Pending Tasks",
@@ -30,7 +30,7 @@ export function StatsCards({ stats }: StatsCardsProps) {
       trend: `${stats.completedAssignments} done`,
       bgGradient: "from-orange-500/10 to-orange-400/5",
       borderColor: "border-orange-500/30",
-      textColor: "text-orange-600 dark:text-orange-400",
+      textColor: "text-primary",
     },
     {
       title: "Completion Rate",
@@ -48,7 +48,7 @@ export function StatsCards({ stats }: StatsCardsProps) {
       trend: "On track",
       bgGradient: "from-green-500/10 to-green-400/5",
       borderColor: "border-green-500/30",
-      textColor: "text-green-600 dark:text-green-400",
+      textColor: "text-primary",
     },
     {
       title: "Total Completed",
@@ -58,7 +58,7 @@ export function StatsCards({ stats }: StatsCardsProps) {
       trend: "Keep it up",
       bgGradient: "from-purple-500/10 to-purple-400/5",
       borderColor: "border-purple-500/30",
-      textColor: "text-purple-600 dark:text-purple-400",
+      textColor: "text-primary",
     },
   ];
 
@@ -74,7 +74,7 @@ export function StatsCards({ stats }: StatsCardsProps) {
             <CardContent className="p-6 space-y-4">
               <div className="flex items-start justify-between">
                 <div
-                  className={`flex h-10 w-10 items-center justify-center rounded-lg border-2 ${card.borderColor} bg-black`}
+                  className={`flex h-10 w-10 items-center justify-center rounded-lg border-2 ${card.borderColor} bg-primary/10`}
                 >
                   <Icon className={`h-5 w-5 ${card.textColor}`} />
                 </div>
