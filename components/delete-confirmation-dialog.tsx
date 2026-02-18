@@ -47,11 +47,17 @@ export function DeleteConfirmationDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="max-w-sm" aria-describedby="delete-description">
+      <AlertDialogContent
+        className="max-w-sm"
+        aria-describedby="delete-description"
+      >
         <AlertDialogHeader>
           <AlertDialogTitle className="text-xl">{title}</AlertDialogTitle>
         </AlertDialogHeader>
-        <div id="delete-description" className="space-y-2 text-sm text-muted-foreground">
+        <div
+          id="delete-description"
+          className="space-y-2 text-sm text-muted-foreground"
+        >
           <div>{description}</div>
           {itemName && (
             <div className="font-semibold text-foreground">{itemName}</div>

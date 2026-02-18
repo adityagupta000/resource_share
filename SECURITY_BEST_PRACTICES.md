@@ -7,6 +7,7 @@ Quick reference for developers implementing secure features in CampusConnect.
 ## 🛡️ Security Checklist for Every Code Change
 
 ### Before Committing:
+
 - [ ] **Authentication Check:** Is user verified via `withAuth()`?
 - [ ] **Authorization Check:** Is resource ownership verified?
 - [ ] **Input Validation:** Are all inputs validated with Zod schemas?
@@ -64,13 +65,13 @@ export async function POST(request: NextRequest) {
       if (error instanceof z.ZodError) {
         return NextResponse.json(
           { error: "Validation failed", details: error.errors },
-          { status: 400 }
+          { status: 400 },
         );
       }
 
       return NextResponse.json(
         { error: "Failed to create resource" },
-        { status: 500 }
+        { status: 500 },
       );
     }
   });
@@ -125,7 +126,7 @@ export default async function ResourcesPage() {
 // ✅ CORRECT - Safe authorization check
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: { id: string } },
 ) {
   return withAuth(async (userId, supabase) => {
     try {
@@ -133,7 +134,7 @@ export async function PUT(
       if (!validateUUID(params.id)) {
         return NextResponse.json(
           { error: "Invalid resource ID" },
-          { status: 400 }
+          { status: 400 },
         );
       }
 
@@ -162,14 +163,14 @@ export async function PUT(
       if (error instanceof AuthorizationError) {
         return NextResponse.json(
           { error: "Resource not found or access denied" },
-          { status: 404 }
+          { status: 404 },
         );
       }
 
       logger.error("Resource update failed", error, { userId });
       return NextResponse.json(
         { error: "Failed to update resource" },
-        { status: 500 }
+        { status: 500 },
       );
     }
   });
@@ -186,7 +187,7 @@ export async function PUT(
 // ❌ INSECURE - User ID from client (can be forged)
 export async function DELETE(request: NextRequest) {
   const { id, userId } = await request.json(); // userId from user-provided input
-  
+
   const { error } = await supabase
     .from("resources")
     .delete()
@@ -276,7 +277,7 @@ export async function POST(request: NextRequest) {
 
     revalidateTag(CACHE_TAGS.RESOURCES); // Flush cache
     revalidatePath("/resources");
-    
+
     return NextResponse.json({ data });
   });
 }
@@ -288,7 +289,7 @@ export async function POST(request: NextRequest) {
 // ❌ INSECURE - No validation
 export async function POST(request: NextRequest) {
   const body = await request.json();
-  
+
   const { data } = await supabase
     .from("resources")
     .insert([{ title: body.title, category: body.category }]); // Could be anything!
@@ -298,10 +299,8 @@ export async function POST(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = await request.json();
   const validatedData = createResourceSchema.parse(body); // Throws if invalid
-  
-  const { data } = await supabase
-    .from("resources")
-    .insert([validatedData]); // Type-safe, validated
+
+  const { data } = await supabase.from("resources").insert([validatedData]); // Type-safe, validated
 }
 ```
 
@@ -336,10 +335,7 @@ const { data } = await supabase.storage
 // ✅ CORRECT - File type validated
 const file = new FormData().get("file") as File;
 if (!isAllowedFileType(file.type, file.name)) {
-  return NextResponse.json(
-    { error: "Invalid file type" },
-    { status: 400 }
-  );
+  return NextResponse.json({ error: "Invalid file type" }, { status: 400 });
 }
 
 const { data } = await supabase.storage
@@ -382,7 +378,7 @@ export function ResourceForm() {
 
 function AdminPanel() {
   const { user } = useAuth();
-  
+
   if (user?.role !== "admin") {
     return <div>Not admin</div>;
   }
@@ -406,36 +402,42 @@ export async function GET(request: NextRequest) {
 When reviewing a pull request, check:
 
 ### Authentication
+
 - [ ] User verified via `withAuth()`?
 - [ ] JWT tokens in HTTP-only cookies (not localStorage)?
 - [ ] Sensitive endpoints require auth?
 - [ ] Admin endpoints check role?
 
 ### Authorization
+
 - [ ] Resource ownership verified?
 - [ ] Same error for unauthorized + not found?
 - [ ] IDOR vulnerabilities not introduced?
 - [ ] Admin routes protected at middleware?
 
 ### Input Validation
+
 - [ ] All inputs validated with Zod?
 - [ ] File types/sizes validated?
 - [ ] UUIDs validated with `validateUUID()`?
 - [ ] Enums validated against whitelist?
 
 ### Data Protection
+
 - [ ] PII not logged to console?
 - [ ] Sensitive data not in error messages?
 - [ ] Cache invalidated after mutations?
 - [ ] Passwords never logged?
 
 ### API Security
+
 - [ ] Rate limiting on all endpoints?
 - [ ] CSRF tokens validated?
 - [ ] SQL injection patterns checked?
 - [ ] XSS sanitization applied?
 
 ### File Security
+
 - [ ] File uploader validates types?
 - [ ] File size limits enforced?
 - [ ] Filenames sanitized?
@@ -445,16 +447,16 @@ When reviewing a pull request, check:
 
 ## 🔗 Quick Links
 
-| Topic | File | Pattern |
-|-------|------|---------|
-| **Authorization** | `lib/authorization.ts` | Use `verifyResourceOwnership()` |
-| **Validation** | `lib/validation.ts` | Use Zod schemas with `.parse()` |
-| **Sanitization** | `lib/sanitize.ts` | Use `escapeLikePattern()` for searches |
-| **Rate Limiting** | `lib/api-utils.ts` | Use `withRateLimit()` wrapper |
-| **File Validation** | `lib/file-validation.ts` | Use `isAllowedFileType()` |
-| **CSRF Protection** | `lib/csrf.server.ts` | Middleware auto-generates tokens |
-| **API Wrapper** | `lib/api-utils.ts` | Use `withAuth()` on all routes |
-| **Logging** | `lib/logger.ts` | Use `logger.securityEvent()` |
+| Topic               | File                     | Pattern                                |
+| ------------------- | ------------------------ | -------------------------------------- |
+| **Authorization**   | `lib/authorization.ts`   | Use `verifyResourceOwnership()`        |
+| **Validation**      | `lib/validation.ts`      | Use Zod schemas with `.parse()`        |
+| **Sanitization**    | `lib/sanitize.ts`        | Use `escapeLikePattern()` for searches |
+| **Rate Limiting**   | `lib/api-utils.ts`       | Use `withRateLimit()` wrapper          |
+| **File Validation** | `lib/file-validation.ts` | Use `isAllowedFileType()`              |
+| **CSRF Protection** | `lib/csrf.server.ts`     | Middleware auto-generates tokens       |
+| **API Wrapper**     | `lib/api-utils.ts`       | Use `withAuth()` on all routes         |
+| **Logging**         | `lib/logger.ts`          | Use `logger.securityEvent()`           |
 
 ---
 
@@ -475,15 +477,15 @@ export async function POST(request: NextRequest) {
   return withAuth(async (userId, supabase) => {
     const body = await request.json();
     const data = createFooSchema.parse(body);
-    
+
     const { data: result, error } = await supabase
       .from("foo")
       .insert([{ ...data, user_id: userId }])
       .select()
       .single();
-    
+
     if (error) throw error;
-    
+
     revalidateTag(CACHE_TAGS.FOO);
     return NextResponse.json({ data: result });
   });
@@ -499,7 +501,7 @@ export function CreateFooForm() {
       method: "POST",
       body: JSON.stringify(formData),
     });
-    
+
     if (!response.ok) {
       throw new Error("Failed to create");
     }

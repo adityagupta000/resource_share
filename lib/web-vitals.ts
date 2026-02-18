@@ -122,7 +122,7 @@ export function initializeWebVitals() {
       sendCoreMetrics();
     }
 
-    console.log("✅ Web Vitals monitoring initialized");
+    console.log("Web Vitals monitoring initialized");
   } catch (error) {
     console.error("Failed to initialize web vitals:", error);
   }

@@ -99,9 +99,9 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
 
         const renderTask = page.render(renderContext);
         renderTaskRef.current = renderTask;
-        
+
         await renderTask.promise;
-        
+
         // Only set rendering to false if this is still the current render task
         if (renderTaskRef.current === renderTask) {
           renderTaskRef.current = null;

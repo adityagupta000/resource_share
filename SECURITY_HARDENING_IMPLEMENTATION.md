@@ -9,11 +9,13 @@ Quick-start implementations for the recommended security enhancements.
 ### 1. Redis-Based Rate Limiting
 
 **Install Dependencies:**
+
 ```bash
 npm install @upstash/ratelimit redis
 ```
 
 **Create `lib/rate-limit-redis.ts`:**
+
 ```typescript
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
@@ -58,13 +60,14 @@ export const bruteforceLimiter = new Ratelimit({
 ```
 
 **Update `lib/api-utils.ts`:**
+
 ```typescript
 import { apiLimiter, authLimiter } from "./rate-limit-redis";
 
 export async function withRateLimit(
   request: NextRequest,
   identifier: string,
-  limiter = apiLimiter
+  limiter = apiLimiter,
 ) {
   const ip = request.ip || "unknown";
   const key = `${identifier}:${ip}`;
@@ -88,7 +91,7 @@ export async function withRateLimit(
                 ? Math.ceil((reset - Date.now()) / 1000).toString()
                 : "60",
             },
-          }
+          },
         ),
       };
     }
@@ -103,6 +106,7 @@ export async function withRateLimit(
 ```
 
 **Environment Variables (`.env.production`):**
+
 ```env
 UPSTASH_REDIS_URL=https://...
 UPSTASH_REDIS_TOKEN=...
@@ -113,11 +117,13 @@ UPSTASH_REDIS_TOKEN=...
 ### 2. Sentry Error Monitoring
 
 **Install Dependencies:**
+
 ```bash
 npm install @sentry/nextjs
 ```
 
 **Initialize `sentry.client.config.ts`:**
+
 ```typescript
 import * as Sentry from "@sentry/nextjs";
 
@@ -127,11 +133,11 @@ Sentry.init({
     process.env.NEXT_PUBLIC_ENVIRONMENT === "production" ? 0.1 : 1.0,
   debug: process.env.NEXT_PUBLIC_ENVIRONMENT !== "production",
   environment: process.env.NEXT_PUBLIC_ENVIRONMENT || "development",
-  
+
   // Security options
   attachStacktrace: true,
   maxBreadcrumbs: 50,
-  
+
   // Filter out sensitive data
   beforeSend(event) {
     // Remove PII
@@ -148,6 +154,7 @@ Sentry.init({
 ```
 
 **Initialize `sentry.server.config.ts`:**
+
 ```typescript
 import * as Sentry from "@sentry/nextjs";
 
@@ -155,7 +162,7 @@ Sentry.init({
   dsn: process.env.SENTRY_DSN,
   tracesSampleRate: process.env.ENVIRONMENT === "production" ? 0.1 : 1.0,
   environment: process.env.ENVIRONMENT || "development",
-  
+
   // Capture unhandled exceptions
   integrations: [
     new Sentry.Integrations.Http({ tracing: true }),
@@ -166,6 +173,7 @@ Sentry.init({
 ```
 
 **Update `lib/logger.ts`:**
+
 ```typescript
 import * as Sentry from "@sentry/nextjs";
 
@@ -173,7 +181,7 @@ export class Logger {
   securityEvent(event: string, details?: any) {
     // Log locally
     console.warn(`🔒 SECURITY: ${event}`, details);
-    
+
     // Send to Sentry as warning
     Sentry.captureMessage(`SECURITY: ${event}`, "warning");
     Sentry.setContext("security", details || {});
@@ -181,7 +189,7 @@ export class Logger {
 
   error(message: string, error: any, context?: any) {
     console.error(`❌ ERROR: ${message}`, { error, context });
-    
+
     // Send to Sentry as error
     Sentry.captureException(error, {
       contexts: { custom: context || {} },
@@ -192,7 +200,7 @@ export class Logger {
   authFailure(event: string, userId?: string, ip?: string) {
     const details = { event, userId, ip };
     console.log(`🔐 AUTH FAILURE: ${event}`, details);
-    
+
     Sentry.captureMessage(`AUTH_FAILURE: ${event}`, "warning");
     Sentry.setUser({ id: userId || "unknown", ip_address: ip });
   }
@@ -202,6 +210,7 @@ export const logger = new Logger();
 ```
 
 **Update API Handlers:**
+
 ```typescript
 // app/api/auth/login/route.ts
 import { authLimiter } from "@/lib/rate-limit-redis";
@@ -209,7 +218,7 @@ import { logger } from "@/lib/logger";
 
 export async function POST(request: NextRequest) {
   const ip = request.ip || "unknown";
-  
+
   try {
     // Check brute force
     const { success } = await bruteforceLimiter.limit(`login:${ip}`);
@@ -217,7 +226,7 @@ export async function POST(request: NextRequest) {
       logger.authFailure("Brute force detected", undefined, ip);
       return NextResponse.json(
         { error: "Too many login attempts" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
@@ -243,6 +252,7 @@ export async function POST(request: NextRequest) {
 ```
 
 **Environment Variables:**
+
 ```env
 NEXT_PUBLIC_SENTRY_DSN=https://...@sentry.io/...
 SENTRY_DSN=https://...@sentry.io/...
@@ -254,12 +264,14 @@ SENTRY_AUTH_TOKEN=...
 ### 3. Dependency Vulnerability Scanning
 
 **Install Dependency Check Tools:**
+
 ```bash
 npm install --save-dev snyk npm-check-updates
 # Configure in GitHub Actions / CI/CD
 ```
 
 **Create `.github/workflows/security.yml`:**
+
 ```yaml
 name: Security Checks
 
@@ -298,6 +310,7 @@ jobs:
 ```
 
 **Regular Scanning:**
+
 ```bash
 # Weekly scan for vulnerabilities
 npm audit fix --force   # Auto-fix minor/patch versions
@@ -311,11 +324,13 @@ npm update              # Update to latest versions compatible with package.json
 ### 4. CAPTCHA Protection
 
 **Install reCAPTCHA v3:**
+
 ```bash
 npm install next-recaptcha
 ```
 
 **Create `app/components/auth/recaptcha-wrapper.tsx`:**
+
 ```typescript
 "use client";
 
@@ -331,6 +346,7 @@ export function RecaptchaWrapper({ children }: { children: React.ReactNode }) {
 ```
 
 **Update Login Form:**
+
 ```typescript
 "use client";
 
@@ -376,23 +392,27 @@ export function LoginForm() {
 ```
 
 **Backend Verification:**
+
 ```typescript
 // app/api/auth/login/route.ts
 
 async function verifyRecaptcha(token: string): Promise<boolean> {
-  const response = await fetch("https://www.google.com/recaptcha/api/siteverify", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: `secret=${process.env.RECAPTCHA_SECRET_KEY}&response=${token}`,
-  });
+  const response = await fetch(
+    "https://www.google.com/recaptcha/api/siteverify",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: `secret=${process.env.RECAPTCHA_SECRET_KEY}&response=${token}`,
+    },
+  );
 
   const data = await response.json();
-  
+
   // Score ranges from 0.0 to 1.0
   // 1.0 is very likely a legitimate interaction
   // 0.0 is very likely a bot
   const threshold = 0.5;
-  
+
   if (!data.success || data.score < threshold) {
     logger.securityEvent("CAPTCHA failed", {
       score: data.score,
@@ -413,7 +433,7 @@ export async function POST(request: NextRequest) {
   if (!captchaValid) {
     return NextResponse.json(
       { error: "CAPTCHA verification failed" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
@@ -422,6 +442,7 @@ export async function POST(request: NextRequest) {
 ```
 
 **Environment Variables:**
+
 ```env
 NEXT_PUBLIC_RECAPTCHA_KEY=...
 RECAPTCHA_SECRET_KEY=...
@@ -432,6 +453,7 @@ RECAPTCHA_SECRET_KEY=...
 ### 5. Audit Logging
 
 **Create `lib/audit-logger.ts`:**
+
 ```typescript
 import { createClient } from "./supabase/server";
 
@@ -452,10 +474,10 @@ export async function logAudit(
   resourceType: AuditLog["resource_type"],
   resourceId: string,
   changes: Record<string, any>,
-  request?: NextRequest
+  request?: NextRequest,
 ) {
   const supabase = createClient();
-  
+
   const auditLog: AuditLog = {
     user_id: userId,
     action,
@@ -468,9 +490,7 @@ export async function logAudit(
   };
 
   try {
-    const { error } = await supabase
-      .from("audit_logs")
-      .insert([auditLog]);
+    const { error } = await supabase.from("audit_logs").insert([auditLog]);
 
     if (error) {
       logger.error("Failed to log audit", error);
@@ -483,6 +503,7 @@ export async function logAudit(
 ```
 
 **Create Audit Log Table:**
+
 ```sql
 CREATE TABLE audit_logs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -517,12 +538,13 @@ CREATE INDEX idx_audit_timestamp ON audit_logs(timestamp DESC);
 ```
 
 **Use in API Routes:**
+
 ```typescript
 // app/api/resources/route.ts (CREATE)
 export async function POST(request: NextRequest) {
   return withAuth(async (userId, supabase) => {
     const body = await request.json();
-    
+
     // Create resource
     const { data, error } = await supabase
       .from("resources")
@@ -532,14 +554,7 @@ export async function POST(request: NextRequest) {
 
     if (!error && data) {
       // Log the action
-      await logAudit(
-        userId,
-        "CREATE",
-        "resource",
-        data.id,
-        body,
-        request
-      );
+      await logAudit(userId, "CREATE", "resource", data.id, body, request);
     }
 
     return { data };
@@ -549,14 +564,14 @@ export async function POST(request: NextRequest) {
 // app/api/resources/[id]/route.ts (UPDATE)
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: { id: string } },
 ) {
   return withAuth(async (userId, supabase) => {
     const body = await request.json();
-    
+
     // Verify ownership
     await verifyResourceOwnership(supabase, userId, params.id);
-    
+
     // Get old values for comparison
     const { data: oldData } = await supabase
       .from("resources")
@@ -585,14 +600,7 @@ export async function PUT(
       });
 
       // Log the action
-      await logAudit(
-        userId,
-        "UPDATE",
-        "resource",
-        params.id,
-        changes,
-        request
-      );
+      await logAudit(userId, "UPDATE", "resource", params.id, changes, request);
     }
 
     return { data };
@@ -605,6 +613,7 @@ export async function PUT(
 ## 📊 Monitoring Dashboard Setup
 
 **Create `app/api/admin/security-metrics/route.ts`:**
+
 ```typescript
 import { verifyAdminRole } from "@/lib/authorization";
 import * as Sentry from "@sentry/nextjs";
@@ -642,6 +651,7 @@ export async function GET(request: NextRequest) {
 ## ✅ Implementation Checklist
 
 **Phase 1 (Week 1) - CRITICAL:**
+
 - [ ] Install and configure Redis rate limiting
 - [ ] Replace in-memory rate limiter with Redis
 - [ ] Set up Sentry account and DSN
@@ -651,6 +661,7 @@ export async function GET(request: NextRequest) {
 - [ ] Set up automatic dependency updates (Dependabot)
 
 **Phase 2 (Week 2-3) - IMPORTANT:**
+
 - [ ] Install reCAPTCHA v3
 - [ ] Add CAPTCHA to login/signup forms
 - [ ] Configure reCAPTCHA backend verification
@@ -660,6 +671,7 @@ export async function GET(request: NextRequest) {
 - [ ] Configure Sentry alerts for security events
 
 **Phase 3 (Month 2) - NICE TO HAVE:**
+
 - [ ] Add device fingerprinting library
 - [ ] Implement unusual login detection
 - [ ] Create security alerts dashboard

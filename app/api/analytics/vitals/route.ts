@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
 
     // ✅ PERFORMANCE: Log metrics to console in development
     if (process.env.NODE_ENV === "development") {
-      console.log("📊 Web Vitals:", {
+      console.log("Web Vitals:", {
         type: metric.type,
         value: metric.value,
         rating: metric.rating,
