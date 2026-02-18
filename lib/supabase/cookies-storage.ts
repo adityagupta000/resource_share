@@ -63,7 +63,10 @@ export const createCookieStorage = (): StorageAdapter => {
         });
 
         if (!response.ok) {
-          console.warn(`Failed to remove storage item ${key}:`, response.status);
+          console.warn(
+            `Failed to remove storage item ${key}:`,
+            response.status,
+          );
         }
       } catch (error) {
         console.warn(`Error removing storage item ${key}:`, error);
