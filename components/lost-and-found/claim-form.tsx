@@ -9,12 +9,37 @@ import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Send, Loader2, CheckCircle, AlertCircle } from "lucide-react";
 
-export function ClaimForm({ itemId }: { itemId: string }) {
+interface ClaimFormProps {
+  itemId: string;
+  isOwner: boolean; // ✅ Add check if current user is item owner
+}
+
+export function ClaimForm({ itemId, isOwner }: ClaimFormProps) {
   const router = useRouter();
   const { toast } = useToast();
   const [claimText, setClaimText] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  // ✅ If user is the owner, show disabled message instead of form
+  if (isOwner) {
+    return (
+      <Card className="rounded-xl border-2 border-sidebar-border p-6 bg-blue-50 dark:bg-blue-950 border-blue-200 dark:border-blue-800">
+        <div className="flex items-center gap-3">
+          <AlertCircle className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+          <div>
+            <h2 className="font-semibold text-blue-900 dark:text-blue-100">
+              This is Your Item
+            </h2>
+            <p className="text-sm text-blue-800 dark:text-blue-200 mt-1">
+              You cannot claim your own item. Wait for other users to submit
+              claims to review.
+            </p>
+          </div>
+        </div>
+      </Card>
+    );
+  }
 
   const handleClaimItem = async () => {
     if (!claimText.trim()) return;

@@ -32,6 +32,25 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
       );
     }
 
+    // ✅ Fetch item to verify user is not the owner
+    const { data: item, error: itemError } = await supabase
+      .from("lost_items")
+      .select("user_id")
+      .eq("id", item_id)
+      .single();
+
+    if (itemError || !item) {
+      return NextResponse.json({ error: "Item not found" }, { status: 404 });
+    }
+
+    // ✅ Prevent users from claiming their own items
+    if (item.user_id === user.id) {
+      return NextResponse.json(
+        { error: "You cannot claim your own item" },
+        { status: 403 },
+      );
+    }
+
     // Insert claim
     const { error: claimError, data: claim } = await supabase
       .from("claims")
