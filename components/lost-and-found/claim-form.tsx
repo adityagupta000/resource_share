@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
+import { fetchWithCSRF } from "@/lib/csrf";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,7 +23,7 @@ export function ClaimForm({ itemId }: { itemId: string }) {
     setError("");
 
     try {
-      const response = await fetch(`/api/claims`, {
+      const response = await fetchWithCSRF(`/api/claims`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
