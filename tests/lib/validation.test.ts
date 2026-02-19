@@ -1,150 +1,639 @@
-describe("Validation Utils", () => {
-  // These tests validate the Zod schemas are working
-  // In a real scenario, you would test the schemas with test data
+/**
+ * Unit Tests: lib/validation.ts
+ * Comprehensive tests for all Zod validation schemas
+ */
+import {
+  createResourceSchema,
+  updateResourceSchema,
+  createAssignmentSchema,
+  updateAssignmentSchema,
+  createFeedbackSchema,
+  updateFeedbackSchema,
+  createLostItemSchema,
+  updateLostItemSchema,
+  createClaimSchema,
+  updateClaimSchema,
+  createRatingSchema,
+  updateProfileSchema,
+  signUpSchema,
+  loginSchema,
+  passwordResetSchema,
+  resourceFilterSchema,
+  assignmentFilterSchema,
+  validateData,
+  safeValidate,
+} from "@/lib/validation";
+import { z } from "zod";
 
-  describe("Basic Validation Patterns", () => {
-    it("should validate email format", () => {
-      // Test email validation pattern
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      expect(emailRegex.test("user@example.com")).toBe(true);
-      expect(emailRegex.test("invalid.email")).toBe(false);
-      expect(emailRegex.test("@example.com")).toBe(false);
-    });
+// ============================================
+// createResourceSchema
+// ============================================
+describe("createResourceSchema", () => {
+  const validResource = {
+    title: "Data Structures Notes",
+    category: "notes",
+    subject: "DSA",
+    file_url: "https://storage.example.com/file.pdf",
+    file_name: "dsa-notes.pdf",
+    file_size: 1024,
+    file_type: "application/pdf",
+  };
 
-    it("should validate password strength patterns", () => {
-      // Password must have: uppercase, lowercase, number, special char
-      const strongPassword = "SecurePass123!@#";
-      const hasUppercase = /[A-Z]/.test(strongPassword);
-      const hasLowercase = /[a-z]/.test(strongPassword);
-      const hasNumber = /\d/.test(strongPassword);
-      const hasSpecial = /[!@#$%^&*]/.test(strongPassword);
-
-      expect(hasUppercase).toBe(true);
-      expect(hasLowercase).toBe(true);
-      expect(hasNumber).toBe(true);
-      expect(hasSpecial).toBe(true);
-    });
-
-    it("should validate semester range", () => {
-      const isValidSemester = (sem: number) => sem >= 1 && sem <= 8;
-      expect(isValidSemester(1)).toBe(true);
-      expect(isValidSemester(8)).toBe(true);
-      expect(isValidSemester(4)).toBe(true);
-      expect(isValidSemester(0)).toBe(false);
-      expect(isValidSemester(9)).toBe(false);
-    });
-
-    it("should validate resource categories", () => {
-      const validCategories = ["notes", "pyq", "assignment", "books"];
-      const isValidCategory = (cat: string) => validCategories.includes(cat);
-
-      expect(isValidCategory("notes")).toBe(true);
-      expect(isValidCategory("pyq")).toBe(true);
-      expect(isValidCategory("invalid")).toBe(false);
-    });
-
-    it("should validate assignment priorities", () => {
-      const validPriorities = ["low", "medium", "high"];
-      const isValidPriority = (pri: string) => validPriorities.includes(pri);
-
-      expect(isValidPriority("low")).toBe(true);
-      expect(isValidPriority("medium")).toBe(true);
-      expect(isValidPriority("high")).toBe(true);
-      expect(isValidPriority("urgent")).toBe(false);
-    });
-
-    it("should validate assignment statuses", () => {
-      const validStatuses = ["pending", "in-progress", "completed"];
-      const isValidStatus = (stat: string) => validStatuses.includes(stat);
-
-      expect(isValidStatus("pending")).toBe(true);
-      expect(isValidStatus("completed")).toBe(true);
-      expect(isValidStatus("invalid")).toBe(false);
-    });
-
-    it("should validate title length", () => {
-      const isValidTitle = (title: string) =>
-        title.length >= 3 && title.length <= 200;
-
-      expect(isValidTitle("abc")).toBe(true);
-      expect(isValidTitle("ab")).toBe(false);
-      expect(isValidTitle("a".repeat(201))).toBe(false);
-      expect(isValidTitle("Valid Title Here")).toBe(true);
-    });
-
-    it("should validate description length", () => {
-      const isValidDescription = (desc: string) => desc.length <= 1000;
-
-      expect(isValidDescription("")).toBe(true);
-      expect(isValidDescription("Short description")).toBe(true);
-      expect(isValidDescription("a".repeat(1001))).toBe(false);
-    });
-
-    it("should validate due date in future", () => {
-      const now = new Date();
-      const future = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-      const past = new Date(now.getTime() - 1000);
-
-      expect(future > now).toBe(true);
-      expect(past < now).toBe(true);
-    });
-
-    it("should validate UUID format", () => {
-      const uuidRegex =
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-      expect(uuidRegex.test("550e8400-e29b-41d4-a716-446655440000")).toBe(true);
-      expect(uuidRegex.test("invalid-uuid")).toBe(false);
-      expect(uuidRegex.test("550e8400-e29b-41d4-a716")).toBe(false);
-    });
-
-    it("should validate branch names", () => {
-      const validBranches = [
-        "CSE",
-        "ECE",
-        "EEE",
-        "ME",
-        "CE",
-        "IT",
-        "AI/ML",
-        "Data Science",
-      ];
-      const isValidBranch = (branch: string) => validBranches.includes(branch);
-
-      expect(isValidBranch("CSE")).toBe(true);
-      expect(isValidBranch("ECE")).toBe(true);
-      expect(isValidBranch("AI/ML")).toBe(true);
-      expect(isValidBranch("Invalid")).toBe(false);
-    });
+  it("should accept valid resource data", () => {
+    expect(() => createResourceSchema.parse(validResource)).not.toThrow();
   });
 
-  describe("Input Validation Edge Cases", () => {
-    it("should handle whitespace in emails", () => {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      expect(emailRegex.test(" user@example.com")).toBe(false);
-      expect(emailRegex.test("user@example.com ")).toBe(false);
-    });
+  it("should accept with optional fields", () => {
+    const data = {
+      ...validResource,
+      description: "Comprehensive notes",
+      semester: 5,
+      branch: "CSE",
+      tags: ["dsa", "algorithms"],
+    };
+    expect(() => createResourceSchema.parse(data)).not.toThrow();
+  });
 
-    it("should require at least 8 characters for passwords", () => {
-      const minLength = 8;
-      expect("Pass123!".length >= minLength).toBe(true);
-      expect("Pass1!".length >= minLength).toBe(false);
-    });
+  it("should reject title shorter than 3 chars", () => {
+    expect(() =>
+      createResourceSchema.parse({ ...validResource, title: "ab" }),
+    ).toThrow();
+  });
 
-    it("should handle special characters in titles", () => {
-      const isValidTitle = (title: string) =>
-        title.length >= 3 && title.length <= 200;
-      expect(isValidTitle("Study Notes (2025)")).toBe(true);
-      expect(isValidTitle("C++ & Assembly")).toBe(true);
-    });
+  it("should reject title longer than 200 chars", () => {
+    expect(() =>
+      createResourceSchema.parse({ ...validResource, title: "a".repeat(201) }),
+    ).toThrow();
+  });
 
-    it("should validate numeric ranges", () => {
-      const isInRange = (value: number, min: number, max: number) =>
-        value >= min && value <= max;
+  it("should reject invalid category", () => {
+    expect(() =>
+      createResourceSchema.parse({ ...validResource, category: "invalid" }),
+    ).toThrow();
+  });
 
-      expect(isInRange(4, 1, 8)).toBe(true);
-      expect(isInRange(0, 1, 8)).toBe(false);
-      expect(isInRange(9, 1, 8)).toBe(false);
+  it("should accept all valid categories", () => {
+    for (const cat of ["notes", "pyq", "assignment", "books"]) {
+      expect(() =>
+        createResourceSchema.parse({ ...validResource, category: cat }),
+      ).not.toThrow();
+    }
+  });
+
+  it("should reject subject shorter than 2 chars", () => {
+    expect(() =>
+      createResourceSchema.parse({ ...validResource, subject: "A" }),
+    ).toThrow();
+  });
+
+  it("should reject invalid semester range", () => {
+    expect(() =>
+      createResourceSchema.parse({ ...validResource, semester: 0 }),
+    ).toThrow();
+    expect(() =>
+      createResourceSchema.parse({ ...validResource, semester: 9 }),
+    ).toThrow();
+  });
+
+  it("should reject invalid branch", () => {
+    expect(() =>
+      createResourceSchema.parse({ ...validResource, branch: "INVALID" }),
+    ).toThrow();
+  });
+
+  it("should reject file_size > 50MB", () => {
+    expect(() =>
+      createResourceSchema.parse({
+        ...validResource,
+        file_size: 51 * 1024 * 1024,
+      }),
+    ).toThrow();
+  });
+
+  it("should reject negative file_size", () => {
+    expect(() =>
+      createResourceSchema.parse({ ...validResource, file_size: -1 }),
+    ).toThrow();
+  });
+
+  it("should reject too many tags", () => {
+    expect(() =>
+      createResourceSchema.parse({
+        ...validResource,
+        tags: Array(11).fill("tag"),
+      }),
+    ).toThrow();
+  });
+
+  it("should reject invalid file_url", () => {
+    expect(() =>
+      createResourceSchema.parse({ ...validResource, file_url: "not-a-url" }),
+    ).toThrow();
+  });
+});
+
+// ============================================
+// updateResourceSchema
+// ============================================
+describe("updateResourceSchema", () => {
+  it("should allow partial updates", () => {
+    expect(() =>
+      updateResourceSchema.parse({ title: "New Title" }),
+    ).not.toThrow();
+    expect(() => updateResourceSchema.parse({ category: "pyq" })).not.toThrow();
+    expect(() => updateResourceSchema.parse({})).not.toThrow();
+  });
+
+  it("should not allow file_url, file_name, file_size, file_type updates", () => {
+    // These are omitted from updateResourceSchema
+    const result = updateResourceSchema.parse({
+      title: "Updated",
+      file_url: "https://evil.com/file.pdf",
+    } as any);
+    expect(result).not.toHaveProperty("file_url");
+    expect(result).not.toHaveProperty("file_name");
+    expect(result).not.toHaveProperty("file_size");
+    expect(result).not.toHaveProperty("file_type");
+  });
+});
+
+// ============================================
+// createAssignmentSchema
+// ============================================
+describe("createAssignmentSchema", () => {
+  const validAssignment = {
+    title: "Lab Assignment 1",
+    due_date: new Date().toISOString(),
+  };
+
+  it("should accept valid assignment", () => {
+    expect(() => createAssignmentSchema.parse(validAssignment)).not.toThrow();
+  });
+
+  it("should default priority to medium", () => {
+    const result = createAssignmentSchema.parse(validAssignment);
+    expect(result.priority).toBe("medium");
+  });
+
+  it("should accept all priority levels", () => {
+    for (const priority of ["low", "medium", "high"]) {
+      expect(() =>
+        createAssignmentSchema.parse({ ...validAssignment, priority }),
+      ).not.toThrow();
+    }
+  });
+
+  it("should reject missing title", () => {
+    expect(() =>
+      createAssignmentSchema.parse({ due_date: new Date().toISOString() }),
+    ).toThrow();
+  });
+
+  it("should reject missing due_date", () => {
+    expect(() => createAssignmentSchema.parse({ title: "Test" })).toThrow();
+  });
+
+  it("should reject invalid due_date format", () => {
+    expect(() =>
+      createAssignmentSchema.parse({
+        ...validAssignment,
+        due_date: "not-a-date",
+      }),
+    ).toThrow();
+  });
+
+  it("should reject title shorter than 3 chars", () => {
+    expect(() =>
+      createAssignmentSchema.parse({ ...validAssignment, title: "ab" }),
+    ).toThrow();
+  });
+});
+
+// ============================================
+// createFeedbackSchema
+// ============================================
+describe("createFeedbackSchema", () => {
+  const validFeedback = {
+    type: "bug",
+    subject: "Login Issue",
+    description: "Cannot login with valid credentials",
+  };
+
+  it("should accept valid feedback", () => {
+    expect(() => createFeedbackSchema.parse(validFeedback)).not.toThrow();
+  });
+
+  it("should accept all feedback types", () => {
+    for (const type of ["bug", "feature", "report", "other"]) {
+      expect(() =>
+        createFeedbackSchema.parse({ ...validFeedback, type }),
+      ).not.toThrow();
+    }
+  });
+
+  it("should accept all priority levels", () => {
+    for (const priority of ["low", "medium", "high", "critical"]) {
+      expect(() =>
+        createFeedbackSchema.parse({ ...validFeedback, priority }),
+      ).not.toThrow();
+    }
+  });
+
+  it("should reject subject shorter than 5 chars", () => {
+    expect(() =>
+      createFeedbackSchema.parse({ ...validFeedback, subject: "Hi" }),
+    ).toThrow();
+  });
+
+  it("should reject description shorter than 10 chars", () => {
+    expect(() =>
+      createFeedbackSchema.parse({ ...validFeedback, description: "Short" }),
+    ).toThrow();
+  });
+
+  it("should reject description longer than 2000 chars", () => {
+    expect(() =>
+      createFeedbackSchema.parse({
+        ...validFeedback,
+        description: "a".repeat(2001),
+      }),
+    ).toThrow();
+  });
+});
+
+// ============================================
+// updateFeedbackSchema
+// ============================================
+describe("updateFeedbackSchema", () => {
+  it("should accept valid status updates", () => {
+    for (const status of ["open", "in-progress", "resolved", "closed"]) {
+      expect(() => updateFeedbackSchema.parse({ status })).not.toThrow();
+    }
+  });
+
+  it("should reject invalid status", () => {
+    expect(() => updateFeedbackSchema.parse({ status: "invalid" })).toThrow();
+  });
+
+  it("should accept optional admin_notes", () => {
+    expect(() =>
+      updateFeedbackSchema.parse({
+        status: "resolved",
+        admin_notes: "Fixed in v2",
+      }),
+    ).not.toThrow();
+  });
+});
+
+// ============================================
+// createLostItemSchema
+// ============================================
+describe("createLostItemSchema", () => {
+  const validItem = {
+    title: "Blue Backpack",
+    description: "Lost near the library on Monday",
+    category: "backpack",
+    location: "Main Library",
+  };
+
+  it("should accept valid lost item", () => {
+    expect(() => createLostItemSchema.parse(validItem)).not.toThrow();
+  });
+
+  it("should default status to lost", () => {
+    const result = createLostItemSchema.parse(validItem);
+    expect(result.status).toBe("lost");
+  });
+
+  it("should accept all statuses", () => {
+    for (const status of ["lost", "found", "claimed"]) {
+      expect(() =>
+        createLostItemSchema.parse({ ...validItem, status }),
+      ).not.toThrow();
+    }
+  });
+
+  it("should reject title shorter than 3 chars", () => {
+    expect(() =>
+      createLostItemSchema.parse({ ...validItem, title: "AB" }),
+    ).toThrow();
+  });
+
+  it("should reject description shorter than 10 chars", () => {
+    expect(() =>
+      createLostItemSchema.parse({ ...validItem, description: "Short" }),
+    ).toThrow();
+  });
+
+  it("should reject location shorter than 3 chars", () => {
+    expect(() =>
+      createLostItemSchema.parse({ ...validItem, location: "AB" }),
+    ).toThrow();
+  });
+});
+
+// ============================================
+// createClaimSchema
+// ============================================
+describe("createClaimSchema", () => {
+  it("should accept valid claim", () => {
+    expect(() =>
+      createClaimSchema.parse({
+        item_id: "123e4567-e89b-12d3-a456-426614174000",
+        claim_description:
+          "This is my backpack, it has a scratch on the left side",
+      }),
+    ).not.toThrow();
+  });
+
+  it("should reject invalid UUID for item_id", () => {
+    expect(() =>
+      createClaimSchema.parse({
+        item_id: "not-a-uuid",
+        claim_description: "This is my item with identifying details",
+      }),
+    ).toThrow();
+  });
+
+  it("should reject claim_description shorter than 10 chars", () => {
+    expect(() =>
+      createClaimSchema.parse({
+        item_id: "123e4567-e89b-12d3-a456-426614174000",
+        claim_description: "Mine",
+      }),
+    ).toThrow();
+  });
+
+  it("should reject missing item_id", () => {
+    expect(() =>
+      createClaimSchema.parse({
+        claim_description: "This is my item with details",
+      }),
+    ).toThrow();
+  });
+});
+
+// ============================================
+// createRatingSchema
+// ============================================
+describe("createRatingSchema", () => {
+  it("should accept valid rating (1-5)", () => {
+    for (let i = 1; i <= 5; i++) {
+      expect(() =>
+        createRatingSchema.parse({
+          resource_id: "123e4567-e89b-12d3-a456-426614174000",
+          rating: i,
+        }),
+      ).not.toThrow();
+    }
+  });
+
+  it("should reject rating outside 1-5", () => {
+    expect(() =>
+      createRatingSchema.parse({
+        resource_id: "123e4567-e89b-12d3-a456-426614174000",
+        rating: 0,
+      }),
+    ).toThrow();
+    expect(() =>
+      createRatingSchema.parse({
+        resource_id: "123e4567-e89b-12d3-a456-426614174000",
+        rating: 6,
+      }),
+    ).toThrow();
+  });
+
+  it("should reject decimal ratings", () => {
+    expect(() =>
+      createRatingSchema.parse({
+        resource_id: "123e4567-e89b-12d3-a456-426614174000",
+        rating: 3.5,
+      }),
+    ).toThrow();
+  });
+
+  it("should accept optional comment", () => {
+    expect(() =>
+      createRatingSchema.parse({
+        resource_id: "123e4567-e89b-12d3-a456-426614174000",
+        rating: 5,
+        comment: "Great resource!",
+      }),
+    ).not.toThrow();
+  });
+});
+
+// ============================================
+// signUpSchema
+// ============================================
+describe("signUpSchema", () => {
+  const validSignUp = {
+    email: "student@example.com",
+    password: "StrongP@ss1",
+    repeatPassword: "StrongP@ss1",
+    name: "John Doe",
+  };
+
+  it("should accept valid sign-up data", () => {
+    expect(() => signUpSchema.parse(validSignUp)).not.toThrow();
+  });
+
+  it("should reject invalid email", () => {
+    expect(() =>
+      signUpSchema.parse({ ...validSignUp, email: "not-an-email" }),
+    ).toThrow();
+  });
+
+  it("should reject password shorter than 8 chars", () => {
+    expect(() =>
+      signUpSchema.parse({
+        ...validSignUp,
+        password: "S@1a",
+        repeatPassword: "S@1a",
+      }),
+    ).toThrow();
+  });
+
+  it("should reject password without uppercase", () => {
+    expect(() =>
+      signUpSchema.parse({
+        ...validSignUp,
+        password: "strongp@ss1",
+        repeatPassword: "strongp@ss1",
+      }),
+    ).toThrow();
+  });
+
+  it("should reject password without number", () => {
+    expect(() =>
+      signUpSchema.parse({
+        ...validSignUp,
+        password: "StrongP@ss",
+        repeatPassword: "StrongP@ss",
+      }),
+    ).toThrow();
+  });
+
+  it("should reject password without special character", () => {
+    expect(() =>
+      signUpSchema.parse({
+        ...validSignUp,
+        password: "StrongPass1",
+        repeatPassword: "StrongPass1",
+      }),
+    ).toThrow();
+  });
+
+  it("should reject mismatching passwords", () => {
+    expect(() =>
+      signUpSchema.parse({
+        ...validSignUp,
+        repeatPassword: "DifferentP@ss1",
+      }),
+    ).toThrow();
+  });
+
+  it("should reject name shorter than 2 chars", () => {
+    expect(() => signUpSchema.parse({ ...validSignUp, name: "A" })).toThrow();
+  });
+
+  it("should normalize email to lowercase", () => {
+    const result = signUpSchema.parse({
+      ...validSignUp,
+      email: "STUDENT@EXAMPLE.COM",
     });
+    expect(result.email).toBe("student@example.com");
+  });
+});
+
+// ============================================
+// loginSchema
+// ============================================
+describe("loginSchema", () => {
+  it("should accept valid login", () => {
+    expect(() =>
+      loginSchema.parse({ email: "user@example.com", password: "pass" }),
+    ).not.toThrow();
+  });
+
+  it("should reject invalid email", () => {
+    expect(() =>
+      loginSchema.parse({ email: "invalid", password: "pass" }),
+    ).toThrow();
+  });
+
+  it("should reject empty password", () => {
+    expect(() =>
+      loginSchema.parse({ email: "user@example.com", password: "" }),
+    ).toThrow();
+  });
+});
+
+// ============================================
+// passwordResetSchema
+// ============================================
+describe("passwordResetSchema", () => {
+  it("should accept valid password reset", () => {
+    expect(() =>
+      passwordResetSchema.parse({
+        password: "NewStrongP@ss1",
+        confirmPassword: "NewStrongP@ss1",
+      }),
+    ).not.toThrow();
+  });
+
+  it("should reject mismatching passwords", () => {
+    expect(() =>
+      passwordResetSchema.parse({
+        password: "NewStrongP@ss1",
+        confirmPassword: "DifferentP@ss1",
+      }),
+    ).toThrow();
+  });
+
+  it("should apply same password rules as signup", () => {
+    expect(() =>
+      passwordResetSchema.parse({
+        password: "weakpass",
+        confirmPassword: "weakpass",
+      }),
+    ).toThrow();
+  });
+});
+
+// ============================================
+// resourceFilterSchema
+// ============================================
+describe("resourceFilterSchema", () => {
+  it("should accept empty filters with defaults", () => {
+    const result = resourceFilterSchema.parse({});
+    expect(result.page).toBe(1);
+    expect(result.pageSize).toBe(20);
+  });
+
+  it("should accept valid filters", () => {
+    expect(() =>
+      resourceFilterSchema.parse({
+        category: "notes",
+        semester: 5,
+        branch: "CSE",
+        search: "DSA",
+      }),
+    ).not.toThrow();
+  });
+
+  it("should reject invalid page size", () => {
+    expect(() => resourceFilterSchema.parse({ pageSize: 5 })).toThrow();
+    expect(() => resourceFilterSchema.parse({ pageSize: 200 })).toThrow();
+  });
+});
+
+// ============================================
+// validateData / safeValidate helpers
+// ============================================
+describe("validateData", () => {
+  it("should return parsed data for valid input", () => {
+    const result = validateData(loginSchema, {
+      email: "user@example.com",
+      password: "pass",
+    });
+    expect(result.email).toBe("user@example.com");
+  });
+
+  it("should throw for invalid input", () => {
+    expect(() =>
+      validateData(loginSchema, { email: "bad", password: "" }),
+    ).toThrow();
+  });
+});
+
+describe("safeValidate", () => {
+  it("should return success for valid data", () => {
+    const result = safeValidate(loginSchema, {
+      email: "user@example.com",
+      password: "pass",
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.email).toBe("user@example.com");
+    }
+  });
+
+  it("should return error message for invalid data", () => {
+    const result = safeValidate(loginSchema, { email: "bad", password: "" });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error).toContain("email");
+    }
+  });
+
+  it("should concatenate multiple errors", () => {
+    const result = safeValidate(createFeedbackSchema, {});
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      // Should mention multiple missing fields
+      expect(result.error).toBeTruthy();
+      expect(result.error.split(",").length).toBeGreaterThanOrEqual(2);
+    }
   });
 });

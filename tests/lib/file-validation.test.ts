@@ -1,225 +1,345 @@
-describe("File Validation Utils", () => {
-  describe("File Type Validation", () => {
-    it("should allow PDF files", () => {
-      const pdfMimeType = "application/pdf";
-      const allowedMimes = [
-        "application/pdf",
-        "application/msword",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "image/jpeg",
-        "image/png",
-      ];
+/**
+ * Unit Tests: lib/file-validation.ts
+ * Tests for file upload security validation
+ */
+import {
+  validateFileType,
+  validateFileSize,
+  verifyFileSignature,
+  scanForMaliciousContent,
+  generateSafeFilePath,
+} from "@/lib/file-validation";
 
-      expect(allowedMimes.includes(pdfMimeType)).toBe(true);
-    });
-
-    it("should allow document files", () => {
-      const docMimeTypes = [
-        "application/msword",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      ];
-      const allowedMimes = [
-        "application/pdf",
-        "application/msword",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "image/jpeg",
-        "image/png",
-      ];
-
-      docMimeTypes.forEach((mime) => {
-        expect(allowedMimes.includes(mime)).toBe(true);
-      });
-    });
-
-    it("should allow image files", () => {
-      const imageMimeTypes = [
-        "image/jpeg",
-        "image/png",
-        "image/gif",
-        "image/webp",
-      ];
-      const allowedMimes = [
-        "image/jpeg",
-        "image/png",
-        "image/gif",
-        "image/webp",
-      ];
-
-      imageMimeTypes.forEach((mime) => {
-        expect(allowedMimes.includes(mime)).toBe(true);
-      });
-    });
-
-    it("should reject executable files", () => {
-      const executableMimes = [
-        "application/x-msdownload",
-        "application/x-msdos-program",
-      ];
-      const allowedMimes = [
-        "application/pdf",
-        "application/msword",
-        "image/jpeg",
-      ];
-
-      executableMimes.forEach((mime) => {
-        expect(allowedMimes.includes(mime)).toBe(false);
-      });
-    });
-
-    it("should reject script files", () => {
-      const scriptMimes = ["application/x-javascript", "text/javascript"];
-      const allowedMimes = [
-        "application/pdf",
-        "application/msword",
-        "image/jpeg",
-      ];
-
-      scriptMimes.forEach((mime) => {
-        expect(allowedMimes.includes(mime)).toBe(false);
-      });
-    });
-  });
-
-  describe("File Extension Validation", () => {
-    it("should extract file extension", () => {
-      const getExtension = (filename: string) => {
-        const parts = filename.split(".");
-        return parts.length > 1 ? parts[parts.length - 1].toLowerCase() : "";
-      };
-
-      expect(getExtension("document.pdf")).toBe("pdf");
-      expect(getExtension("image.jpeg")).toBe("jpeg");
-      expect(getExtension("file.tar.gz")).toBe("gz");
-    });
-
-    it("should handle files without extension", () => {
-      const getExtension = (filename: string) => {
-        const parts = filename.split(".");
-        return parts.length > 1 ? parts[parts.length - 1].toLowerCase() : "";
-      };
-
-      expect(getExtension("noextension")).toBe("");
-      expect(getExtension("README")).toBe("");
-    });
-
-    it("should be case-insensitive", () => {
-      const getExtension = (filename: string) => {
-        const parts = filename.split(".");
-        return parts.length > 1 ? parts[parts.length - 1].toLowerCase() : "";
-      };
-
-      expect(getExtension("DOCUMENT.PDF")).toBe("pdf");
-      expect(getExtension("Image.JPEG")).toBe("jpeg");
-      expect(getExtension("Document.Doc")).toBe("doc");
-    });
-
-    it("should validate against allowed extensions", () => {
-      const getExtension = (filename: string) => {
-        const parts = filename.split(".");
-        return parts.length > 1 ? parts[parts.length - 1].toLowerCase() : "";
-      };
-
-      const allowedExtensions = [".pdf", ".doc", ".docx", ".jpg", ".png"];
-      const isValidExtension = (filename: string) =>
-        allowedExtensions.includes("." + getExtension(filename));
-
-      expect(isValidExtension("document.pdf")).toBe(true);
-      expect(isValidExtension("image.jpg")).toBe(true);
-      expect(isValidExtension("script.exe")).toBe(false);
-      expect(isValidExtension("malware.bat")).toBe(false);
-    });
-  });
-
-  describe("File Size Validation", () => {
-    it("should validate file size for resources (50MB limit)", () => {
-      const maxResourceSize = 50 * 1024 * 1024; // 50MB
-
-      const isValidSize = (sizeInBytes: number) =>
-        sizeInBytes <= maxResourceSize;
-
-      expect(isValidSize(40 * 1024 * 1024)).toBe(true); // 40MB
-      expect(isValidSize(50 * 1024 * 1024)).toBe(true); // 50MB
-      expect(isValidSize(60 * 1024 * 1024)).toBe(false); // 60MB
-    });
-
-    it("should validate file size for images (5MB limit)", () => {
-      const maxImageSize = 5 * 1024 * 1024; // 5MB
-
-      const isValidSize = (sizeInBytes: number) => sizeInBytes <= maxImageSize;
-
-      expect(isValidSize(3 * 1024 * 1024)).toBe(true); // 3MB
-      expect(isValidSize(5 * 1024 * 1024)).toBe(true); // 5MB
-      expect(isValidSize(6 * 1024 * 1024)).toBe(false); // 6MB
-    });
-
-    it("should handle zero-byte files", () => {
-      const isValidSize = (sizeInBytes: number) =>
-        sizeInBytes > 0 && sizeInBytes <= 50 * 1024 * 1024;
-
-      expect(isValidSize(0)).toBe(false); // Empty file
-      expect(isValidSize(1)).toBe(true); // 1 byte
-    });
-
-    it("should validate file sizes with different units", () => {
-      const convertToBytes = (size: number, unit: "KB" | "MB") => {
-        const multipliers = { KB: 1024, MB: 1024 * 1024 };
-        return size * multipliers[unit];
-      };
-
-      const maxSize = 50 * 1024 * 1024;
-      const isValidSize = (bytes: number) => bytes <= maxSize;
-
-      expect(isValidSize(convertToBytes(40, "MB"))).toBe(true);
-      expect(isValidSize(convertToBytes(60, "MB"))).toBe(false);
-      expect(isValidSize(convertToBytes(5000, "KB"))).toBe(true);
-    });
-  });
-
-  describe("File Validation Results", () => {
-    it("should return validation result object", () => {
-      const validationResult = {
-        valid: true,
-        error: undefined,
-      };
-
-      expect(validationResult.valid).toBe(true);
-      expect(validationResult.error).toBeUndefined();
-    });
-
-    it("should include error message on validation failure", () => {
-      const validationResult = {
-        valid: false,
-        error: "File size exceeds maximum limit of 50MB",
-      };
-
-      expect(validationResult.valid).toBe(false);
-      expect(validationResult.error).toBeTruthy();
-    });
-
-    it("should handle multiple validation checks", () => {
-      const file = {
-        name: "document.pdf",
-        size: 5 * 1024 * 1024,
-        type: "application/pdf",
-      };
-
-      const validate = (f: typeof file) => {
-        const errors = [];
-
-        if (!f.name) errors.push("Filename required");
-        if (!f.type) errors.push("File type required");
-        if (f.size <= 0) errors.push("File must not be empty");
-        if (f.size > 50 * 1024 * 1024) errors.push("File too large");
-
-        return {
-          valid: errors.length === 0,
-          errors,
-        };
-      };
-
-      const result = validate(file);
+// ============================================
+// validateFileType
+// ============================================
+describe("validateFileType", () => {
+  describe("document types", () => {
+    it("should accept PDF files", () => {
+      const result = validateFileType("report.pdf", "application/pdf");
       expect(result.valid).toBe(true);
-      expect(result.errors.length).toBe(0);
     });
+
+    it("should accept Word documents (.doc)", () => {
+      const result = validateFileType("essay.doc", "application/msword");
+      expect(result.valid).toBe(true);
+    });
+
+    it("should accept Word documents (.docx)", () => {
+      const result = validateFileType(
+        "essay.docx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      );
+      expect(result.valid).toBe(true);
+    });
+
+    it("should accept PowerPoint (.ppt)", () => {
+      const result = validateFileType(
+        "slides.ppt",
+        "application/vnd.ms-powerpoint",
+      );
+      expect(result.valid).toBe(true);
+    });
+
+    it("should accept PowerPoint (.pptx)", () => {
+      const result = validateFileType(
+        "slides.pptx",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      );
+      expect(result.valid).toBe(true);
+    });
+
+    it("should accept text files", () => {
+      const result = validateFileType("readme.txt", "text/plain");
+      expect(result.valid).toBe(true);
+    });
+
+    it("should accept Excel files (.xls, .xlsx)", () => {
+      expect(
+        validateFileType("data.xls", "application/vnd.ms-excel").valid,
+      ).toBe(true);
+      expect(
+        validateFileType(
+          "data.xlsx",
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ).valid,
+      ).toBe(true);
+    });
+  });
+
+  describe("rejection of dangerous files", () => {
+    it("should reject executable files", () => {
+      const result = validateFileType("virus.exe", "application/x-msdownload");
+      expect(result.valid).toBe(false);
+      expect(result.error).toBeDefined();
+    });
+
+    it("should reject JavaScript files", () => {
+      const result = validateFileType("script.js", "text/javascript");
+      expect(result.valid).toBe(false);
+    });
+
+    it("should reject HTML files", () => {
+      const result = validateFileType("page.html", "text/html");
+      expect(result.valid).toBe(false);
+    });
+
+    it("should reject PHP files", () => {
+      const result = validateFileType("shell.php", "application/x-httpd-php");
+      expect(result.valid).toBe(false);
+    });
+
+    it("should reject SVG files (XSS vector)", () => {
+      const result = validateFileType("image.svg", "image/svg+xml");
+      expect(result.valid).toBe(false);
+    });
+
+    it("should reject ZIP files", () => {
+      const result = validateFileType("archive.zip", "application/zip");
+      expect(result.valid).toBe(false);
+    });
+  });
+
+  describe("image types with allowImages flag", () => {
+    it("should reject images when allowImages=false", () => {
+      expect(validateFileType("photo.jpg", "image/jpeg").valid).toBe(false);
+      expect(validateFileType("photo.png", "image/png").valid).toBe(false);
+    });
+
+    it("should accept images when allowImages=true", () => {
+      expect(validateFileType("photo.jpg", "image/jpeg", true).valid).toBe(
+        true,
+      );
+      expect(validateFileType("photo.png", "image/png", true).valid).toBe(true);
+      expect(validateFileType("photo.gif", "image/gif", true).valid).toBe(true);
+      expect(validateFileType("photo.webp", "image/webp", true).valid).toBe(
+        true,
+      );
+    });
+
+    it("should still accept documents when allowImages=true", () => {
+      expect(
+        validateFileType("report.pdf", "application/pdf", true).valid,
+      ).toBe(true);
+    });
+  });
+
+  describe("MIME type mismatch", () => {
+    it("should reject extension/MIME mismatch", () => {
+      // PDF extension but wrong MIME
+      const result = validateFileType("file.pdf", "text/html");
+      expect(result.valid).toBe(false);
+    });
+  });
+
+  describe("case sensitivity", () => {
+    it("should handle uppercase extensions", () => {
+      // Extension is lowercased via slice
+      const result = validateFileType("REPORT.PDF", "application/pdf");
+      expect(result.valid).toBe(true);
+    });
+  });
+});
+
+// ============================================
+// validateFileSize
+// ============================================
+describe("validateFileSize", () => {
+  it("should accept files within size limit", () => {
+    expect(validateFileSize(1024).valid).toBe(true); // 1KB
+    expect(validateFileSize(10 * 1024 * 1024).valid).toBe(true); // 10MB
+  });
+
+  it("should accept files at exactly max size", () => {
+    const maxSize = 50 * 1024 * 1024;
+    expect(validateFileSize(maxSize).valid).toBe(true);
+  });
+
+  it("should reject files exceeding default 50MB limit", () => {
+    const result = validateFileSize(51 * 1024 * 1024);
+    expect(result.valid).toBe(false);
+    expect(result.error).toContain("50");
+  });
+
+  it("should reject empty files (0 bytes)", () => {
+    const result = validateFileSize(0);
+    expect(result.valid).toBe(false);
+    expect(result.error).toContain("empty");
+  });
+
+  it("should respect custom max size", () => {
+    const customMax = 5 * 1024 * 1024; // 5MB
+    expect(validateFileSize(4 * 1024 * 1024, customMax).valid).toBe(true);
+    expect(validateFileSize(6 * 1024 * 1024, customMax).valid).toBe(false);
+  });
+
+  it("should handle 1 byte file", () => {
+    expect(validateFileSize(1).valid).toBe(true);
+  });
+});
+
+// ============================================
+// verifyFileSignature (magic bytes)
+// ============================================
+describe("verifyFileSignature", () => {
+  it("should verify PDF signature (%PDF)", async () => {
+    const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e]);
+    const result = await verifyFileSignature(
+      pdfBytes.buffer,
+      "application/pdf",
+    );
+    expect(result.valid).toBe(true);
+  });
+
+  it("should reject fake PDF (wrong bytes)", async () => {
+    const fakeBytes = new Uint8Array([0x00, 0x00, 0x00, 0x00]);
+    const result = await verifyFileSignature(
+      fakeBytes.buffer,
+      "application/pdf",
+    );
+    expect(result.valid).toBe(false);
+    expect(result.error).toContain("signature");
+  });
+
+  it("should verify JPEG signature", async () => {
+    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00]);
+    const result = await verifyFileSignature(jpegBytes.buffer, "image/jpeg");
+    expect(result.valid).toBe(true);
+  });
+
+  it("should verify PNG signature", async () => {
+    const pngBytes = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
+    const result = await verifyFileSignature(pngBytes.buffer, "image/png");
+    expect(result.valid).toBe(true);
+  });
+
+  it("should verify GIF87a signature", async () => {
+    const gifBytes = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x37, 0x61]);
+    const result = await verifyFileSignature(gifBytes.buffer, "image/gif");
+    expect(result.valid).toBe(true);
+  });
+
+  it("should verify GIF89a signature", async () => {
+    const gifBytes = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+    const result = await verifyFileSignature(gifBytes.buffer, "image/gif");
+    expect(result.valid).toBe(true);
+  });
+
+  it("should allow unknown MIME types (with warning)", async () => {
+    const consoleSpy = jest.spyOn(console, "warn").mockImplementation();
+    const bytes = new Uint8Array([0x00, 0x00]);
+    const result = await verifyFileSignature(
+      bytes.buffer,
+      "application/octet-stream",
+    );
+    expect(result.valid).toBe(true);
+    consoleSpy.mockRestore();
+  });
+
+  it("should detect renamed executable disguised as PDF", async () => {
+    // MZ header (EXE) claimed as PDF
+    const exeBytes = new Uint8Array([0x4d, 0x5a, 0x90, 0x00]);
+    const result = await verifyFileSignature(
+      exeBytes.buffer,
+      "application/pdf",
+    );
+    expect(result.valid).toBe(false);
+  });
+});
+
+// ============================================
+// scanForMaliciousContent
+// ============================================
+describe("scanForMaliciousContent", () => {
+  it("should accept clean text content", () => {
+    expect(scanForMaliciousContent("Hello, World!").valid).toBe(true);
+    expect(scanForMaliciousContent("This is a normal document.").valid).toBe(
+      true,
+    );
+  });
+
+  it("should detect <script> tags", () => {
+    const result = scanForMaliciousContent('<script>alert("xss")</script>');
+    expect(result.valid).toBe(false);
+    expect(result.error).toContain("malicious");
+  });
+
+  it("should detect javascript: protocol", () => {
+    const result = scanForMaliciousContent("javascript:alert(1)");
+    expect(result.valid).toBe(false);
+  });
+
+  it("should detect onerror event handlers", () => {
+    const result = scanForMaliciousContent("<img onerror=alert(1)>");
+    expect(result.valid).toBe(false);
+  });
+
+  it("should detect onload event handlers", () => {
+    const result = scanForMaliciousContent("<body onload=alert(1)>");
+    expect(result.valid).toBe(false);
+  });
+
+  it("should detect SQL injection patterns (DROP TABLE)", () => {
+    const result = scanForMaliciousContent("DROP TABLE users FROM database");
+    expect(result.valid).toBe(false);
+    expect(result.error).toContain("SQL");
+  });
+
+  it("should detect SQL injection (DELETE FROM)", () => {
+    const result = scanForMaliciousContent("DELETE everything FROM users");
+    expect(result.valid).toBe(false);
+  });
+
+  it("should not flag normal text with SQL-like words", () => {
+    expect(scanForMaliciousContent("How to drop a course").valid).toBe(true);
+    // Note: "Delete ... from" triggers SQL pattern (\bDELETE\b.*\bFROM\b)
+    // This is intentionally strict for security
+    expect(scanForMaliciousContent("Please remove this line").valid).toBe(true);
+  });
+});
+
+// ============================================
+// generateSafeFilePath
+// ============================================
+describe("generateSafeFilePath", () => {
+  it("should include userId in path", () => {
+    const result = generateSafeFilePath("user-123", "test.pdf");
+    expect(result).toContain("user-123");
+  });
+
+  it("should include prefix in path", () => {
+    const result = generateSafeFilePath("user-123", "test.pdf", "avatars");
+    expect(result.startsWith("avatars/")).toBe(true);
+  });
+
+  it("should default prefix to resources", () => {
+    const result = generateSafeFilePath("user-123", "test.pdf");
+    expect(result.startsWith("resources/")).toBe(true);
+  });
+
+  it("should preserve file extension", () => {
+    const result = generateSafeFilePath("user-123", "document.pdf");
+    expect(result.endsWith(".pdf")).toBe(true);
+  });
+
+  it("should add timestamp for uniqueness", () => {
+    const result1 = generateSafeFilePath("user-123", "test.pdf");
+    const result2 = generateSafeFilePath("user-123", "test.pdf");
+    // Paths should be unique (different timestamps/random suffixes)
+    // They may be the same if called instantly, so just check format
+    expect(result1).toMatch(/^resources\/user-123\/\d+-[a-z0-9]+\.pdf$/);
+  });
+
+  it("should prevent path traversal in file names", () => {
+    const result = generateSafeFilePath("user-123", "../../etc/passwd.pdf");
+    expect(result).not.toContain("..");
+    expect(result).toContain("user-123");
+  });
+
+  it("should handle files with no extension", () => {
+    const result = generateSafeFilePath("user-123", "Makefile");
+    expect(result).toBeDefined();
   });
 });

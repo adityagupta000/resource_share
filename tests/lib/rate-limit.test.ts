@@ -1,208 +1,244 @@
-describe("Rate Limiting", () => {
-  describe("Rate Limiter Patterns", () => {
-    it("should track request counts", () => {
-      const requestCounts = new Map<string, number>();
+/**
+ * Unit Tests: lib/rate-limit.ts
+ * Tests for rate limiter with real module imports
+ */
+import { RateLimiter, getRequestIdentifier } from "@/lib/rate-limit";
+import { NextRequest } from "next/server";
 
-      const recordRequest = (key: string) => {
-        const current = requestCounts.get(key) || 0;
-        requestCounts.set(key, current + 1);
-        return current + 1;
-      };
+// ============================================
+// RateLimiter class
+// ============================================
+describe("RateLimiter", () => {
+  let limiter: RateLimiter;
 
-      expect(recordRequest("user-1")).toBe(1);
-      expect(recordRequest("user-1")).toBe(2);
-      expect(recordRequest("user-2")).toBe(1);
+  beforeEach(() => {
+    limiter = new RateLimiter({
+      interval: 60000, // 1 minute
+      uniqueTokenPerInterval: 100,
+    });
+  });
+
+  afterEach(() => {
+    limiter.destroy();
+  });
+
+  describe("check", () => {
+    it("should allow first request", async () => {
+      const result = await limiter.check("user-1", 10);
+      expect(result.success).toBe(true);
+      expect(result.remaining).toBe(9);
     });
 
-    it("should allow requests under limit", () => {
-      const limit = 10;
-      const count = 5;
-
-      const isAllowed = count < limit;
-      expect(isAllowed).toBe(true);
+    it("should decrement remaining count", async () => {
+      await limiter.check("user-1", 10);
+      const result = await limiter.check("user-1", 10);
+      expect(result.success).toBe(true);
+      expect(result.remaining).toBe(8);
     });
 
-    it("should reject requests exceeding limit", () => {
-      const limit = 10;
-      const count = 11;
-
-      const isAllowed = count < limit;
-      expect(isAllowed).toBe(false);
-    });
-
-    it("should track multiple keys independently", () => {
-      const requestCounts = new Map<string, number>();
-
-      const recordRequest = (key: string) => {
-        const current = requestCounts.get(key) || 0;
-        const newCount = current + 1;
-        requestCounts.set(key, newCount);
-        return newCount;
-      };
-
-      // Fill limit for key1
-      for (let i = 0; i < 10; i++) {
-        recordRequest("key-1");
+    it("should block when limit exceeded", async () => {
+      // Exhaust limit
+      for (let i = 0; i < 5; i++) {
+        await limiter.check("user-1", 5);
       }
 
-      // key2 should still have capacity
-      expect(recordRequest("key-2")).toBe(1);
-      expect(recordRequest("key-1")).toBe(11);
+      const result = await limiter.check("user-1", 5);
+      expect(result.success).toBe(false);
+      expect(result.remaining).toBe(0);
+    });
+
+    it("should track different identifiers separately", async () => {
+      // Exhaust limit for user-1
+      for (let i = 0; i < 3; i++) {
+        await limiter.check("user-1", 3);
+      }
+
+      // user-2 should still have quota
+      const result = await limiter.check("user-2", 3);
+      expect(result.success).toBe(true);
+      expect(result.remaining).toBe(2);
+    });
+
+    it("should reset after interval expires", async () => {
+      // Use a short interval limiter
+      const shortLimiter = new RateLimiter({
+        interval: 50, // 50ms
+        uniqueTokenPerInterval: 100,
+      });
+
+      // Exhaust limit
+      for (let i = 0; i < 2; i++) {
+        await shortLimiter.check("user-1", 2);
+      }
+      expect((await shortLimiter.check("user-1", 2)).success).toBe(false);
+
+      // Wait for interval to expire
+      await new Promise((resolve) => setTimeout(resolve, 60));
+
+      // Should be allowed again
+      const result = await shortLimiter.check("user-1", 2);
+      expect(result.success).toBe(true);
+
+      shortLimiter.destroy();
+    });
+
+    it("should handle concurrent requests correctly", async () => {
+      const promises = Array.from({ length: 10 }, () =>
+        limiter.check("concurrent-user", 5),
+      );
+      const results = await Promise.all(promises);
+
+      const successCount = results.filter((r) => r.success).length;
+      const failCount = results.filter((r) => !r.success).length;
+
+      expect(successCount).toBe(5);
+      expect(failCount).toBe(5);
     });
   });
 
-  describe("Time Window Management", () => {
-    it("should reset count after time window expires", () => {
-      const windows = new Map<string, { count: number; resetAt: number }>();
-      const interval = 60000; // 1 minute
+  describe("reset", () => {
+    it("should reset rate limit for identifier", async () => {
+      // Use up some quota
+      for (let i = 0; i < 3; i++) {
+        await limiter.check("user-1", 5);
+      }
 
-      const checkLimit = (key: string, now: number) => {
-        const record = windows.get(key);
+      limiter.reset("user-1");
 
-        if (!record || record.resetAt < now) {
-          windows.set(key, {
-            count: 1,
-            resetAt: now + interval,
-          });
-          return true;
-        }
-
-        if (record.count >= 10) {
-          return false;
-        }
-
-        record.count++;
-        return true;
-      };
-
-      const now1 = Date.now();
-      expect(checkLimit("user-1", now1)).toBe(true);
-
-      // Same window
-      expect(checkLimit("user-1", now1 + 1000)).toBe(true);
-
-      // After window expires
-      const now2 = now1 + interval + 1000;
-      expect(checkLimit("user-1", now2)).toBe(true);
+      // Should have full quota again
+      const result = await limiter.check("user-1", 5);
+      expect(result.success).toBe(true);
+      expect(result.remaining).toBe(4);
     });
 
-    it("should cleanup expired entries", () => {
-      const windows = new Map<string, { count: number; resetAt: number }>();
-      const now = Date.now();
-      const interval = 60000;
+    it("should not affect other identifiers", async () => {
+      await limiter.check("user-1", 5);
+      await limiter.check("user-2", 5);
 
-      windows.set("old-key", { count: 5, resetAt: now - 1000 });
-      windows.set("new-key", { count: 3, resetAt: now + 60000 });
+      limiter.reset("user-1");
 
-      const cleanup = (currentTime: number) => {
-        const keysToDelete: string[] = [];
-        windows.forEach((value, key) => {
-          if (value.resetAt < currentTime) {
-            keysToDelete.push(key);
-          }
-        });
-        keysToDelete.forEach((key) => windows.delete(key));
-      };
-
-      cleanup(now);
-      expect(windows.has("old-key")).toBe(false);
-      expect(windows.has("new-key")).toBe(true);
-    });
-
-    it("should track remaining quota", () => {
-      const limit = 10;
-      const count = 3;
-
-      const remaining = limit - count;
-      expect(remaining).toBe(7);
+      // user-2 should still have its count
+      const status = limiter.getStatus("user-2");
+      expect(status).not.toBeNull();
+      expect(status!.count).toBe(1);
     });
   });
 
-  describe("Rate Limit Statistics", () => {
-    it("should return accurate statistics", () => {
-      const windows = new Map<string, { count: number; resetAt: number }>();
-      const now = Date.now();
-
-      windows.set("user-1", { count: 5, resetAt: now + 60000 });
-
-      const getStats = (key: string) => {
-        const record = windows.get(key);
-        if (!record) return null;
-
-        return {
-          count: record.count,
-          limit: 10,
-          remaining: 10 - record.count,
-          resetAt: record.resetAt,
-        };
-      };
-
-      const stats = getStats("user-1");
-      expect(stats).not.toBeNull();
-      expect(stats?.count).toBe(5);
-      expect(stats?.remaining).toBe(5);
-      expect(stats?.limit).toBe(10);
+  describe("getStatus", () => {
+    it("should return null for unknown identifier", () => {
+      expect(limiter.getStatus("unknown")).toBeNull();
     });
 
-    it("should handle non-existent keys", () => {
-      const windows = new Map<string, { count: number; resetAt: number }>();
+    it("should return current count and resetAt", async () => {
+      await limiter.check("user-1", 10);
 
-      const getStats = (key: string) => {
-        const record = windows.get(key);
-        return record
-          ? {
-              count: record.count,
-              limit: 10,
-              remaining: 10 - record.count,
-            }
-          : null;
-      };
-
-      expect(getStats("unknown-key")).toBeNull();
+      const status = limiter.getStatus("user-1");
+      expect(status).not.toBeNull();
+      expect(status!.count).toBe(1);
+      expect(status!.resetAt).toBeGreaterThan(Date.now());
     });
   });
 
-  describe("Rate Limit Configuration", () => {
-    it("should support custom limits per endpoint", () => {
-      const limits = {
-        general: 100,
-        auth: 5,
-        upload: 10,
-      };
+  describe("destroy", () => {
+    it("should clear all records", async () => {
+      await limiter.check("user-1", 10);
+      await limiter.check("user-2", 10);
 
-      expect(limits.general).toBe(100);
-      expect(limits.auth).toBe(5);
-      expect(limits.upload).toBe(10);
+      limiter.destroy();
+
+      expect(limiter.getStatus("user-1")).toBeNull();
+      expect(limiter.getStatus("user-2")).toBeNull();
     });
+  });
+});
 
-    it("should support per-IP rate limiting", () => {
-      const ipLimits = new Map<string, number>();
+// ============================================
+// getRequestIdentifier
+// ============================================
+describe("getRequestIdentifier", () => {
+  it("should prefer userId when provided", () => {
+    const request = new NextRequest("http://localhost:3000/api/test");
+    const result = getRequestIdentifier(request, "user-123");
+    expect(result).toBe("user:user-123");
+  });
 
-      const recordIpRequest = (ip: string, limit: number) => {
-        const current = ipLimits.get(ip) || 0;
-        if (current >= limit) return false;
-        ipLimits.set(ip, current + 1);
-        return true;
-      };
-
-      expect(recordIpRequest("192.168.1.1", 100)).toBe(true);
-      expect(recordIpRequest("192.168.1.1", 100)).toBe(true);
-      expect(recordIpRequest("192.168.1.2", 100)).toBe(true);
+  it("should fallback to x-forwarded-for IP", () => {
+    const request = new NextRequest("http://localhost:3000/api/test", {
+      headers: { "x-forwarded-for": "1.2.3.4" },
     });
+    const result = getRequestIdentifier(request);
+    expect(result).toBe("ip:1.2.3.4");
+  });
 
-    it("should support per-user rate limiting", () => {
-      const userLimits = new Map<string, number>();
-
-      const recordUserRequest = (userId: string, limit: number) => {
-        const current = userLimits.get(userId) || 0;
-        if (current >= limit) return false;
-        userLimits.set(userId, current + 1);
-        return true;
-      };
-
-      expect(recordUserRequest("user-1", 50)).toBe(true);
-      expect(recordUserRequest("user-1", 50)).toBe(true);
-      expect(recordUserRequest("user-2", 50)).toBe(true);
+  it("should take first IP from comma-separated x-forwarded-for", () => {
+    const request = new NextRequest("http://localhost:3000/api/test", {
+      headers: { "x-forwarded-for": "1.2.3.4, 5.6.7.8" },
     });
+    const result = getRequestIdentifier(request);
+    expect(result).toBe("ip:1.2.3.4");
+  });
+
+  it("should fallback to x-real-ip", () => {
+    const request = new NextRequest("http://localhost:3000/api/test", {
+      headers: { "x-real-ip": "9.8.7.6" },
+    });
+    const result = getRequestIdentifier(request);
+    expect(result).toBe("ip:9.8.7.6");
+  });
+
+  it("should return 'unknown' when no IP available", () => {
+    const request = new NextRequest("http://localhost:3000/api/test");
+    const result = getRequestIdentifier(request);
+    expect(result).toBe("ip:unknown");
+  });
+});
+
+// ============================================
+// Edge cases and security scenarios
+// ============================================
+describe("Rate limiter security scenarios", () => {
+  let limiter: RateLimiter;
+
+  beforeEach(() => {
+    limiter = new RateLimiter({
+      interval: 60000,
+      uniqueTokenPerInterval: 100,
+    });
+  });
+
+  afterEach(() => {
+    limiter.destroy();
+  });
+
+  it("should not allow negative limits", async () => {
+    // With limit 0, first request succeeds (creates record with count=1)
+    // but second request should fail (count >= limit)
+    const result = await limiter.check("user-1", 0);
+    expect(result.success).toBe(true);
+    const result2 = await limiter.check("user-1", 0);
+    expect(result2.success).toBe(false);
+  });
+
+  it("should handle empty identifier", async () => {
+    const result = await limiter.check("", 10);
+    expect(result.success).toBe(true);
+  });
+
+  it("should handle very long identifiers", async () => {
+    const longId = "a".repeat(10000);
+    const result = await limiter.check(longId, 10);
+    expect(result.success).toBe(true);
+  });
+
+  it("should count consistently under high load", async () => {
+    const limit = 100;
+    for (let i = 0; i < limit; i++) {
+      const result = await limiter.check("load-test", limit);
+      expect(result.success).toBe(true);
+    }
+
+    // Next request should be blocked
+    const blocked = await limiter.check("load-test", limit);
+    expect(blocked.success).toBe(false);
   });
 });
