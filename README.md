@@ -387,19 +387,9 @@ This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) 
 - [Tailwind CSS](https://tailwindcss.com/) - CSS framework
 - [Vercel](https://vercel.com/) - Deployment platform
 
----
-
-## Support
-
-- **Documentation:** [docs/](docs/)
-- **Issues:** [GitHub Issues](https://github.com/yourusername/campus-connect/issues)
-- **Security:** Report vulnerabilities privately to security@example.com
-
----
-
 <div align="center">
 
-**Built by the CampusConnect Team**
+**Built by the CampusConnect**
 
 [![GitHub stars](https://img.shields.io/github/stars/yourusername/campus-connect?style=social)](https://github.com/yourusername/campus-connect)
 [![GitHub forks](https://img.shields.io/github/forks/yourusername/campus-connect?style=social)](https://github.com/yourusername/campus-connect/fork)
