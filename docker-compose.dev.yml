@@ -26,6 +26,7 @@ services:
       - /app/.next
       - /app/test-reports
       - /app/test-results
+      - /app/.git
     restart: unless-stopped
     networks:
       - campusconnect-dev-network

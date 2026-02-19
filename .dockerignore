@@ -64,7 +64,6 @@ Code_Export*.pdf
 # Scripts
 script.py
 *.py
-docker.ps1
 
 # IDE
 .vscode
@@ -75,7 +74,3 @@ docker.ps1
 # Windows
 Thumbs.db
 desktop.ini
-
-# Docker
-docker-compose*.yml
-Dockerfile*

@@ -7,6 +7,11 @@
 # Stage 1: Dependencies
 FROM node:20-alpine AS deps
 
+LABEL maintainer="campusconnect-team@example.com"
+LABEL version="2.0.0"
+LABEL description="CampusConnect - College Resource Management Platform"
+LABEL org.opencontainers.image.source="https://github.com/yourusername/campus-connect"
+
 # Install security updates and required dependencies
 RUN apk add --no-cache \
     libc6-compat \
@@ -26,8 +31,13 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-# Copy dependencies from deps stage
-COPY --from=deps /app/node_modules ./node_modules
+# Copy package files
+COPY package.json package-lock.json* ./
+
+# Install ALL dependencies (production + dev) for building
+RUN npm ci && npm cache clean --force
+
+# Copy source code
 COPY . .
 
 # Set build-time environment variables
@@ -72,6 +82,10 @@ EXPOSE 3000
 
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+  CMD node -e "require('http').get('http://localhost:3000/api/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"
 
 # Use tini as init system for proper signal handling
 ENTRYPOINT ["/sbin/tini", "--"]

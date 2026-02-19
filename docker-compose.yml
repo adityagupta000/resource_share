@@ -42,8 +42,16 @@ services:
       - no-new-privileges:true
     read_only: true
     tmpfs:
-      - /tmp:size=100M
-      - /app/.next/cache:size=500M
+      - /tmp:size=100M,mode=1777
+      - /app/.next/cache:size=500M,mode=755
+      - /app/.next/cache/images:size=500M,mode=755
+      - /app/.next/server/pages:size=50M,mode=755
+      - /app/.next/server/app:size=50M,mode=755
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 networks:
   campusconnect-network:
