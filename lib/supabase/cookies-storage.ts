@@ -1,4 +1,12 @@
-import { StorageAdapter } from "@supabase/ssr";
+/**
+ * Storage adapter interface matching Supabase's SupportedStorage contract.
+ * Defined locally because @supabase/ssr@0.8+ no longer exports StorageAdapter.
+ */
+interface CookieStorageAdapter {
+  getItem(key: string): Promise<string | null>;
+  setItem(key: string, value: string): Promise<void>;
+  removeItem(key: string): Promise<void>;
+}
 
 /**
  * Custom storage adapter that uses httpOnly cookies via API endpoints
@@ -9,7 +17,7 @@ import { StorageAdapter } from "@supabase/ssr";
  * 2. Server-side: Middleware/API routes manage actual httpOnly cookies
  * 3. Result: Tokens are never exposed to JavaScript, only sent in HTTP headers
  */
-export const createCookieStorage = (): StorageAdapter => {
+export const createCookieStorage = (): CookieStorageAdapter => {
   return {
     async getItem(key: string): Promise<string | null> {
       try {

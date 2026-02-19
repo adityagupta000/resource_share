@@ -23,15 +23,40 @@ export function escapeLikePattern(input: string): string {
  * Max length: 100 chars, alphanumeric + spaces + common punctuation
  */
 export function sanitizeSearchQuery(
-  query: string | undefined | null
+  query: string | undefined | null,
 ): string | null {
   if (!query) return null;
 
   // Trim and limit length
   let sanitized = query.trim().slice(0, 100);
 
+  // Strip common XSS keywords and event handlers FIRST (case-insensitive)
+  // Do this before removing special chars to preserve word boundaries
+  const dangerousPatterns = [
+    /javascript:/gi,
+    /\bjavascript\b/gi,
+    /\bscript\b/gi,
+    /\beval\b/gi,
+    /\balert\b/gi,
+    /\bon\w+/gi, // Matches onerror, onclick, onload, etc.
+    /\bimg\b/gi,
+    /\bsvg\b/gi,
+    /\biframe\b/gi,
+    /\bbody\b/gi,
+    /\binput\b/gi,
+    /\bobject\b/gi,
+    /\bembed\b/gi,
+  ];
+
+  for (const pattern of dangerousPatterns) {
+    sanitized = sanitized.replace(pattern, "");
+  }
+
   // Remove potentially dangerous characters
   sanitized = sanitized.replace(/[^\w\s\-.,()]/g, "");
+
+  // Clean up multiple spaces
+  sanitized = sanitized.replace(/\s+/g, " ").trim();
 
   // Return null if empty after sanitization
   return sanitized.length > 0 ? sanitized : null;
@@ -42,7 +67,7 @@ export function sanitizeSearchQuery(
  */
 export function validateCategory(
   category: string | undefined,
-  allowedCategories: readonly string[]
+  allowedCategories: readonly string[],
 ): string | null {
   if (!category) return null;
   return allowedCategories.includes(category) ? category : null;
@@ -54,7 +79,7 @@ export function validateCategory(
 export function sanitizeInteger(
   value: string | undefined,
   min?: number,
-  max?: number
+  max?: number,
 ): number | null {
   if (!value) return null;
 
@@ -72,7 +97,7 @@ export function sanitizeInteger(
  */
 export function validateEnum<T extends string>(
   value: string | undefined,
-  allowedValues: readonly T[]
+  allowedValues: readonly T[],
 ): T | null {
   if (!value) return null;
   return allowedValues.includes(value as T) ? (value as T) : null;
