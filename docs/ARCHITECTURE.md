@@ -8,32 +8,32 @@ CampusConnect follows a modern, full-stack architecture with clear separation of
 
 ```
 
-                     Client (Browser)                        
-  React 19 + Next.js 16 + TypeScript + Tailwind CSS v4      
+                     Client (Browser)
+  React 19 + Next.js 16 + TypeScript + Tailwind CSS v4
 
                       HTTP/HTTPS
 
-           Next.js Server (API Routes)                       
-   Authentication Middleware                             
-   Rate Limiting Middleware                              
-   CSRF Protection                                       
-   API Route Handlers (25+ endpoints)                    
-   Server Component Data Fetching                        
+           Next.js Server (API Routes)
+   Authentication Middleware
+   Rate Limiting Middleware
+   CSRF Protection
+   API Route Handlers (25+ endpoints)
+   Server Component Data Fetching
 
                       SQL Queries
 
-              Supabase PostgreSQL                            
-   10 Tables with Row Level Security                     
-   Connection Pooling                                    
-   Automated Backups                                     
-   15+ Performance Indexes                               
+              Supabase PostgreSQL
+   10 Tables with Row Level Security
+   Connection Pooling
+   Automated Backups
+   15+ Performance Indexes
 
-                     
 
-           Supabase Storage & Auth                           
-   File Storage (resources, avatars, feedback)           
-   JWT Authentication                                    
-   Session Management                                    
+
+           Supabase Storage & Auth
+   File Storage (resources, avatars, feedback)
+   JWT Authentication
+   Session Management
 
 ```
 
@@ -215,7 +215,7 @@ campusconnect/
           page.tsx     # Admin dashboard
        profile/         # User profile
            page.tsx     # Edit profile
-   
+
     api/                 # API Route Handlers
        resources/       # Resource CRUD
           route.ts     # GET (list), POST (create)
@@ -246,7 +246,7 @@ campusconnect/
        analytics/       # Analytics
            vitals/
                route.ts
-   
+
     auth/                # Authentication Pages
        layout.tsx       # Auth layout
        login/
@@ -261,7 +261,7 @@ campusconnect/
           route.ts
        error/
            page.tsx
-   
+
     layout.tsx           # Root layout (global providers)
     page.tsx             # Home/landing page
     error.tsx            # Error page
@@ -471,7 +471,7 @@ campusconnect/
 
 ### Cache Layers
 
-**Level 1: Browser Cache**
+** Level 1: Browser Cache**
 
 - Static assets (images, fonts, CSS, JS)
 - Service worker (optional PWA)
@@ -619,7 +619,7 @@ Load Balancer (NGINX/Cloudflare)
    HTTPS termination
    Rate limiting
    DDoS protection
-  
+
        Docker Container 1 (Instance 1)
        Docker Container 2 (Instance 2)
        Docker Container 3 (Instance 3)
