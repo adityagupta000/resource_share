@@ -20,18 +20,18 @@ CampusConnect has a robust testing framework with **complete 100% coverage** acr
 
 ### Testing Categories
 
-| Category               | Tests   | Status      | Priority |
-| ---------------------- | ------- | ----------- | -------- |
-|  Unit Testing        | 120+    |  COMPLETE | HIGH     |
-|  Integration Testing | 12      |  COMPLETE | HIGH     |
-|  API Testing         | 17      |  COMPLETE | HIGH     |
-|  E2E Testing         | 7 specs |  COMPLETE | HIGH     |
-|  Performance Testing | 20      |  COMPLETE | MEDIUM   |
-|  Security Testing    | 29      |  COMPLETE | CRITICAL |
-|  Regression Testing  | 40+     |  COMPLETE | MEDIUM   |
-|  UAT Testing         | 53      |  COMPLETE | HIGH     |
-|  Smoke Testing       | 29      |  COMPLETE | CRITICAL |
-|  Database Testing    | 29      |  COMPLETE | HIGH     |
+| Category            | Tests   | Status   | Priority |
+| ------------------- | ------- | -------- | -------- |
+| Unit Testing        | 120+    | COMPLETE | HIGH     |
+| Integration Testing | 12      | COMPLETE | HIGH     |
+| API Testing         | 17      | COMPLETE | HIGH     |
+| E2E Testing         | 7 specs | COMPLETE | HIGH     |
+| Performance Testing | 20      | COMPLETE | MEDIUM   |
+| Security Testing    | 29      | COMPLETE | CRITICAL |
+| Regression Testing  | 40+     | COMPLETE | MEDIUM   |
+| UAT Testing         | 53      | COMPLETE | HIGH     |
+| Smoke Testing       | 29      | COMPLETE | CRITICAL |
+| Database Testing    | 29      | COMPLETE | HIGH     |
 
 ---
 
@@ -349,12 +349,12 @@ describe("Sanitization", () => {
 
 **Coverage:**
 
--  Sanitization functions (51 tests) - XSS protection
--  Validation schemas (Zod) - Data integrity
--  Authorization helpers - Permission checks
--  File validation - Upload security
--  Rate limiting - Abuse prevention
--  Utility functions - Edge cases
+- Sanitization functions (51 tests) - XSS protection
+- Validation schemas (Zod) - Data integrity
+- Authorization helpers - Permission checks
+- File validation - Upload security
+- Rate limiting - Abuse prevention
+- Utility functions - Edge cases
 
 ### 2. Integration Testing (12 tests)
 
@@ -402,10 +402,10 @@ describe("Authentication Flow Integration", () => {
 
 **Coverage:**
 
--  Multi-step authentication flows
--  Component interactions
--  Service integrations
--  Cross-module workflows
+- Multi-step authentication flows
+- Component interactions
+- Service integrations
+- Cross-module workflows
 
 ### 3. API Testing (17 tests)
 
@@ -458,11 +458,11 @@ describe("POST /api/resources", () => {
 
 **Coverage:**
 
--  Resources API (CRUD operations)
--  Assignments API (status management)
--  Feedback API (submission, admin actions)
--  Lost & Found API (items, claims, messages)
--  Authentication APIs
+- Resources API (CRUD operations)
+- Assignments API (status management)
+- Feedback API (submission, admin actions)
+- Lost & Found API (items, claims, messages)
+- Authentication APIs
 
 ### 4. E2E Testing (7 Playwright specs)
 
@@ -511,13 +511,13 @@ test.describe("Resource Management", () => {
 
 **Coverage:**
 
--  Login flow
--  Dashboard navigation
--  Resource upload/download
--  Assignment creation
--  Lost item posting
--  Feedback submission
--  Profile management
+- Login flow
+- Dashboard navigation
+- Resource upload/download
+- Assignment creation
+- Lost item posting
+- Feedback submission
+- Profile management
 
 ### 5. Performance Testing (20 tests)
 
@@ -552,7 +552,7 @@ describe("Sanitization Performance", () => {
 | Rate limiter check | 1,000      | <50ms  | ~30ms  |
 | Cache read         | 1,000      | <10ms  | ~5ms   |
 
-### 6. Security Testing (29 tests)  CRITICAL
+### 6. Security Testing (29 tests) CRITICAL
 
 **Purpose:** Prevent security vulnerabilities
 
@@ -596,13 +596,13 @@ describe("IDOR Protection", () => {
 
 **Coverage:**
 
--  XSS protection (10 attack vectors)
--  SQL injection prevention
--  IDOR protection (UUID validation)
--  File upload security (type, size validation)
--  Rate limiting enforcement
--  CSRF token validation
--  Authorization checks
+- XSS protection (10 attack vectors)
+- SQL injection prevention
+- IDOR protection (UUID validation)
+- File upload security (type, size validation)
+- Rate limiting enforcement
+- CSRF token validation
+- Authorization checks
 
 ### 7. Regression Testing (40+ tests)
 
@@ -642,11 +642,11 @@ describe("Regression: View Count Increment", () => {
 
 **Coverage:**
 
--  XSS sanitization regression
--  Theme persistence
--  View count tracking
--  File upload flows
--  Previous bug fixes (40+ cases)
+- XSS sanitization regression
+- Theme persistence
+- View count tracking
+- File upload flows
+- Previous bug fixes (40+ cases)
 
 ### 8. UAT Testing (53 tests)
 
@@ -691,14 +691,14 @@ describe("UAT: Student shares study notes", () => {
 
 **Coverage:**
 
--  User authentication (signup, login, logout)
--  Resource management (upload, browse, download)
--  Assignment tracking (create, update, complete)
--  Lost & found workflows (post, claim, message)
--  Feedback submission
--  Admin operations
+- User authentication (signup, login, logout)
+- Resource management (upload, browse, download)
+- Assignment tracking (create, update, complete)
+- Lost & found workflows (post, claim, message)
+- Feedback submission
+- Admin operations
 
-### 9. Smoke Testing (29 tests) 
+### 9. Smoke Testing (29 tests)
 
 **Purpose:** Quick validation of critical functionality
 
@@ -734,15 +734,15 @@ describe("Smoke Tests - Critical Functionality", () => {
 
 **Coverage:**
 
--  Environment variables
--  Critical module exports
--  Security functions (XSS, IDOR)
--  Data validation schemas
--  Rate limiting
--  Cache configuration
--  Build verification
+- Environment variables
+- Critical module exports
+- Security functions (XSS, IDOR)
+- Data validation schemas
+- Rate limiting
+- Cache configuration
+- Build verification
 
-### 10. Database Testing (29 tests) 
+### 10. Database Testing (29 tests)
 
 **Purpose:** Validate database operations and data integrity
 
@@ -790,16 +790,16 @@ describe("Database Tests", () => {
 
 **Coverage:**
 
--  **Profiles table** (CRUD operations)
--  **Resources table** (queries, filters, search)
--  **Assignments table** (status management)
--  **Lost items table** (status filters)
--  **Claims table** (item claims)
--  **Feedback table** (type-based queries)
--  **Ratings table** (1-5 scale validation)
--  **Storage operations** (bucket methods)
--  **Data integrity** (foreign keys, constraints)
--  **Query performance** (indexes)
+- **Profiles table** (CRUD operations)
+- **Resources table** (queries, filters, search)
+- **Assignments table** (status management)
+- **Lost items table** (status filters)
+- **Claims table** (item claims)
+- **Feedback table** (type-based queries)
+- **Ratings table** (1-5 scale validation)
+- **Storage operations** (bucket methods)
+- **Data integrity** (foreign keys, constraints)
+- **Query performance** (indexes)
 
 ---
 
@@ -807,7 +807,7 @@ describe("Database Tests", () => {
 
 ### Test Naming
 
- **DO:**
+**DO:**
 
 ```typescript
 it("should create assignment with valid data", () => {});
@@ -815,7 +815,7 @@ it("should reject assignment with missing title", () => {});
 it("should return 404 for non-existent resource", () => {});
 ```
 
- **DON'T:**
+**DON'T:**
 
 ```typescript
 it("test1", () => {});
