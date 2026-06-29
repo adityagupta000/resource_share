@@ -40,5 +40,13 @@ export default async function ResourcePreviewPage({
 
   resource = updatedResource || resource;
 
-  return <ResourcePreview resource={resource} userId={user?.id} />;
+  const previewUrl = `/api/resources/${resource.id}/preview`;
+
+  return (
+    <ResourcePreview
+      resource={resource}
+      userId={user?.id}
+      previewUrl={previewUrl}
+    />
+  );
 }
