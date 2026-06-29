@@ -1,7 +1,6 @@
 "use client";
 
 import type React from "react";
-import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -46,10 +45,25 @@ export function LoginForm() {
 
     try {
       // Check rate limit BEFORE attempting login
-      const rateLimitResponse = await fetch(
-        "/api/auth/rate-limit?action=LOGIN",
-      );
-      const rateLimitData = await rateLimitResponse.json();
+      let rateLimitData;
+      try {
+        const rateLimitResponse = await fetch(
+          "/api/auth/rate-limit?action=LOGIN",
+        );
+
+        if (!rateLimitResponse.ok) {
+          console.warn(
+            "Rate limit check failed with status:",
+            rateLimitResponse.status,
+          );
+          rateLimitData = { allowed: true };
+        } else {
+          rateLimitData = await rateLimitResponse.json();
+        }
+      } catch (fetchError) {
+        console.warn("Rate limit fetch error:", fetchError);
+        rateLimitData = { allowed: true };
+      }
 
       if (!rateLimitData.allowed) {
         setIsBlocked(true);
@@ -64,37 +78,29 @@ export function LoginForm() {
         return;
       }
 
-      const supabase = createClient();
-
-      // Sign in with credentials
-      const { data, error: authError } = await supabase.auth.signInWithPassword(
-        {
+      // Call server-side auth API (no CORS issues!)
+      console.log("[Login] Calling server-side auth endpoint");
+      const response = await fetch("/api/auth/signin", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
           email: email.trim().toLowerCase(),
           password,
-        },
-      );
+        }),
+      });
 
-      if (authError) {
-        setError(authError.message || "Invalid email or password");
+      const responseData = await response.json();
+
+      if (!response.ok) {
+        console.error("[Login] Auth failed:", responseData.error);
+        setError(responseData.error || "Login failed. Please try again.");
         setIsLoading(false);
         return;
       }
 
-      if (!data.user || !data.session) {
-        setError("Authentication failed. Please try again.");
-        setIsLoading(false);
-        return;
-      }
-
-      // Update last login timestamp (fire and forget)
-      supabase
-        .from("profiles")
-        .update({ last_login: new Date().toISOString() })
-        .eq("id", data.user.id)
-        .then(
-          () => console.log("Last login updated"),
-          (err) => console.warn("Failed to update last login:", err),
-        );
+      console.log("[Login] Auth successful, user:", responseData.user?.id);
 
       // Get redirect destination
       const redirectTo = searchParams.get("redirectTo");
@@ -103,18 +109,34 @@ export function LoginForm() {
           ? redirectTo
           : "/dashboard";
 
-      console.log("Login successful, redirecting to:", destination);
+      console.log("[Login] Redirecting to:", destination);
 
-      // Force a hard navigation with window.location
-      // This ensures cookies are properly set before navigation
-      window.location.href = destination;
+      // Wait a brief moment for session to be fully established
+      // Then redirect using Next.js router
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      router.push(destination);
+
+      // Fallback to window.location if router.push doesn't work
+      setTimeout(() => {
+        window.location.href = destination;
+      }, 1500);
     } catch (error: unknown) {
-      console.error("Login error:", error);
-      setError(
-        error instanceof Error
-          ? error.message
-          : "An unexpected error occurred. Please try again.",
-      );
+      console.error("[Login] Unexpected error:", error);
+
+      if (
+        error instanceof TypeError &&
+        error.message.includes("Failed to fetch")
+      ) {
+        setError(
+          "Network error: Unable to reach the authentication server. Please check your internet connection.",
+        );
+      } else {
+        setError(
+          error instanceof Error
+            ? error.message
+            : "An unexpected error occurred. Please try again.",
+        );
+      }
       setIsLoading(false);
     }
   };
