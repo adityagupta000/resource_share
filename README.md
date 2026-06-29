@@ -124,14 +124,14 @@ npm run dev
 ## Project Stats
 
 ```
-📦 Total Test Suites: 17
-✅ Passing Tests: 453/454 (99.7%)
-📈 Code Coverage: 70%+
-⚡ API Response Time: ~120ms (average)
-🗄️ Database Tables: 10 (all with RLS)
-🔒 Security Tests: 29 (critical)
-📝 Total Lines of Code: ~25,000+
-🐳 Docker Image Size: ~150MB (production)
+ Total Test Suites: 17
+ Passing Tests: 453/454 (99.7%)
+ Code Coverage: 70%+
+ API Response Time: ~120ms (average)
+ Database Tables: 10 (all with RLS)
+ Security Tests: 29 (critical)
+ Total Lines of Code: ~25,000+
+ Docker Image Size: ~150MB (production)
 ```
 
 ---
