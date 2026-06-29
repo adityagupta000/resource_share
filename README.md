@@ -7,7 +7,6 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue)](https://www.typescriptlang.org/)
 [![Tests](https://img.shields.io/badge/Tests-454%2F454-brightgreen)](docs/TESTING_FRAMEWORK.md)
 [![Coverage](https://img.shields.io/badge/Coverage-70%25-green)](docs/TESTING_FRAMEWORK.md)
-[![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
 CampusConnect is a comprehensive platform for college students to share study materials, track assignments, manage lost & found items, and submit feedback. Built for **10,000+ concurrent users** with **sub-200ms response times**.
 
@@ -379,7 +378,6 @@ We welcome contributions! Please follow these steps:
 - [Supabase](https://supabase.com/) - Backend-as-a-Service
 - [shadcn/ui](https://ui.shadcn.com/) - UI components
 - [Tailwind CSS](https://tailwindcss.com/) - CSS framework
-- [Vercel](https://vercel.com/) - Deployment platform
 
 <div align="center">
 
