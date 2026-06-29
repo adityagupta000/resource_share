@@ -10,13 +10,13 @@ CampusConnect is optimized to support **10,000+ concurrent users** with **sub-20
 
 | Metric                        | Target | Actual | Status |
 | ----------------------------- | ------ | ------ | ------ |
-| **Time to Interactive**       | <3s    | ~2.5s  |      |
-| **First Contentful Paint**    | <1.5s  | ~1.2s  |      |
-| **Largest Contentful Paint**  | <2.5s  | ~2.0s  |      |
-| **Cumulative Layout Shift**   | <0.1   | ~0.05  |      |
-| **Interaction to Next Paint** | <200ms | ~150ms |      |
-| **API Response Time**         | <200ms | ~120ms |      |
-| **Database Query Time**       | <50ms  | ~30ms  |      |
+| **Time to Interactive**       | <3s    | ~2.5s  |        |
+| **First Contentful Paint**    | <1.5s  | ~1.2s  |        |
+| **Largest Contentful Paint**  | <2.5s  | ~2.0s  |        |
+| **Cumulative Layout Shift**   | <0.1   | ~0.05  |        |
+| **Interaction to Next Paint** | <200ms | ~150ms |        |
+| **API Response Time**         | <200ms | ~120ms |        |
+| **Database Query Time**       | <50ms  | ~30ms  |        |
 
 ---
 
@@ -28,7 +28,7 @@ CampusConnect is optimized to support **10,000+ concurrent users** with **sub-20
 
 **Optimizations Implemented:**
 
- **Font Loading with Display Swap**
+**Font Loading with Display Swap**
 
 ```typescript
 // app/layout.tsx
@@ -40,7 +40,7 @@ const inter = Inter({
 });
 ```
 
- **Image Optimization with Next.js Image Component**
+**Image Optimization with Next.js Image Component**
 
 ```tsx
 <Image
@@ -52,13 +52,13 @@ const inter = Inter({
 />
 ```
 
- **Critical Data Cached Aggressively**
+**Critical Data Cached Aggressively**
 
 - Profiles: 1 hour cache (`CACHE_DURATION.CRITICAL = 600s`)
 - Resources: 60s cache (`CACHE_DURATION.MEDIUM = 60s`)
 - Dashboard stats: 60s cache
 
- **Code Splitting for Vendor Libraries**
+  **Code Splitting for Vendor Libraries**
 
 ```javascript
 // next.config.mjs
@@ -75,7 +75,7 @@ optimization: {
 }
 ```
 
- **Preconnect to External Domains**
+**Preconnect to External Domains**
 
 ```tsx
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -88,14 +88,14 @@ optimization: {
 
 **Optimizations Implemented:**
 
- **Fixed Dimensions on All Images**
+**Fixed Dimensions on All Images**
 
 ```tsx
 // Always specify width and height
 <Image src="/resource-thumbnail.jpg" width={300} height={200} alt="Resource" />
 ```
 
- **Reserved Space with Skeletons**
+**Reserved Space with Skeletons**
 
 ```tsx
 <Suspense fallback={<SkeletonCard className="h-32" />}>
@@ -103,7 +103,7 @@ optimization: {
 </Suspense>
 ```
 
- **Fixed Sidebar Dimensions**
+**Fixed Sidebar Dimensions**
 
 ```tsx
 <aside className="md:w-16 lg:w-64">
@@ -113,7 +113,7 @@ optimization: {
 </aside>
 ```
 
- **Container Max-Width**
+**Container Max-Width**
 
 ```tsx
 <main className="max-w-7xl mx-auto">
@@ -123,7 +123,7 @@ optimization: {
 </main>
 ```
 
- **Proper Theme Initialization** (No Flash of Unstyled Content)
+**Proper Theme Initialization** (No Flash of Unstyled Content)
 
 ```tsx
 <ThemeProvider
@@ -140,7 +140,7 @@ optimization: {
 
 **Optimizations Implemented:**
 
- **Code Splitting Reduces Bundle Size**
+**Code Splitting Reduces Bundle Size**
 
 ```typescript
 // Lazy load heavy components
@@ -149,7 +149,7 @@ const HeavyChart = dynamic(() => import("@/components/HeavyChart"), {
 });
 ```
 
- **Debounced Search and Filter Operations**
+**Debounced Search and Filter Operations**
 
 ```typescript
 const [searchTerm, setSearchTerm] = useState("");
@@ -163,14 +163,14 @@ const handleSearch = useCallback((query: string) => {
 }, []);
 ```
 
- **Lazy-Loaded Non-Critical Components**
+**Lazy-Loaded Non-Critical Components**
 
 ```typescript
 const AdminPanel = dynamic(() => import("@/components/admin/AdminPanel"));
 const FeedbackModal = dynamic(() => import("@/components/FeedbackModal"));
 ```
 
- **Smooth Transitions**
+**Smooth Transitions**
 
 ```css
 /* Prevent janky animations */
@@ -179,7 +179,7 @@ const FeedbackModal = dynamic(() => import("@/components/FeedbackModal"));
 }
 ```
 
- **Event Handler Optimization**
+**Event Handler Optimization**
 
 ```typescript
 // Memoize callbacks to prevent re-renders
@@ -196,22 +196,22 @@ const handleClick = useCallback(() => {
 
 | Endpoint               | Average | P95   | P99   | Status |
 | ---------------------- | ------- | ----- | ----- | ------ |
-| `GET /api/resources`   | 85ms    | 120ms | 180ms |      |
-| `GET /api/assignments` | 65ms    | 95ms  | 140ms |      |
-| `POST /api/resources`  | 150ms   | 200ms | 250ms |      |
-| `GET /api/lost-items`  | 75ms    | 110ms | 160ms |      |
-| `GET /api/feedback`    | 70ms    | 105ms | 150ms |      |
-| `GET /api/health`      | 5ms     | 10ms  | 15ms  |      |
+| `GET /api/resources`   | 85ms    | 120ms | 180ms |        |
+| `GET /api/assignments` | 65ms    | 95ms  | 140ms |        |
+| `POST /api/resources`  | 150ms   | 200ms | 250ms |        |
+| `GET /api/lost-items`  | 75ms    | 110ms | 160ms |        |
+| `GET /api/feedback`    | 70ms    | 105ms | 150ms |        |
+| `GET /api/health`      | 5ms     | 10ms  | 15ms  |        |
 
 ### Database Query Performance
 
 | Query Type                  | Rows | Average | With Index | Status |
 | --------------------------- | ---- | ------- | ---------- | ------ |
-| Select by ID (indexed)      | 1    | 3ms     | Yes        |      |
-| Filter resources (category) | 100  | 25ms    | Yes        |      |
-| Search resources (ILIKE)    | 500  | 45ms    | Yes        |      |
-| Join profiles + resources   | 50   | 35ms    | Yes        |      |
-| Unauthenticated select      | 100  | 8ms     | RLS        |      |
+| Select by ID (indexed)      | 1    | 3ms     | Yes        |        |
+| Filter resources (category) | 100  | 25ms    | Yes        |        |
+| Search resources (ILIKE)    | 500  | 45ms    | Yes        |        |
+| Join profiles + resources   | 50   | 35ms    | Yes        |        |
+| Unauthenticated select      | 100  | 8ms     | RLS        |        |
 
 **15+ Performance Indexes Implemented:**
 
@@ -233,12 +233,12 @@ CREATE INDEX idx_resources_description_search ON resources USING gin(to_tsvector
 
 | Function                | Iterations | Duration | Avg per Op | Status |
 | ----------------------- | ---------- | -------- | ---------- | ------ |
-| `sanitizeSearchQuery()` | 10,000     | 150ms    | 0.015ms    |      |
-| `validateCategory()`    | 10,000     | 80ms     | 0.008ms    |      |
-| `escapeLikePattern()`   | 10,000     | 100ms    | 0.010ms    |      |
-| `validateUUID()`        | 10,000     | 75ms     | 0.0075ms   |      |
+| `sanitizeSearchQuery()` | 10,000     | 150ms    | 0.015ms    |        |
+| `validateCategory()`    | 10,000     | 80ms     | 0.008ms    |        |
+| `escapeLikePattern()`   | 10,000     | 100ms    | 0.010ms    |        |
+| `validateUUID()`        | 10,000     | 75ms     | 0.0075ms   |        |
 
-**Target:** <200ms for 10,000 operations  PASSED
+**Target:** <200ms for 10,000 operations PASSED
 
 ### Cache Performance
 
@@ -366,10 +366,10 @@ Dynamic imports:
 
 | Concurrent Users | Avg Response | P95   | P99   | Errors | Status |
 | ---------------- | ------------ | ----- | ----- | ------ | ------ |
-| 100              | 45ms         | 80ms  | 120ms | 0%     |      |
-| 1,000            | 85ms         | 150ms | 220ms | 0%     |      |
-| 5,000            | 135ms        | 250ms | 380ms | 0.1%   |      |
-| 10,000           | 180ms        | 350ms | 520ms | 0.5%   |      |
+| 100              | 45ms         | 80ms  | 120ms | 0%     |        |
+| 1,000            | 85ms         | 150ms | 220ms | 0%     |        |
+| 5,000            | 135ms        | 250ms | 380ms | 0.1%   |        |
+| 10,000           | 180ms        | 350ms | 520ms | 0.5%   |        |
 
 ### Database Connection Pooling
 
@@ -384,16 +384,16 @@ Dynamic imports:
 
 | Concurrent Queries  | Avg Latency | Pool Utilization | Status |
 | ------------------- | ----------- | ---------------- | ------ |
-| 50                  | 15ms        | 25%              |      |
-| 100                 | 28ms        | 50%              |      |
-| 200                 | 45ms        | 100%             |      |
-| 500 (with queueing) | 120ms       | 100% (queue)     |      |
+| 50                  | 15ms        | 25%              |        |
+| 100                 | 28ms        | 50%              |        |
+| 200                 | 45ms        | 100%             |        |
+| 500 (with queueing) | 120ms       | 100% (queue)     |        |
 
 ---
 
 ## Performance Patterns
 
-###  Parallel Data Fetching
+### Parallel Data Fetching
 
 ```typescript
 //  Bad: Sequential queries (slow)
@@ -409,7 +409,7 @@ const [profile, stats] = await Promise.all([
 // Total: Max(100ms, 80ms) = 100ms
 ```
 
-###  Lazy Image Loading
+### Lazy Image Loading
 
 ```tsx
 // Above-fold image (priority)
@@ -419,7 +419,7 @@ const [profile, stats] = await Promise.all([
 <Image src="/thumbnail.jpg" width={200} height={150} />
 ```
 
-###  Debounced Search
+### Debounced Search
 
 ```typescript
 const handleSearch = useMemo(
@@ -431,7 +431,7 @@ const handleSearch = useMemo(
 );
 ```
 
-###  Skeleton Loading States
+### Skeleton Loading States
 
 ```tsx
 <Suspense fallback={<ResourceCardSkeleton />}>
@@ -466,12 +466,12 @@ export function WebVitalsReporter() {
 
 **Metrics Collected:**
 
--  LCP (Largest Contentful Paint)
--  FID (First Input Delay)
--  CLS (Cumulative Layout Shift)
--  INP (Interaction to Next Paint)
--  FCP (First Contentful Paint)
--  TTFB (Time to First Byte)
+- LCP (Largest Contentful Paint)
+- FID (First Input Delay)
+- CLS (Cumulative Layout Shift)
+- INP (Interaction to Next Paint)
+- FCP (First Contentful Paint)
+- TTFB (Time to First Byte)
 
 ### Performance Dashboard
 
@@ -493,13 +493,13 @@ export function WebVitalsReporter() {
 
 | Asset Type | Budget (gzipped) | Current   | Status |
 | ---------- | ---------------- | --------- | ------ |
-| JavaScript | <170KB           | 120KB     |      |
-| CSS        | <50KB            | 15KB      |      |
-| Images     | <200KB           | 35KB      |      |
-| Fonts      | <50KB            | 30KB      |      |
-| **Total**  | **<470KB**       | **200KB** |      |
+| JavaScript | <170KB           | 120KB     |        |
+| CSS        | <50KB            | 15KB      |        |
+| Images     | <200KB           | 35KB      |        |
+| Fonts      | <50KB            | 30KB      |        |
+| **Total**  | **<470KB**       | **200KB** |        |
 
-**Total target:** <500KB initial load  ACHIEVED
+**Total target:** <500KB initial load ACHIEVED
 
 ---
 
