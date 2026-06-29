@@ -47,6 +47,7 @@ interface ResourcePreviewProps {
     };
   };
   userId?: string;
+  previewUrl?: string;
 }
 
 const categoryColors: Record<string, string> = {
@@ -56,7 +57,11 @@ const categoryColors: Record<string, string> = {
   books: "bg-chart-4/10 text-chart-4 border-chart-4/20",
 };
 
-export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
+export function ResourcePreview({
+  resource,
+  userId,
+  previewUrl,
+}: ResourcePreviewProps) {
   const router = useRouter();
   const [isDownloading, setIsDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,6 +90,9 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
     const fileName = getFileName().toLowerCase();
     return fileName.endsWith(".pdf");
   }, [resource.file_type, resource.file_url]);
+
+  const resolvedPreviewUrl =
+    previewUrl || `/api/resources/${resource.id}/preview`;
 
   const handleDownload = async () => {
     setIsDownloading(true);
@@ -290,7 +298,7 @@ export function ResourcePreview({ resource, userId }: ResourcePreviewProps) {
         <CardContent className="p-4 sm:p-6">
           {isPDF ? (
             <PDFViewer
-              fileUrl={resource.file_url}
+              fileUrl={resolvedPreviewUrl}
               fileName={getFileName()}
               onDownload={handleDownload}
             />
