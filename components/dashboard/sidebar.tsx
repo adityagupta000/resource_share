@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   MessageSquare,
   Search,
+  ChevronRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useState, useEffect } from "react";
@@ -88,21 +89,21 @@ export function Sidebar({ profile }: SidebarProps) {
   const SidebarContent = ({ collapsed = false }: { collapsed?: boolean }) => (
     <div className="flex h-full flex-col">
       {/* Logo */}
-      <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
+      <div className="flex h-16 items-center justify-between border-b border-sidebar-border/50 px-4 gap-2">
         <div className="flex items-center gap-2 min-w-0">
           {/* ✅ PERFORMANCE: Fixed dimensions prevent CLS */}
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg aspect-square">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl aspect-square">
             <Image
               src="/cam_logo.png"
               alt="CampusConnect Logo"
               width={36}
               height={36}
-              className="object-contain w-full h-full"
+              className="object-contain w-full h-full rounded-xl"
               priority // ✅ LCP optimization - prioritize logo image
             />
           </div>
           {!collapsed && (
-            <span className="font-bold text-sidebar-foreground truncate">
+            <span className="font-bold text-sidebar-foreground truncate text-lg">
               CampusConnect
             </span>
           )}
@@ -111,8 +112,8 @@ export function Sidebar({ profile }: SidebarProps) {
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 space-y-1 p-3">
-        {navigation.map((item) => {
+      <nav className="flex-1 space-y-2 p-4">
+        {navigation.map((item, index) => {
           const isActive =
             pathname === item.href || pathname.startsWith(item.href + "/");
           return (
@@ -121,12 +122,17 @@ export function Sidebar({ profile }: SidebarProps) {
               href={item.href}
               onClick={() => setMobileOpen(false)}
               className={cn(
-                "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                "flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-all duration-200 hover:scale-105",
                 isActive
-                  ? "bg-sidebar-accent text-sidebar-primary"
-                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                  ? "bg-sidebar-accent text-sidebar-primary shadow-lg"
+                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground",
                 collapsed && "justify-center",
               )}
+              style={{
+                animation: mobileOpen
+                  ? `slideIn 0.3s ease-out ${index * 0.05}s backwards`
+                  : undefined,
+              }}
               title={collapsed ? item.name : undefined}
             >
               <item.icon className="h-5 w-5 shrink-0" />
@@ -199,28 +205,46 @@ export function Sidebar({ profile }: SidebarProps) {
 
   return (
     <>
-      {/* Mobile toggle */}
+      <style>{`
+        @keyframes slideIn {
+          from {
+            opacity: 0;
+            transform: translateX(-20px);
+          }
+          to {
+            opacity: 1;
+            transform: translateX(0);
+          }
+        }
+      `}</style>
+
+      {/* Mobile toggle - Centered vertically with chevron arrow */}
       <Button
         variant="ghost"
         size="icon"
-        className="fixed left-4 top-4 z-50 rounded-lg bg-background hover:bg-accent md:hidden transition-colors"
+        className="fixed left-2 top-1/2 -translate-y-1/2 z-50 rounded-xl bg-background/95 hover:bg-accent border-2 border-border/50 shadow-lg md:hidden transition-all backdrop-blur-sm hover:shadow-xl"
         onClick={() => setMobileOpen(!mobileOpen)}
+        title={mobileOpen ? "Close menu" : "Open menu"}
       >
-        {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+        <ChevronRight
+          className={`h-5 w-5 transition-transform duration-300 ${
+            mobileOpen ? "rotate-90" : ""
+          }`}
+        />
       </Button>
 
       {/* Mobile overlay */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-background/80 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-md md:hidden transition-opacity duration-300 animate-in fade-in"
           onClick={() => setMobileOpen(false)}
         />
       )}
 
-      {/* Mobile sidebar */}
+      {/* Mobile sidebar - Samsung style */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 w-64 transform border-r-2 border-sidebar-border bg-sidebar transition-transform duration-300 md:hidden",
+          "fixed inset-y-0 left-0 z-50 w-72 transform bg-sidebar transition-all duration-300 md:hidden rounded-r-3xl shadow-2xl",
           mobileOpen ? "translate-x-0" : "-translate-x-full",
         )}
       >
