@@ -7,7 +7,6 @@ import {
   ChevronRight,
   ZoomIn,
   ZoomOut,
-  Loader2,
   Download,
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
@@ -15,6 +14,15 @@ import * as pdfjsLib from "pdfjs-dist";
 // ✅ Use jsDelivr CDN instead of cdnjs (more reliable)
 if (typeof window !== "undefined") {
   pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
+}
+
+function isRenderingCancelledError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+
+  return (
+    error.name === "RenderingCancelledException" ||
+    error.message.toLowerCase().includes("rendering cancelled")
+  );
 }
 
 interface PDFViewerProps {
@@ -26,6 +34,7 @@ interface PDFViewerProps {
 export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const renderTaskRef = useRef<any>(null);
+  const loadingTaskRef = useRef<any>(null);
   const [pdfDoc, setPdfDoc] = useState<any>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
@@ -33,29 +42,73 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [rendering, setRendering] = useState(false);
+  const [isTransitioning, setIsTransitioning] = useState(false);
+  const [flipDirection, setFlipDirection] = useState<
+    "forward" | "backward" | null
+  >(null);
+  const transitionTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
 
   // Load PDF document
   useEffect(() => {
+    let isActive = true;
+
     const loadPDF = async () => {
       setLoading(true);
       setError(null);
+      setCurrentPage(1);
+      setPdfDoc(null);
+      setTotalPages(0);
 
       try {
-        const loadingTask = pdfjsLib.getDocument(fileUrl);
+        if (loadingTaskRef.current) {
+          loadingTaskRef.current.destroy();
+          loadingTaskRef.current = null;
+        }
+
+        const loadingTask = pdfjsLib.getDocument({
+          url: fileUrl,
+          withCredentials: true,
+          disableRange: true,
+          disableStream: true,
+          disableAutoFetch: true,
+        });
+        loadingTaskRef.current = loadingTask;
+
         const pdf = await loadingTask.promise;
+        if (!isActive || loadingTaskRef.current !== loadingTask) {
+          pdf.destroy();
+          return;
+        }
+
         setPdfDoc(pdf);
         setTotalPages(pdf.numPages);
         setLoading(false);
       } catch (err) {
+        if (!isActive || isRenderingCancelledError(err)) {
+          return;
+        }
+
         console.error("Error loading PDF:", err);
         setError(
           "Failed to load PDF. The file may be corrupted or unavailable.",
         );
         setLoading(false);
+      } finally {
+        if (isActive) {
+          loadingTaskRef.current = null;
+        }
       }
     };
 
     loadPDF();
+
+    return () => {
+      isActive = false;
+      if (loadingTaskRef.current) {
+        loadingTaskRef.current.destroy();
+        loadingTaskRef.current = null;
+      }
+    };
   }, [fileUrl]);
 
   // Render current page
@@ -108,8 +161,8 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
           setRendering(false);
         }
       } catch (err) {
-        // Don't log cancellation errors as they're expected
-        if (err instanceof Error && err.message !== "Rendering cancelled") {
+        // Don't log cancellation errors as they're expected when switching pages/zoom
+        if (!isRenderingCancelledError(err)) {
           console.error("Error rendering page:", err);
         }
         setRendering(false);
@@ -128,14 +181,40 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
   }, [pdfDoc, currentPage, scale]);
 
   const goToNextPage = () => {
-    if (currentPage < totalPages) {
-      setCurrentPage((prev) => prev + 1);
+    if (currentPage < totalPages && !isTransitioning) {
+      setIsTransitioning(true);
+      setFlipDirection("forward");
+      if (transitionTimeoutRef.current) {
+        clearTimeout(transitionTimeoutRef.current);
+      }
+      // Fade out (400ms) + fade in (400ms) = 800ms total
+      transitionTimeoutRef.current = setTimeout(() => {
+        setCurrentPage((prev) => Math.min(prev + 1, totalPages));
+        // Keep fade-in animation for 400ms more
+        transitionTimeoutRef.current = setTimeout(() => {
+          setFlipDirection(null);
+          setIsTransitioning(false);
+        }, 400);
+      }, 400);
     }
   };
 
   const goToPrevPage = () => {
-    if (currentPage > 1) {
-      setCurrentPage((prev) => prev - 1);
+    if (currentPage > 1 && !isTransitioning) {
+      setIsTransitioning(true);
+      setFlipDirection("backward");
+      if (transitionTimeoutRef.current) {
+        clearTimeout(transitionTimeoutRef.current);
+      }
+      // Fade out (400ms) + fade in (400ms) = 800ms total
+      transitionTimeoutRef.current = setTimeout(() => {
+        setCurrentPage((prev) => Math.max(prev - 1, 1));
+        // Keep fade-in animation for 400ms more
+        transitionTimeoutRef.current = setTimeout(() => {
+          setFlipDirection(null);
+          setIsTransitioning(false);
+        }, 400);
+      }, 400);
     }
   };
 
@@ -147,12 +226,25 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
     setScale((prev) => Math.max(prev - 0.25, 0.5));
   };
 
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (transitionTimeoutRef.current) {
+        clearTimeout(transitionTimeoutRef.current);
+      }
+    };
+  }, []);
+
   // ✅ Keyboard navigation
   useEffect(() => {
     const handleKeyPress = (e: KeyboardEvent) => {
-      if (e.key === "ArrowLeft" && currentPage > 1) {
+      if (e.key === "ArrowLeft" && currentPage > 1 && !isTransitioning) {
         goToPrevPage();
-      } else if (e.key === "ArrowRight" && currentPage < totalPages) {
+      } else if (
+        e.key === "ArrowRight" &&
+        currentPage < totalPages &&
+        !isTransitioning
+      ) {
         goToNextPage();
       } else if (e.key === "+" || e.key === "=") {
         zoomIn();
@@ -162,13 +254,17 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
     };
 
     window.addEventListener("keydown", handleKeyPress);
-    return () => window.removeEventListener("keydown", handleKeyPress);
-  }, [currentPage, totalPages]);
+    return () => {
+      window.removeEventListener("keydown", handleKeyPress);
+    };
+  }, [currentPage, totalPages, isTransitioning]);
 
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-20 space-y-4">
-        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+        <div className="animate-spin inline-flex items-center justify-center">
+          <div className="h-12 w-12 rounded-full border-4 border-primary/20 border-t-primary" />
+        </div>
         <p className="text-sm text-muted-foreground">Loading PDF preview...</p>
       </div>
     );
@@ -215,7 +311,7 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
             variant="outline"
             size="sm"
             onClick={goToPrevPage}
-            disabled={currentPage === 1 || rendering}
+            disabled={currentPage === 1 || rendering || isTransitioning}
             className="gap-2"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -228,7 +324,9 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
             variant="outline"
             size="sm"
             onClick={goToNextPage}
-            disabled={currentPage === totalPages || rendering}
+            disabled={
+              currentPage === totalPages || rendering || isTransitioning
+            }
             className="gap-2"
           >
             Next
@@ -241,7 +339,7 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
             variant="outline"
             size="sm"
             onClick={zoomOut}
-            disabled={scale <= 0.5 || rendering}
+            disabled={scale <= 0.5 || rendering || isTransitioning}
           >
             <ZoomOut className="h-4 w-4" />
           </Button>
@@ -252,7 +350,7 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
             variant="outline"
             size="sm"
             onClick={zoomIn}
-            disabled={scale >= 3 || rendering}
+            disabled={scale >= 3 || rendering || isTransitioning}
           >
             <ZoomIn className="h-4 w-4" />
           </Button>
@@ -264,22 +362,57 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
         </Button>
       </div>
 
-      {/* PDF Canvas */}
-      <div className="relative overflow-auto rounded-lg border-2 border-border/50 bg-muted/20">
-        <div className="flex justify-center p-8">
-          <div className="relative shadow-2xl">
+      {/* PDF Canvas with Smooth Fade Transition */}
+      <style>{`
+        @keyframes pageFadeOut {
+          from {
+            opacity: 1;
+          }
+          to {
+            opacity: 0;
+          }
+        }
+        @keyframes pageFadeIn {
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+        .page-fade-out {
+          animation: pageFadeOut 0.4s ease-in-out forwards;
+        }
+        .page-fade-in {
+          animation: pageFadeIn 0.4s ease-in-out;
+        }
+        .pdf-container {
+          min-height: 400px;
+        }
+      `}</style>
+      <div className="relative overflow-hidden rounded-lg border-2 border-border/50 bg-muted/20 pdf-container">
+        <div className="flex justify-center p-8 w-full">
+          <div
+            className={`relative shadow-2xl ${
+              flipDirection === "forward" || flipDirection === "backward"
+                ? "page-fade-out"
+                : isTransitioning
+                  ? "page-fade-in"
+                  : ""
+            }`}
+            style={{
+              transformStyle: "preserve-3d",
+            }}
+          >
             <canvas
               ref={canvasRef}
               className="max-w-full h-auto"
               style={{
-                display: rendering ? "none" : "block",
+                opacity: rendering ? 0.3 : 1,
+                backfaceVisibility: "hidden",
+                transition: "opacity 0.2s ease",
               }}
             />
-            {rendering && (
-              <div className="absolute inset-0 flex items-center justify-center bg-background/50">
-                <Loader2 className="h-8 w-8 animate-spin text-primary" />
-              </div>
-            )}
           </div>
         </div>
       </div>
@@ -290,7 +423,7 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
           variant="outline"
           size="icon"
           onClick={goToPrevPage}
-          disabled={currentPage === 1 || rendering}
+          disabled={currentPage === 1 || rendering || isTransitioning}
         >
           <ChevronLeft className="h-4 w-4" />
         </Button>
@@ -301,7 +434,7 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
           variant="outline"
           size="icon"
           onClick={goToNextPage}
-          disabled={currentPage === totalPages || rendering}
+          disabled={currentPage === totalPages || rendering || isTransitioning}
         >
           <ChevronRight className="h-4 w-4" />
         </Button>
