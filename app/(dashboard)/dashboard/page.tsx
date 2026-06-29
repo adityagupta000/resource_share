@@ -42,23 +42,23 @@ async function DashboardContent() {
   ]);
 
   return (
-    <div className="space-y-8">
-      {/* ✅ Enhanced Header Section */}
+    <div className="space-y-6 sm:space-y-8">
+      {/* ✅ Enhanced Header Section - Responsive */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between gap-4">
-          <div className="space-y-1 flex-1">
-            <div className="flex items-center gap-3">
-              <div className="hidden sm:flex h-12 w-12 items-center justify-center rounded-lg bg-linear-to-br from-primary/20 to-primary/10 border-2 border-primary/30">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
+          <div className="space-y-1 flex-1 min-w-0">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+              <div className="hidden sm:flex h-12 w-12 items-center justify-center rounded-lg bg-linear-to-br from-primary/20 to-primary/10 border-2 border-primary/30 shrink-0">
                 <Zap className="h-6 w-6 text-primary" />
               </div>
-              <h1 className="text-3xl font-bold md:text-4xl tracking-tight">
+              <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight line-clamp-2">
                 Welcome back,{" "}
-                <span className="text-primary">
+                <span className="text-primary block sm:inline">
                   {profile?.name?.split(" ")[0] || "Student"}
                 </span>
               </h1>
             </div>
-            <p className="text-muted-foreground font-mono text-sm">
+            <p className="text-xs sm:text-sm text-muted-foreground font-mono">
               {new Date().toLocaleDateString("en-US", {
                 weekday: "long",
                 month: "long",
@@ -69,26 +69,26 @@ async function DashboardContent() {
         </div>
       </div>
 
-      {/* ✅ Stats Cards - Key Metrics */}
-      <div className="space-y-3">
+      {/* ✅ Stats Cards - Key Metrics - Responsive */}
+      <div className="space-y-2 sm:space-y-3">
         <div className="flex items-center gap-2">
-          <TrendingUp className="h-5 w-5 text-primary" />
-          <h2 className="text-lg font-bold uppercase tracking-wide">
+          <TrendingUp className="h-4 w-4 sm:h-5 sm:w-5 text-primary shrink-0" />
+          <h2 className="text-base sm:text-lg font-bold uppercase tracking-wide">
             Your Stats
           </h2>
         </div>
         <StatsCards stats={stats} />
       </div>
 
-      {/* ✅ Main Content Grid */}
-      <div className="grid gap-6 lg:grid-cols-4">
+      {/* ✅ Main Content Grid - Fully Responsive */}
+      <div className="grid gap-4 sm:gap-6 grid-cols-1 lg:grid-cols-4 auto-rows-max">
         {/* Left Column - Main Content */}
-        <div className="lg:col-span-3 space-y-6">
+        <div className="lg:col-span-3 space-y-4 sm:space-y-6">
           {/* Recent Activity Section */}
           <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <BookOpen className="h-5 w-5 text-primary" />
-              <h2 className="text-lg font-bold uppercase tracking-wide">
+              <BookOpen className="h-4 w-4 sm:h-5 sm:w-5 text-primary shrink-0" />
+              <h2 className="text-base sm:text-lg font-bold uppercase tracking-wide truncate">
                 Recent Activity
               </h2>
             </div>
@@ -101,8 +101,8 @@ async function DashboardContent() {
           {/* Upcoming Deadlines Section */}
           <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <Calendar className="h-5 w-5 text-primary" />
-              <h2 className="text-lg font-bold uppercase tracking-wide">
+              <Calendar className="h-4 w-4 sm:h-5 sm:w-5 text-primary shrink-0" />
+              <h2 className="text-base sm:text-lg font-bold uppercase tracking-wide truncate">
                 Upcoming Deadlines
               </h2>
             </div>
@@ -110,13 +110,13 @@ async function DashboardContent() {
           </div>
         </div>
 
-        {/* Right Column - Sidebar */}
-        <div className="space-y-6">
+        {/* Right Column - Sidebar (Responsive) */}
+        <div className="space-y-4 sm:space-y-6 lg:sticky lg:top-6 lg:h-fit">
           {/* Quick Actions */}
           <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <Target className="h-5 w-5 text-primary" />
-              <h2 className="text-lg font-bold uppercase tracking-wide">
+              <Target className="h-4 w-4 sm:h-5 sm:w-5 text-primary shrink-0" />
+              <h2 className="text-base sm:text-lg font-bold uppercase tracking-wide truncate">
                 Actions
               </h2>
             </div>
@@ -126,17 +126,17 @@ async function DashboardContent() {
           {/* Quick Stats Cards */}
           <Card className="border-2 border-primary/50 bg-linear-to-br from-primary/10 to-transparent">
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-bold uppercase tracking-wide">
+              <CardTitle className="text-xs sm:text-sm font-bold uppercase tracking-wide">
                 Semester Overview
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
-                <div className="flex justify-between items-center">
+                <div className="flex justify-between items-center gap-2">
                   <p className="text-xs text-muted-foreground font-mono">
                     Completion Rate
                   </p>
-                  <Badge variant="secondary" className="text-xs">
+                  <Badge variant="secondary" className="text-xs shrink-0">
                     {stats.completedAssignments + stats.pendingAssignments > 0
                       ? Math.round(
                           (stats.completedAssignments /
@@ -173,7 +173,7 @@ async function DashboardContent() {
                   <p className="text-xs text-muted-foreground font-mono">
                     Tasks Done
                   </p>
-                  <p className="text-2xl font-bold text-primary">
+                  <p className="text-xl sm:text-2xl font-bold text-primary">
                     {stats.completedAssignments}
                   </p>
                 </div>
@@ -181,7 +181,7 @@ async function DashboardContent() {
                   <p className="text-xs text-muted-foreground font-mono">
                     In Progress
                   </p>
-                  <p className="text-2xl font-bold text-chart-4">
+                  <p className="text-xl sm:text-2xl font-bold text-chart-4">
                     {stats.pendingAssignments}
                   </p>
                 </div>
