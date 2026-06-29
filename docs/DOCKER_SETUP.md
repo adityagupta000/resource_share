@@ -56,12 +56,12 @@ Multi-stage build optimized for production deployment:
 
 ```
 Stage 1: Dependencies      Stage 2: Builder         Stage 3: Runner
-                   
+
  node:20-alpine          node:20-alpine         node:20-alpine
-                                                             
- Install deps      Build Next.js   Copy build  
- package.json             Standalone             Run server  
-                   
+
+ Install deps      Build Next.js   Copy build
+ package.json             Standalone             Run server
+
    ~500MB                     ~800MB                    ~150MB
 ```
 
@@ -121,7 +121,7 @@ CMD ["node", "server.js"]
 
 **Features:**
 
- Node 20 LTS (latest stable)  
+Node 20 LTS (latest stable)  
  Alpine Linux (15MB base, secure)  
  Multi-stage build (reduces image size from 800MB → 150MB)  
  Non-root user for security  
@@ -155,7 +155,7 @@ CMD ["npm", "run", "dev"]
 
 **Features:**
 
- Git support for version control  
+Git support for version control  
  All devDependencies installed  
  Hot reload with file watching  
  Development-optimized (no minimization)
@@ -211,7 +211,7 @@ services:
 
 **Features:**
 
- Resource limits (2 CPU, 2GB RAM max)  
+Resource limits (2 CPU, 2GB RAM max)  
  Health checks every 30s  
  Security hardening (read-only filesystem)  
  Temporary in-memory cache (500MB)  
@@ -260,7 +260,7 @@ services:
 
 **Features:**
 
- File watching with polling (Windows compatibility)  
+File watching with polling (Windows compatibility)  
  Volume mounts for hot reload  
  Interactive terminal access  
  Development-optimized
@@ -308,7 +308,7 @@ docker-compose -f docker-compose.dev.yml build
 
 ### Build Performance Tips
 
- Enable BuildKit for parallel builds  
+Enable BuildKit for parallel builds  
  Use `.dockerignore` to exclude unnecessary files  
  Run `npm ci` instead of `npm install`  
  Leverage layer caching (order matters!)
@@ -696,7 +696,7 @@ docker-compose logs campusconnect-app
 
 **Common issues:**
 
- Missing `.env.local` file → Copy from `.env.example`  
+Missing `.env.local` file → Copy from `.env.example`  
  Invalid environment variables → Check Supabase credentials  
  Port 3000 already in use → Kill process or use different port  
  Out of disk space → Run `docker system prune -a`
@@ -850,7 +850,7 @@ docker exec campusconnect-app env | grep SUPABASE
 
 ### Image Management
 
- **Use specific versions:** `node:20-alpine` (not `:latest`)  
+**Use specific versions:** `node:20-alpine` (not `:latest`)  
  **Tag images properly:** `:latest`, `:2.0.0`, `:staging`  
  **Multi-stage builds:** Reduces final image size by 75%  
  **Keep images small:** Use Alpine Linux (15MB base)  
@@ -859,7 +859,7 @@ docker exec campusconnect-app env | grep SUPABASE
 
 ### Security
 
- **Non-root user:** Container runs as `nextjs` (UID 1001)  
+**Non-root user:** Container runs as `nextjs` (UID 1001)  
  **Read-only filesystem:** Prevents malicious modifications  
  **No secrets in images:** Always use environment variables  
  **Minimal attack surface:** Only install necessary packages  
@@ -868,7 +868,7 @@ docker exec campusconnect-app env | grep SUPABASE
 
 ### Performance
 
- **Resource limits:** Set CPU and memory bounds  
+**Resource limits:** Set CPU and memory bounds  
  **Health checks:** Monitor container state proactively  
  **Caching layers:** Optimize build performance  
  **tmpfs cache:** In-memory cache for speed (500MB)  
@@ -877,7 +877,7 @@ docker exec campusconnect-app env | grep SUPABASE
 
 ### Monitoring
 
- **Health endpoint:** `/api/health` checked every 30s  
+**Health endpoint:** `/api/health` checked every 30s  
  **Structured logs:** JSON format for log aggregation  
  **Metrics:** CPU, memory, disk usage tracking  
  **Alerts:** Container restart, health check failures  
@@ -885,7 +885,7 @@ docker exec campusconnect-app env | grep SUPABASE
 
 ### Deployment Strategy
 
- **Blue-green deployment:** Zero-downtime deployments  
+**Blue-green deployment:** Zero-downtime deployments  
  **Rolling updates:** Gradual service transition  
  **Rollback plan:** Keep previous 3 image versions  
  **Backup strategy:** Daily database backups  
