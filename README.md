@@ -383,7 +383,7 @@ We welcome contributions! Please follow these steps:
 
 **Built by the CampusConnect**
 
-[![GitHub stars](https://img.shields.io/github/stars/yourusername/campus-connect?style=social)](https://github.com/yourusername/campus-connect)
-[![GitHub forks](https://img.shields.io/github/forks/yourusername/campus-connect?style=social)](https://github.com/yourusername/campus-connect/fork)
+[![GitHub stars](https://img.shields.io/github/stars/yourusername/campus-connect?style=social)](https://github.com/adityagupta000/resorce_share)
+[![GitHub forks](https://img.shields.io/github/forks/yourusername/campus-connect?style=social)](https://github.com/adityagupta000/campus-connect/fork)
 
 </div>
