@@ -34,3 +34,4 @@ script.py
 # Ignore PDFs
 *.pdf
 *.html
+package-lock.json
