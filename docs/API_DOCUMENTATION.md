@@ -312,11 +312,11 @@ Upload new study material.
 
 **Validation:**
 
--  Title: 3-200 characters
--  Category: notes | pyq | assignment | books
--  Semester: 1-8
--  Branch: Valid branch code
--  File URL: Valid HTTPS URL
+- Title: 3-200 characters
+- Category: notes | pyq | assignment | books
+- Semester: 1-8
+- Branch: Valid branch code
+- File URL: Valid HTTPS URL
 
 **Response:** 201 Created
 
@@ -379,9 +379,9 @@ Submit rating and review for resource.
 
 **Validation:**
 
--  Rating: 1-5 (integer)
--  Review: Optional, max 500 characters
--  One rating per user per resource (UNIQUE constraint)
+- Rating: 1-5 (integer)
+- Review: Optional, max 500 characters
+- One rating per user per resource (UNIQUE constraint)
 
 **Response:** 201 Created
 
@@ -660,10 +660,10 @@ Bug reports and feature requests.
 
 **Validation:**
 
--  Type: bug | feature | report | other
--  Priority: low | medium | high | critical
--  Title: 5-200 characters
--  Description: 10-2000 characters
+- Type: bug | feature | report | other
+- Priority: low | medium | high | critical
+- Title: 5-200 characters
+- Description: 10-2000 characters
 
 **Response:** 201 Created
 
@@ -880,11 +880,11 @@ Import the Postman collection for easy API testing:
 
 **Collection includes:**
 
--  All 25+ endpoints
--  Pre-configured environment variables
--  Automatic CSRF token handling
--  Example requests and responses
--  Test scripts for validation
+- All 25+ endpoints
+- Pre-configured environment variables
+- Automatic CSRF token handling
+- Example requests and responses
+- Test scripts for validation
 
 [Download Postman Collection](#) (Future: Provide download link)
 
