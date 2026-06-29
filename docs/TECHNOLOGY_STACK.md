@@ -339,30 +339,30 @@
 
 ```
 
-         Client (Browser)                
-  React 19 + Next.js 16 + TypeScript     
-  Tailwind CSS v4 + shadcn/ui            
-  Zod validation + Lucide icons          
+         Client (Browser)
+  React 19 + Next.js 16 + TypeScript
+  Tailwind CSS v4 + shadcn/ui
+  Zod validation + Lucide icons
 
-                
 
-      Next.js Server (Node.js 20)        
-  API Routes + Server Components         
-  Middleware (Auth + CSRF + Rate Limit)  
-  Argon2id hashing + JWT verification    
 
-                
+      Next.js Server (Node.js 20)
+  API Routes + Server Components
+  Middleware (Auth + CSRF + Rate Limit)
+  Argon2id hashing + JWT verification
 
-       Supabase PostgreSQL 15            
-  Row Level Security + Triggers          
-  Connection pooling + Backups           
-  15+ indexes for performance            
 
-                
 
-     Supabase Storage + Auth             
-  File storage + JWT tokens              
-  Presigned URLs + Email auth            
+       Supabase PostgreSQL 15
+  Row Level Security + Triggers
+  Connection pooling + Backups
+  15+ indexes for performance
+
+
+
+     Supabase Storage + Auth
+  File storage + JWT tokens
+  Presigned URLs + Email auth
 
 ```
 
@@ -426,7 +426,7 @@
 
 ### Feature Support
 
- ES2020 features (optional chaining, nullish coalescing)  
+ES2020 features (optional chaining, nullish coalescing)  
  CSS Grid and Flexbox  
  Service Workers (optional PWA)  
  Local Storage and Session Storage  
@@ -462,7 +462,7 @@
 
 ### Why Next.js 16?
 
- Built-in API routes (no separate backend needed)  
+Built-in API routes (no separate backend needed)  
  Server Components for zero-bundle data fetching  
  Automatic code splitting and optimization  
  Image and font optimization out of the box  
@@ -471,7 +471,7 @@
 
 ### Why Supabase?
 
- PostgreSQL with Row Level Security (RLS)  
+PostgreSQL with Row Level Security (RLS)  
  Automatic API generation via PostgREST  
  Built-in authentication and storage  
  Real-time capabilities (optional)  
@@ -480,7 +480,7 @@
 
 ### Why Tailwind CSS v4?
 
- Utility-first reduces CSS bundle size  
+Utility-first reduces CSS bundle size  
  No naming conflicts  
  Fast development iteration  
  Excellent Dark mode support  
@@ -489,7 +489,7 @@
 
 ### Why Docker?
 
- Consistent environments (dev, staging, prod)  
+Consistent environments (dev, staging, prod)  
  Easy deployment and scaling  
  Resource isolation and limits  
  Portable across cloud providers  
