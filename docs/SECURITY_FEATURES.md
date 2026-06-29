@@ -8,7 +8,7 @@ CampusConnect implements **defense-in-depth security** with multiple layers of p
 
 ### Security Posture
 
- **OWASP Top 10 Protected:**
+**OWASP Top 10 Protected:**
 
 - SQL Injection ← Parameterized queries + RLS
 - XSS (Cross-Site Scripting) ← Input sanitization
@@ -63,10 +63,10 @@ export async function hashPassword(password: string): Promise<string> {
 
 **Security Benefits:**
 
--  Password never sent in plaintext
--  Server breach doesn't expose passwords immediately
--  Memory-hard algorithm prevents GPU attacks
--  Protection against rainbow table attacks
+- Password never sent in plaintext
+- Server breach doesn't expose passwords immediately
+- Memory-hard algorithm prevents GPU attacks
+- Protection against rainbow table attacks
 
 **2. JWT Tokens (HTTP-Only Cookies)**
 
@@ -149,9 +149,9 @@ CREATE POLICY "Users can manage own assignments"
 
 **Benefits:**
 
--  Enforced at database level (cannot be bypassed by application bugs)
--  Automatic user_id filtering
--  Defense-in-depth (even if app logic fails)
+- Enforced at database level (cannot be bypassed by application bugs)
+- Automatic user_id filtering
+- Defense-in-depth (even if app logic fails)
 
 ### Role-Based Access Control (RBAC)
 
