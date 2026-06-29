@@ -32,10 +32,12 @@ export default async function DashboardLayout({
   return (
     <div className="min-h-svh bg-background">
       <Sidebar profile={profile as any} />
-      {/* ✅ PERFORMANCE: Reduce CLS by setting fixed margins */}
-      <main className="md:pl-16 transition-all duration-300">
+      {/* ✅ Responsive main content area */}
+      <main className="pl-0 md:pl-16 transition-all duration-300">
         {/* ✅ PERFORMANCE: Reserve vertical space for layout stability */}
-        <div className="container mx-auto px-4 py-8 md:px-8">{children}</div>
+        <div className="w-full container mx-auto px-3 py-4 sm:px-4 sm:py-6 md:px-6 lg:px-8 lg:py-8 max-w-full">
+          {children}
+        </div>
       </main>
     </div>
   );
