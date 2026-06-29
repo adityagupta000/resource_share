@@ -22,7 +22,7 @@
 
 ## Core Features
 
-### 1.  Study Resource Sharing
+### 1. Study Resource Sharing
 
 **Upload and Discover Study Materials**
 
@@ -46,7 +46,7 @@ Students can upload and share various types of study materials including notes, 
 - Collaborative study material curation
 - Cross-semester resource sharing
 
-### 2.  Assignment Tracker
+### 2. Assignment Tracker
 
 **Personal Task Management System**
 
@@ -69,7 +69,7 @@ Students can manage their assignments and academic tasks with priority tracking 
 - Setting priorities during exam weeks
 - Personal productivity tracking
 
-### 3.  Lost & Found System
+### 3. Lost & Found System
 
 **Campus Item Recovery Platform**
 
@@ -93,7 +93,7 @@ A comprehensive system for posting lost items, claiming found items, and facilit
 - Campus-wide lost item alerts
 - Reward-based incentives for returns
 
-### 4.  User Feedback System
+### 4. User Feedback System
 
 **Bug Reporting and Feature Requests**
 
@@ -117,7 +117,7 @@ Students can report bugs, request features, and provide feedback with admin trac
 - Reporting inappropriate content
 - Feature voting and prioritization
 
-### 5.  User Profile Management
+### 5. User Profile Management
 
 **Student Information and Reputation**
 
@@ -145,7 +145,7 @@ Manage user profiles with role-based access control and reputation tracking.
 
 ### Performance Optimizations
 
- **Aggressive Caching** - 85%+ cache hit rate with Next.js unstable_cache  
+**Aggressive Caching** - 85%+ cache hit rate with Next.js unstable_cache  
  **Database Indexing** - 15+ performance indexes on frequently queried columns  
  **Connection Pooling** - Supabase connection pooling for 10k+ concurrent users  
  **Code Splitting** - Automatic code splitting for faster page loads  
@@ -154,7 +154,7 @@ Manage user profiles with role-based access control and reputation tracking.
 
 ### Security Features
 
- **Row Level Security** - Database-level access control on all 10 tables  
+**Row Level Security** - Database-level access control on all 10 tables  
  **Argon2id Hashing** - Industry-standard password hashing (64MB, 3 iterations)  
  **CSRF Protection** - Dual token approach for state-changing requests  
  **Rate Limiting** - Prevents abuse (100 req/min general, 5 req/15min auth)  
@@ -164,7 +164,7 @@ Manage user profiles with role-based access control and reputation tracking.
 
 ### Scalability Architecture
 
- **Stateless API Routes** - Horizontal scaling support  
+**Stateless API Routes** - Horizontal scaling support  
  **Docker Containerization** - Easy deployment and scaling  
  **Resource Limits** - CPU and memory bounds in containers  
  **Health Monitoring** - Automatic health checks every 30s  
@@ -212,7 +212,7 @@ Manage user profiles with role-based access control and reputation tracking.
 
 ### For Students
 
- **Access Quality Resources** - Study materials verified by peers and admins  
+**Access Quality Resources** - Study materials verified by peers and admins  
  **Never Miss Deadlines** - Assignment tracker with reminders  
  **Recover Lost Items** - Campus-wide lost & found platform  
  **Contribute & Earn Reputation** - Build reputation through helpful contributions  
@@ -220,7 +220,7 @@ Manage user profiles with role-based access control and reputation tracking.
 
 ### For Administrators
 
- **Content Moderation** - Review and verify resources  
+**Content Moderation** - Review and verify resources  
  **User Management** - Role assignment and profile management  
  **Feedback Tracking** - Prioritize and manage user feedback  
  **Platform Analytics** - Track usage, downloads, and engagement  
@@ -228,7 +228,7 @@ Manage user profiles with role-based access control and reputation tracking.
 
 ### For Institutions
 
- **Centralized Platform** - Single platform for multiple use cases  
+**Centralized Platform** - Single platform for multiple use cases  
  **Scalable Solution** - Supports 10,000+ concurrent users  
  **Secure & Compliant** - Enterprise-grade security features  
  **Cost-Effective** - Self-hosted or cloud deployment options  
@@ -325,7 +325,7 @@ Manage user profiles with role-based access control and reputation tracking.
 
 ### Phase 1 (Current)
 
- Resource sharing  
+Resource sharing  
  Assignment tracker  
  Lost & found  
  Feedback system  
