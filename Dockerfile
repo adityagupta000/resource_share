@@ -40,6 +40,17 @@ RUN npm ci && npm cache clean --force
 # Copy source code
 COPY . .
 
+# --- FIX: accept Supabase public env vars as build args so they get baked
+# into the client bundle with the SAME values used at runtime. Without this,
+# NEXT_PUBLIC_* vars are undefined/stale during `next build`, the browser
+# ends up using a different Supabase project ref than the server, the
+# session cookie name no longer matches, and the server-side getUser() call
+# in app/(dashboard)/layout.tsx silently fails -> redirect loop back to /auth/login.
+ARG NEXT_PUBLIC_SUPABASE_URL
+ARG NEXT_PUBLIC_SUPABASE_ANON_KEY
+ENV NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL
+ENV NEXT_PUBLIC_SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY
+
 # Set build-time environment variables
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production

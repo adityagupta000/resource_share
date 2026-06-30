@@ -8,6 +8,13 @@ services:
       dockerfile: Dockerfile
       args:
         - BUILDKIT_INLINE_CACHE=1
+        # --- FIX: pass these as build args so they get baked into the
+        # client bundle at build time, matching what the server uses at
+        # runtime. Without this, login succeeds in the browser but the
+        # server can't find a matching session cookie -> bounces back to
+        # /auth/login.
+        - NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}
+        - NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY}
     image: campusconnect:latest
     container_name: campusconnect-app
     ports:
@@ -40,13 +47,10 @@ services:
     # Security options
     security_opt:
       - no-new-privileges:true
-    read_only: true
     tmpfs:
       - /tmp:size=100M,mode=1777
       - /app/.next/cache:size=500M,mode=755
       - /app/.next/cache/images:size=500M,mode=755
-      - /app/.next/server/pages:size=50M,mode=755
-      - /app/.next/server/app:size=50M,mode=755
     logging:
       driver: "json-file"
       options:
