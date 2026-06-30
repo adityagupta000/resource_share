@@ -1,0 +1,15 @@
+<html>
+  <body style="font-family: Arial, sans-serif; background: #f4f4f4; padding: 32px;">
+    <div style="max-width: 480px; margin: 0 auto; background: #fff; border-radius: 8px; padding: 32px; box-shadow: 0 2px 8px rgba(0,0,0,0.08);">
+      <h2 style="color: #1a1a1a; margin-top: 0;">Confirm your CampusConnect account</h2>
+      <p style="color: #444;">Thanks for signing up! Click the button below to confirm your email address and activate your account.</p>
+      <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=signup"
+         style="display:inline-block; background:#6366f1; color:#fff; padding:12px 28px; border-radius:6px; text-decoration:none; font-weight:bold; margin: 16px 0;">
+        Confirm Email Address
+      </a>
+      <p style="color: #888; font-size: 13px;">This link expires in 1 hour. If you did not sign up for CampusConnect, you can safely ignore this email.</p>
+      <hr style="border:none; border-top:1px solid #eee; margin: 24px 0;" />
+      <p style="color: #bbb; font-size: 12px;">CampusConnect &mdash; Your Campus, Connected</p>
+    </div>
+  </body>
+</html>
