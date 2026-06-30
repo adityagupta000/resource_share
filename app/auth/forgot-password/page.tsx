@@ -44,10 +44,15 @@ export default function ForgotPasswordPage() {
         throw new Error("Please enter a valid email address");
       }
 
+      // Use env var instead of window.location.origin to avoid 0.0.0.0 (Docker bind address)
+      const appUrl =
+        process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ||
+        window.location.origin;
+
       const { error } = await supabase.auth.resetPasswordForEmail(
         email.trim().toLowerCase(),
         {
-          redirectTo: `${window.location.origin}/auth/reset-password`,
+          redirectTo: `${appUrl}/auth/callback?type=recovery`,
         },
       );
 

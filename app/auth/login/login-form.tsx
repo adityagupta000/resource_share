@@ -15,6 +15,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, useEffect } from "react";
 import { BookOpen, Loader2, AlertCircle, Shield } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 
 export function LoginForm() {
   const [email, setEmail] = useState("");
@@ -44,63 +45,24 @@ export function LoginForm() {
     setError(null);
 
     try {
-      // Check rate limit BEFORE attempting login
-      let rateLimitData;
-      try {
-        const rateLimitResponse = await fetch(
-          "/api/auth/rate-limit?action=LOGIN",
-        );
-
-        if (!rateLimitResponse.ok) {
-          console.warn(
-            "Rate limit check failed with status:",
-            rateLimitResponse.status,
-          );
-          rateLimitData = { allowed: true };
-        } else {
-          rateLimitData = await rateLimitResponse.json();
-        }
-      } catch (fetchError) {
-        console.warn("Rate limit fetch error:", fetchError);
-        rateLimitData = { allowed: true };
-      }
-
-      if (!rateLimitData.allowed) {
-        setIsBlocked(true);
-        setRetryAfter(rateLimitData.retryAfter || 1800);
-        setCountdown(rateLimitData.retryAfter || 1800);
-        setError(
-          `Too many failed login attempts. Please try again in ${Math.ceil(
-            rateLimitData.retryAfter / 60,
-          )} minutes.`,
-        );
-        setIsLoading(false);
-        return;
-      }
-
-      // Call server-side auth API (no CORS issues!)
-      console.log("[Login] Calling server-side auth endpoint");
-      const response = await fetch("/api/auth/signin", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          email: email.trim().toLowerCase(),
-          password,
-        }),
+      // Sign in directly with the browser Supabase client.
+      // @supabase/ssr's createBrowserClient stores session cookies natively,
+      // which the server-side dashboard layout can then read via getUser().
+      console.log("[Login] Signing in with browser client...");
+      const supabase = createClient();
+      const { data, error: authError } = await supabase.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password,
       });
 
-      const responseData = await response.json();
-
-      if (!response.ok) {
-        console.error("[Login] Auth failed:", responseData.error);
-        setError(responseData.error || "Login failed. Please try again.");
+      if (authError) {
+        console.error("[Login] Auth failed:", authError.message);
+        setError(authError.message || "Login failed. Please try again.");
         setIsLoading(false);
         return;
       }
 
-      console.log("[Login] Auth successful, user:", responseData.user?.id);
+      console.log("[Login] Auth successful, user:", data.user?.id);
 
       // Get redirect destination
       const redirectTo = searchParams.get("redirectTo");
@@ -110,33 +72,15 @@ export function LoginForm() {
           : "/dashboard";
 
       console.log("[Login] Redirecting to:", destination);
-
-      // Wait a brief moment for session to be fully established
-      // Then redirect using Next.js router
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      router.push(destination);
-
-      // Fallback to window.location if router.push doesn't work
-      setTimeout(() => {
-        window.location.href = destination;
-      }, 1500);
+      // Use full page navigation so the server layout re-reads fresh cookies
+      window.location.href = destination;
     } catch (error: unknown) {
       console.error("[Login] Unexpected error:", error);
-
-      if (
-        error instanceof TypeError &&
-        error.message.includes("Failed to fetch")
-      ) {
-        setError(
-          "Network error: Unable to reach the authentication server. Please check your internet connection.",
-        );
-      } else {
-        setError(
-          error instanceof Error
-            ? error.message
-            : "An unexpected error occurred. Please try again.",
-        );
-      }
+      setError(
+        error instanceof Error
+          ? error.message
+          : "An unexpected error occurred. Please try again.",
+      );
       setIsLoading(false);
     }
   };

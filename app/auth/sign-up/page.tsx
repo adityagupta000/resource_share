@@ -258,11 +258,16 @@ export default function SignUpPage() {
       console.log("🚀 Starting sign-up process...");
 
       // Proceed with registration
+      // Use env var instead of window.location.origin to avoid 0.0.0.0 (Docker bind address)
+      const appUrl =
+        process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ||
+        window.location.origin;
+
       const { data, error } = await supabase.auth.signUp({
         email: formData.email.trim().toLowerCase(),
         password: formData.password,
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          emailRedirectTo: `${appUrl}/auth/callback`,
           data: {
             name: formData.name.trim(),
             roll_number: formData.rollNumber.trim() || null,
