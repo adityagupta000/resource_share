@@ -86,6 +86,12 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # Set proper permissions
 RUN chown -R nextjs:nodejs /app
 
+# Pre-create cache directories with correct ownership so Next.js can write
+# fetch-cache and image-optimization cache at runtime without permission
+# errors (avoids EACCES spam in logs and silently-disabled caching).
+RUN mkdir -p .next/cache/fetch-cache .next/cache/images && \
+    chown -R nextjs:nodejs .next/cache
+
 # Switch to non-root user
 USER nextjs
 
