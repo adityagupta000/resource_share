@@ -54,6 +54,11 @@ export function ProfileForm({ profile, email }: ProfileFormProps) {
 
       if (updateError) throw updateError
 
+      // Revalidate cache on the server
+      await fetch("/api/profile/revalidate", {
+        method: "POST",
+      })
+
       setSuccess(true)
       router.refresh()
     } catch (err) {
