@@ -2,13 +2,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
-const CSRF_TOKEN_NAME = "csrf_token"; // httpOnly - server validation
-const CSRF_TOKEN_VALUE_NAME = "csrf_token_value"; // readable - client sends in header
+const CSRF_TOKEN_NAME = "csrf_token";
+const CSRF_TOKEN_VALUE_NAME = "csrf_token_value";
 
-/**
- * Generate cryptographically secure CSRF token
- * Using Web Crypto API for maximum security
- */
 function generateCSRFToken(): string {
   const array = new Uint8Array(32);
   crypto.getRandomValues(array);
@@ -17,60 +13,118 @@ function generateCSRFToken(): string {
   );
 }
 
+/**
+ * Build a strict, environment-aware Content Security Policy.
+ *
+ * Rules:
+ * - Production: only allow your real Supabase project URL + wss for Realtime
+ * - Development: also allow localhost:54321 (local Supabase) and its ws counterpart
+ *
+ * 'unsafe-inline' / 'unsafe-eval' on script-src are kept because Next.js requires
+ * them for its runtime. If you move to a strict nonce-based CSP later, remove them.
+ */
+function buildCSP(supabaseUrl: string, isDev: boolean): string {
+  // Always-allowed connect targets
+  const connectSrc = [
+    "'self'",
+    supabaseUrl, // your Supabase REST / Auth / Storage
+    "wss://*.supabase.co", // Supabase Realtime (WebSocket)
+  ];
+
+  if (isDev) {
+    connectSrc.push(
+      "http://localhost:54321", // local Supabase REST / Auth
+      "ws://localhost:54321", // local Supabase Realtime
+      "http://127.0.0.1:54321",
+      "ws://127.0.0.1:54321",
+    );
+  }
+
+  const directives: Record<string, string[]> = {
+    "default-src": ["'self'"],
+    "script-src": ["'self'", "'unsafe-inline'", "'unsafe-eval'"], // Next.js requirement
+    "style-src": ["'self'", "'unsafe-inline'"], // Tailwind / CSS-in-JS
+    "img-src": ["'self'", "data:", "blob:", supabaseUrl], // avatars / uploads
+    "font-src": ["'self'", "data:"],
+    "connect-src": connectSrc,
+    "frame-src": ["'none'"],
+    "object-src": ["'none'"],
+    "base-uri": ["'self'"],
+    "form-action": ["'self'"],
+    "frame-ancestors": ["'none'"], // redundant with X-Frame-Options but defence-in-depth
+  };
+
+  return Object.entries(directives)
+    .map(([key, values]) => `${key} ${values.join(" ")}`)
+    .join("; ");
+}
+
 export default async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  const isDev = process.env.NODE_ENV !== "production";
 
   let response = NextResponse.next({
-    request: {
-      headers: request.headers,
-    },
+    request: { headers: request.headers },
   });
 
-  // Initialize Supabase
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value, options }) => {
-            response.cookies.set(name, value, options);
-          });
-        },
+  // === Supabase client ========================================================
+  // FIX: proxy.ts runs server-side, inside the Docker container, on every
+  // request. "localhost" inside the container does NOT reach your host
+  // machine's local Supabase instance (it points at the container itself).
+  // Must use SUPABASE_INTERNAL_URL (host.docker.internal) here, exactly like
+  // lib/supabase/server.ts does — otherwise getUser() fails to connect,
+  // silently resolves to "no user", and every protected route bounces back
+  // to /auth/login even with a perfectly valid session cookie.
+  const supabaseUrl =
+    process.env.SUPABASE_INTERNAL_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  // Keep the PUBLIC url separately for the CSP header below — that one
+  // describes what the BROWSER is allowed to connect to, so it must stay
+  // as the browser-reachable localhost URL, not the internal Docker one.
+  const publicSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+  const supabase = createServerClient(supabaseUrl, supabaseKey, {
+    // FIX: must match the storageKey used in app/auth/callback/route.ts,
+    // lib/supabase/client.ts, and lib/supabase/server.ts — otherwise this
+    // client reads/writes a DIFFERENT cookie name than the one the login
+    // flow actually set, so getUser() below never finds the session and
+    // every protected route bounces back to /auth/login.
+    auth: {
+      storageKey: "sb-campusconnect-auth",
+    },
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value, options }) => {
+          response.cookies.set(name, value, options);
+        });
       },
     },
-  );
+  });
 
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // ============================================
-  // CSRF Token Management (Industry Standard)
-  // ============================================
-  if (user) {
-    const existingCSRF = request.cookies.get(CSRF_TOKEN_NAME)?.value;
+  // === CSRF token management ==================================================
+  const isProduction = !isDev;
 
-    if (!existingCSRF) {
+  if (user) {
+    if (!request.cookies.get(CSRF_TOKEN_NAME)?.value) {
       const csrfToken = generateCSRFToken();
 
-      const isProduction = process.env.NODE_ENV === "production";
-
-      // Cookie 1: HttpOnly for server-side validation (prevents XSS)
       response.cookies.set(CSRF_TOKEN_NAME, csrfToken, {
         httpOnly: true,
         secure: isProduction,
-        sameSite: "strict", // Strict in production for max security
+        sameSite: "strict",
         path: "/",
-        maxAge: 60 * 60 * 24, // 24 hours
+        maxAge: 60 * 60 * 24,
       });
 
-      // Cookie 2: Client-readable for JavaScript (same value)
       response.cookies.set(CSRF_TOKEN_VALUE_NAME, csrfToken, {
-        httpOnly: false, // JavaScript can read
+        httpOnly: false,
         secure: isProduction,
         sameSite: "strict",
         path: "/",
@@ -78,12 +132,11 @@ export default async function proxy(request: NextRequest) {
       });
     }
   } else {
-    // Clear CSRF tokens for unauthenticated users
     response.cookies.delete(CSRF_TOKEN_NAME);
     response.cookies.delete(CSRF_TOKEN_VALUE_NAME);
   }
 
-  // Route protection logic
+  // === Route protection ========================================================
   const protectedPaths = [
     "/dashboard",
     "/resources",
@@ -93,17 +146,16 @@ export default async function proxy(request: NextRequest) {
     "/feedback",
     "/lost-and-found",
   ];
-
   const authPaths = ["/auth/login", "/auth/sign-up"];
   const publicPaths = ["/", "/auth/callback", "/auth/error"];
 
-  const isProtectedPath = protectedPaths.some((path) =>
-    pathname.startsWith(path),
-  );
-  const isAuthPath = authPaths.some((path) => pathname.startsWith(path));
-  const isPublicPath = publicPaths.some((path) => pathname === path);
+  const isProtectedPath = protectedPaths.some((p) => pathname.startsWith(p));
+  const isAuthPath = authPaths.some((p) => pathname.startsWith(p));
+  const isPublicPath = publicPaths.some((p) => pathname === p);
 
   if (isPublicPath) {
+    // Still apply security headers even on public pages
+    applySecurityHeaders(response, publicSupabaseUrl, isDev);
     return response;
   }
 
@@ -119,7 +171,7 @@ export default async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
-  // Admin protection
+  // === Admin role check ========================================================
   if (pathname.startsWith("/admin") && user) {
     try {
       const { data: profile } = await supabase
@@ -140,7 +192,17 @@ export default async function proxy(request: NextRequest) {
     }
   }
 
-  // Security headers (Industry standard)
+  // === Security headers ========================================================
+  applySecurityHeaders(response, publicSupabaseUrl, isDev);
+
+  return response;
+}
+
+function applySecurityHeaders(
+  response: NextResponse,
+  supabaseUrl: string,
+  isDev: boolean,
+): void {
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -150,13 +212,6 @@ export default async function proxy(request: NextRequest) {
   );
   response.headers.set("X-XSS-Protection", "1; mode=block");
 
-  // CSP header for additional XSS protection
-  if (process.env.NODE_ENV === "production") {
-    response.headers.set(
-      "Content-Security-Policy",
-      "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline';",
-    );
-  }
-
-  return response;
+  // CSP applied in all environments — development gets relaxed connect-src
+  response.headers.set("Content-Security-Policy", buildCSP(supabaseUrl, isDev));
 }
