@@ -4,6 +4,7 @@ import type React from "react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { fetchWithCSRF } from "@/lib/csrf"; // <-- ADDED: same helper claim-form.tsx and profile-form.tsx already use
 import {
   Card,
   CardContent,
@@ -90,6 +91,9 @@ export default function UploadResourcePage() {
       let fileUrl = "";
       let fileName = "";
 
+      // File → Supabase Storage stays client-side and unchanged.
+      // Storage isn't part of the Next.js Data Cache, so this was
+      // never the source of the delay.
       if (file) {
         fileName = `${Date.now()}-${file.name}`;
         const filePath = `resources/${user.id}/${fileName}`;
@@ -110,34 +114,52 @@ export default function UploadResourcePage() {
         fileUrl = data.publicUrl;
       }
 
-      const { error: insertError } = await supabase.from("resources").insert({
-        title: formData.title,
-        description: formData.description,
-        category: formData.category,
-        subject: formData.subject,
-        semester: formData.semester ? Number.parseInt(formData.semester) : null,
-        branch: formData.branch || null,
-        file_url: fileUrl,
-        file_name: fileName,
-        file_size: file?.size || 0,
-        file_type: file?.type || "application/pdf",
-        uploaded_by: user.id,
-        tags: formData.tags
-          ? formData.tags.split(",").map((t) => t.trim())
-          : [],
-        downloads: 0,
-        views: 0,
+      // ============================================
+      // CHANGED: the DB write now goes through POST /api/resources
+      // instead of a direct supabase.from("resources").insert(...).
+      // That route already calls revalidateTag(CACHE_TAGS.RESOURCES)
+      // server-side, so the resources list cache is cleared before
+      // this fetch even resolves — no more waiting for it to expire.
+      // uploaded_by is set server-side from the authenticated user,
+      // so we don't (and shouldn't) send user.id in the body.
+      // ============================================
+      const response = await fetchWithCSRF("/api/resources", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: formData.title,
+          description: formData.description,
+          category: formData.category,
+          subject: formData.subject,
+          semester: formData.semester
+            ? Number.parseInt(formData.semester)
+            : null,
+          branch: formData.branch || null,
+          file_url: fileUrl,
+          file_name: fileName,
+          file_size: file?.size || 0,
+          file_type: file?.type || "application/pdf",
+          tags: formData.tags
+            ? formData.tags.split(",").map((t) => t.trim())
+            : [],
+          downloads: 0,
+          views: 0,
+        }),
       });
 
-      if (insertError) throw insertError;
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || "Failed to upload resource");
+      }
 
-      // ✅ FIX 1: Force refresh the router to update cache
-      router.refresh();
-
-      // ✅ FIX 2: Small delay to ensure cache invalidation completes
-      await new Promise((resolve) => setTimeout(resolve, 500));
-
-      // ✅ FIX 3: Navigate with success parameter
+      // ============================================
+      // REMOVED: router.refresh() + setTimeout(500ms) hack.
+      // router.refresh() never cleared the cache TAG (it only
+      // re-runs the Server Component), and the delay just made
+      // every upload feel slower without fixing anything. Since
+      // the cache is already invalidated server-side by the time
+      // this line runs, we can navigate immediately.
+      // ============================================
       router.push("/resources?uploaded=true");
     } catch (err) {
       setError(

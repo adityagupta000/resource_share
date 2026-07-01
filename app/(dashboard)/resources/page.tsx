@@ -8,8 +8,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 
-// ✅ FIX: Remove static caching
-// export const revalidate = 300; // Remove this line
+export const dynamic = "force-dynamic";
 
 export default async function ResourcesPage({
   searchParams,
