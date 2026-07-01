@@ -1,28 +1,32 @@
 import type React from "react";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getUser } from "@/lib/auth/server";
+import { query } from "@/lib/database/client";
 import { Sidebar } from "@/components/dashboard/sidebar";
+
 // ✅ PERFORMANCE: Cache layout for 5 minutes
 export const revalidate = 300;
+
 export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
+  // Get authenticated user
+  const { user, error } = await getUser();
+
   if (error || !user) {
-    redirect("/auth/login");
+    redirect("/auth/signin");
   }
+
   // PERFORMANCE: Select only necessary fields to reduce data transfer (LCP optimization)
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id, name, branch, semester, role")
-    .eq("id", user.id)
-    .maybeSingle();
+  const profileResult = await query(
+    "SELECT id, name, branch, semester, role FROM profiles WHERE id = $1",
+    [user.id]
+  );
+
+  const profile = profileResult.rows[0];
+
   return (
     <div className="min-h-svh bg-background">
       <Sidebar profile={profile as any} />

@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
+import { getUser } from "@/lib/auth/server";
+import { query } from "@/lib/database/client";
 import { redirect } from "next/navigation";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AdminStats } from "@/components/admin/admin-stats";
@@ -9,55 +10,70 @@ import { AdminSkeleton } from "@/components/skeletons/admin-skeleton";
 import { Suspense } from "react";
 
 async function AdminContent() {
-  const supabase = await createClient();
+  // Get authenticated user
+  const { user } = await getUser();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  if (!user) {
+    redirect("/auth/signin");
+  }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user?.id)
-    .single();
+  // Get user profile
+  const profileResult = await query(
+    "SELECT * FROM profiles WHERE id = $1",
+    [user.id]
+  );
+  const profile = profileResult.rows[0];
 
+  // Check if user is admin or moderator
   if (!profile || (profile.role !== "admin" && profile.role !== "moderator")) {
     redirect("/dashboard");
   }
 
-  const [
-    { data: users, count: usersCount },
-    { data: resources, count: resourcesCount },
-    { data: feedback, count: feedbackCount },
-    { data: assignments },
-  ] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("*", { count: "exact" })
-      .order("created_at", { ascending: false })
-      .limit(50),
-    supabase
-      .from("resources")
-      .select("*, profiles(name)", { count: "exact" })
-      .order("created_at", { ascending: false })
-      .limit(50),
-    supabase
-      .from("feedback")
-      .select("*, profiles(name)", { count: "exact" })
-      .order("created_at", { ascending: false })
-      .limit(50),
-    supabase.from("assignments").select("*"),
+  // Fetch all admin data in parallel
+  const [usersResult, resourcesResult, feedbackResult, assignmentsResult] = await Promise.all([
+    query(`
+      SELECT * FROM profiles
+      ORDER BY created_at DESC
+      LIMIT 50
+    `),
+    query(`
+      SELECT r.*, p.name as uploader_name
+      FROM resources r
+      LEFT JOIN profiles p ON p.id = r.uploaded_by
+      ORDER BY r.created_at DESC
+      LIMIT 50
+    `),
+    query(`
+      SELECT f.*, p.name as user_name
+      FROM feedback f
+      LEFT JOIN profiles p ON p.id = f.user_id
+      ORDER BY f.created_at DESC
+      LIMIT 50
+    `),
+    query("SELECT * FROM assignments"),
   ]);
 
+  // Get total counts
+  const [usersCountResult, resourcesCountResult, feedbackCountResult] = await Promise.all([
+    query("SELECT COUNT(*) as count FROM profiles"),
+    query("SELECT COUNT(*) as count FROM resources"),
+    query("SELECT COUNT(*) as count FROM feedback"),
+  ]);
+
+  const users = usersResult.rows;
+  const resources = resourcesResult.rows;
+  const feedback = feedbackResult.rows;
+  const assignments = assignmentsResult.rows;
+
   const stats = {
-    totalUsers: usersCount || 0,
-    totalResources: resourcesCount || 0,
-    totalFeedback: feedbackCount || 0,
-    pendingFeedback: feedback?.filter((f) => f.status === "open").length || 0,
-    totalAssignments: assignments?.length || 0,
-    usersDisplayed: users?.length || 0,
-    resourcesDisplayed: resources?.length || 0,
-    feedbackDisplayed: feedback?.length || 0,
+    totalUsers: parseInt(usersCountResult.rows[0]?.count || '0'),
+    totalResources: parseInt(resourcesCountResult.rows[0]?.count || '0'),
+    totalFeedback: parseInt(feedbackCountResult.rows[0]?.count || '0'),
+    pendingFeedback: feedback.filter((f) => f.status === "open").length,
+    totalAssignments: assignments.length,
+    usersDisplayed: users.length,
+    resourcesDisplayed: resources.length,
+    feedbackDisplayed: feedback.length,
   };
 
   return (

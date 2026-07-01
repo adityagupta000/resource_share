@@ -1,5 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
-import { getCachedProfile, getCachedDashboardStats } from "@/lib/cache";
+import { getUser } from "@/lib/auth/server";
+import { query } from "@/lib/database/client";
 import { StatsCards } from "@/components/dashboard/stats-cards";
 import { RecentActivity } from "@/components/dashboard/recent-activity";
 import { QuickActions } from "@/components/dashboard/quick-actions";
@@ -13,33 +13,46 @@ import { TrendingUp, BookOpen, Calendar, Target, Zap } from "lucide-react";
 export const revalidate = 60;
 
 async function DashboardContent() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user } = await getUser();
 
   if (!user) return null;
 
-  const [profile, stats] = await Promise.all([
-    getCachedProfile(supabase, user.id),
-    getCachedDashboardStats(supabase, user.id),
+  // Fetch profile
+  const profileResult = await query(
+    "SELECT * FROM profiles WHERE id = $1",
+    [user.id]
+  );
+  const profile = profileResult.rows[0];
+
+  // Fetch dashboard stats
+  const [resourcesCountResult, assignmentsCountResult, pendingAssignmentsResult, completedAssignmentsResult] = await Promise.all([
+    query("SELECT COUNT(*) as count FROM resources WHERE uploaded_by = $1", [user.id]),
+    query("SELECT COUNT(*) as count FROM assignments WHERE user_id = $1", [user.id]),
+    query("SELECT COUNT(*) as count FROM assignments WHERE user_id = $1 AND status = 'pending'", [user.id]),
+    query("SELECT COUNT(*) as count FROM assignments WHERE user_id = $1 AND status = 'completed'", [user.id]),
   ]);
 
-  const [{ data: resources }, { data: assignments }] = await Promise.all([
-    supabase
-      .from("resources")
-      .select("*")
-      .eq("uploaded_by", user.id)
-      .order("created_at", { ascending: false })
-      .limit(5),
-    supabase
-      .from("assignments")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("due_date", { ascending: true })
-      .limit(5),
+  const stats = {
+    totalResources: parseInt(resourcesCountResult.rows[0]?.count || '0'),
+    totalAssignments: parseInt(assignmentsCountResult.rows[0]?.count || '0'),
+    pendingAssignments: parseInt(pendingAssignmentsResult.rows[0]?.count || '0'),
+    completedAssignments: parseInt(completedAssignmentsResult.rows[0]?.count || '0'),
+  };
+
+  // Fetch recent resources and assignments
+  const [resourcesResult, assignmentsResult] = await Promise.all([
+    query(
+      "SELECT * FROM resources WHERE uploaded_by = $1 ORDER BY created_at DESC LIMIT 5",
+      [user.id]
+    ),
+    query(
+      "SELECT * FROM assignments WHERE user_id = $1 ORDER BY due_date ASC LIMIT 5",
+      [user.id]
+    ),
   ]);
+
+  const resources = resourcesResult.rows;
+  const assignments = assignmentsResult.rows;
 
   return (
     <div className="space-y-6 sm:space-y-8">
@@ -48,9 +61,6 @@ async function DashboardContent() {
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
           <div className="space-y-1 flex-1 min-w-0">
             <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-              <div className="hidden sm:flex h-12 w-12 items-center justify-center rounded-lg bg-linear-to-br from-primary/20 to-primary/10 border-2 border-primary/30 shrink-0">
-                <Zap className="h-6 w-6 text-primary" />
-              </div>
               <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight line-clamp-2">
                 Welcome back,{" "}
                 <span className="text-primary block sm:inline">
