@@ -13,10 +13,8 @@ export async function middleware(request: NextRequest) {
 
   // Public routes that don't require authentication
   const publicRoutes = [
-    '/auth/signin',
-    '/auth/login',  // Actual login page
-    '/auth/signup',
-    '/auth/sign-up',  // Actual signup page
+    '/auth/login',
+    '/auth/sign-up',
     '/auth/callback',
     '/auth/reset-password',
     '/auth/forgot-password',

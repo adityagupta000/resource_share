@@ -13,7 +13,7 @@ const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || 'campusconnect_se
  *
  * Usage in Server Components:
  * const user = await getUser();
- * if (!user) redirect('/auth/signin');
+ * if (!user) redirect('/auth/login');
  */
 export async function getUser() {
   const cookieStore = await cookies();

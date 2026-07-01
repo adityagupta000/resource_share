@@ -16,7 +16,7 @@ export default async function DashboardLayout({
   const { user, error } = await getUser();
 
   if (error || !user) {
-    redirect("/auth/signin");
+    redirect("/auth/login");
   }
 
   // PERFORMANCE: Select only necessary fields to reduce data transfer (LCP optimization)

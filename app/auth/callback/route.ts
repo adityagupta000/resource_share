@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
 
   if (!token) {
     return NextResponse.redirect(
-      `${requestUrl.origin}/auth/signin?error=missing_token`
+      `${requestUrl.origin}/auth/login?error=missing_token`
     );
   }
 
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
 
     if (!user) {
       return NextResponse.redirect(
-        `${requestUrl.origin}/auth/signin?error=invalid_token`
+        `${requestUrl.origin}/auth/login?error=invalid_token`
       );
     }
 

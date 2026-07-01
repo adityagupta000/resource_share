@@ -14,7 +14,7 @@ async function AdminContent() {
   const { user } = await getUser();
 
   if (!user) {
-    redirect("/auth/signin");
+    redirect("/auth/login");
   }
 
   // Get user profile
