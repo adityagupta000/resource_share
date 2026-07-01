@@ -1,7 +1,9 @@
-import { createClient } from "@/lib/supabase/server";
+import { requireAuth } from "@/lib/auth/middleware";
+import { query } from "@/lib/database/client";
 import { type NextRequest, NextResponse } from "next/server";
 import { withCSRFProtection } from "@/lib/csrf.server";
 import { withRateLimit } from "@/lib/api-utils";
+import { createClient } from "@supabase/supabase-js";
 
 const handlePOST = withCSRFProtection(
   async (
@@ -15,24 +17,17 @@ const handlePOST = withCSRFProtection(
       }
 
       const { id } = await params;
-      const supabase = await createClient();
-
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      }
+      const user = await requireAuth(request);
 
       // Fetch resource
-      const { data: resource, error: fetchError } = await supabase
-        .from("resources")
-        .select("file_url, file_name, downloads")
-        .eq("id", id)
-        .single();
+      const resourceResult = await query(
+        `SELECT file_url, file_name, downloads FROM resources WHERE id = $1`,
+        [id]
+      );
 
-      if (fetchError || !resource) {
+      const resource = resourceResult.rows[0];
+
+      if (!resource) {
         return NextResponse.json(
           { error: "Resource not found" },
           { status: 404 },
@@ -40,39 +35,79 @@ const handlePOST = withCSRFProtection(
       }
 
       // Increment download count (fire and forget)
-      supabase
-        .from("resources")
-        .update({ downloads: (resource.downloads || 0) + 1 })
-        .eq("id", id)
-        .then(
-          () => console.log("Download count updated"),
-          (err) => console.error("Failed to update download count:", err),
-        );
+      query(
+        `UPDATE resources SET downloads = $1 WHERE id = $2`,
+        [(resource.downloads || 0) + 1, id]
+      ).then(
+        () => console.log("Download count updated"),
+        (err) => console.error("Failed to update download count:", err),
+      );
 
-      // ✅ Extract file path from URL with proper typing
+      // ✅ Extract file path from URL
       const urlParts = resource.file_url.split("/");
       const bucketIndex = urlParts.findIndex(
         (part: string) => part === "resources",
       );
-      const filePath = urlParts.slice(bucketIndex + 1).join("/");
 
-      // ✅ Create signed URL with download disposition
-      const { data: signedUrlData, error: signedUrlError } =
-        await supabase.storage.from("resources").createSignedUrl(filePath, 60, {
-          download: resource.file_name || true, // Force download with filename
-        });
-
-      if (signedUrlError || !signedUrlData) {
-        console.error("Signed URL error:", signedUrlError);
+      if (bucketIndex === -1) {
         return NextResponse.json(
-          { error: "Failed to generate download link" },
-          { status: 500 },
+          { error: "Invalid file URL" },
+          { status: 400 },
         );
       }
 
-      return NextResponse.json({
-        url: signedUrlData.signedUrl,
-        fileName: resource.file_name || "resource",
+      const filePath = decodeURIComponent(
+        urlParts
+          .slice(bucketIndex + 1)
+          .join("/")
+          .split("?")[0]
+      );
+
+      // ✅ Download file from storage (using Supabase storage for now)
+      const supabaseStorage = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+      );
+
+      const { data: fileData, error: downloadError } = await supabaseStorage.storage
+        .from("resources")
+        .download(filePath);
+
+      if (downloadError || !fileData) {
+        console.error("Download error:", downloadError);
+
+        // Fallback: try to create signed URL
+        const { data: signedUrlData, error: signedUrlError } =
+          await supabaseStorage.storage.from("resources").createSignedUrl(filePath, 60, {
+            download: resource.file_name || true,
+          });
+
+        if (signedUrlError || !signedUrlData) {
+          return NextResponse.json(
+            { error: "Failed to download file" },
+            { status: 500 },
+          );
+        }
+
+        // Return signed URL as fallback
+        return NextResponse.json({
+          url: signedUrlData.signedUrl,
+          fileName: resource.file_name || "resource",
+        });
+      }
+
+      // ✅ Stream file directly to client
+      const fileName = resource.file_name || "resource.pdf";
+      const contentType = fileData.type || "application/pdf";
+
+      return new NextResponse(fileData, {
+        status: 200,
+        headers: {
+          "Content-Type": contentType,
+          "Content-Disposition": `attachment; filename="${fileName}"`,
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "private, max-age=0",
+        },
       });
     } catch (error) {
       console.error("[v0] Download Error:", error);

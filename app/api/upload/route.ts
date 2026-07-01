@@ -1,11 +1,11 @@
 // app/api/upload/route.ts
 import { type NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
 import { withAuth, withRateLimit } from "@/lib/api-utils";
 import {
   validateUploadedFile,
   generateSafeFilePath,
 } from "@/lib/file-validation";
+import { createClient } from "@supabase/supabase-js";
 
 /**
  * Secure file upload endpoint with validation
@@ -20,10 +20,10 @@ export async function POST(request: NextRequest) {
     return rateLimitResult.response!;
   }
 
-  return withAuth(async (userId, supabase) => {
+  return withAuth(async (userId, req) => {
     try {
       // Parse multipart form data
-      const formData = await request.formData();
+      const formData = await req.formData();
       const file = formData.get("file") as File | null;
       const fileType = formData.get("type") as string; // "resource" or "image"
 
@@ -55,7 +55,12 @@ export async function POST(request: NextRequest) {
       const filePath = generateSafeFilePath(userId, file.name, prefix);
 
       // ✅ Upload to Supabase Storage with proper permissions
-      const { data: uploadData, error: uploadError } = await supabase.storage
+      const supabaseStorage = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+      );
+
+      const { data: uploadData, error: uploadError } = await supabaseStorage.storage
         .from("resources")
         .upload(filePath, file, {
           cacheControl: "3600",
@@ -74,7 +79,7 @@ export async function POST(request: NextRequest) {
       // Get public URL
       const {
         data: { publicUrl },
-      } = supabase.storage.from("resources").getPublicUrl(filePath);
+      } = supabaseStorage.storage.from("resources").getPublicUrl(filePath);
 
       return NextResponse.json({
         success: true,
@@ -90,7 +95,7 @@ export async function POST(request: NextRequest) {
       console.error("[Upload] Unexpected error:", error);
       return NextResponse.json({ error: "Upload failed" }, { status: 500 });
     }
-  });
+  }, request);
 }
 
 /**
@@ -98,9 +103,9 @@ export async function POST(request: NextRequest) {
  * DELETE /api/upload?path=...
  */
 export async function DELETE(request: NextRequest) {
-  return withAuth(async (userId, supabase) => {
+  return withAuth(async (userId, req) => {
     try {
-      const { searchParams } = new URL(request.url);
+      const { searchParams } = new URL(req.url);
       const filePath = searchParams.get("path");
 
       if (!filePath) {
@@ -121,7 +126,12 @@ export async function DELETE(request: NextRequest) {
         );
       }
 
-      const { error } = await supabase.storage
+      const supabaseStorage = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+      );
+
+      const { error } = await supabaseStorage.storage
         .from("resources")
         .remove([filePath]);
 
@@ -138,5 +148,5 @@ export async function DELETE(request: NextRequest) {
       console.error("[Upload] Delete error:", error);
       return NextResponse.json({ error: "Delete failed" }, { status: 500 });
     }
-  });
+  }, request);
 }

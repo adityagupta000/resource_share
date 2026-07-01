@@ -1,4 +1,6 @@
-import { createClient } from "@/lib/supabase/server";
+import { requireAuth } from "@/lib/auth/middleware";
+import { query } from "@/lib/database/client";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { type NextRequest, NextResponse } from "next/server";
 import { withRateLimit } from "@/lib/api-utils";
 import { validateUUID } from "@/lib/authorization";
@@ -46,23 +48,16 @@ export async function GET(
     const { id } = await params;
     validateUUID(id);
 
-    const supabase = await createClient();
+    const user = await requireAuth(request);
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const resourceResult = await query(
+      `SELECT file_url, file_name, file_type FROM resources WHERE id = $1`,
+      [id]
+    );
 
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const resource = resourceResult.rows[0];
 
-    const { data: resource, error: resourceError } = await supabase
-      .from("resources")
-      .select("file_url, file_name, file_type")
-      .eq("id", id)
-      .single();
-
-    if (resourceError || !resource) {
+    if (!resource) {
       return NextResponse.json(
         { error: "Resource not found" },
         { status: 404 },
@@ -76,6 +71,11 @@ export async function GET(
         { status: 400 },
       );
     }
+
+    const supabase = createSupabaseClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    );
 
     const { data: fileData, error: downloadError } = await supabase.storage
       .from("resources")
