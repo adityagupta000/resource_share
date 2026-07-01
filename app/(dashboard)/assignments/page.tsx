@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
+import { getUser } from "@/lib/auth/server";
+import { query as dbQuery } from "@/lib/database/client";
 import { AssignmentList } from "@/components/assignments/assignment-list";
 import { AssignmentFilters } from "@/components/assignments/assignment-filters";
 import { AssignmentStats } from "@/components/assignments/assignment-stats";
@@ -14,37 +15,39 @@ async function AssignmentsContent({
   searchParams: Promise<{ status?: string; priority?: string }>;
 }) {
   const params = await searchParams;
-  const supabase = await createClient();
+  const { user } = await getUser();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  if (!user) return null;
 
-  let query = supabase
-    .from("assignments")
-    .select("*")
-    .eq("user_id", user?.id)
-    .order("due_date", { ascending: true });
+  // Build SQL query with filters
+  let sql = "SELECT * FROM assignments WHERE user_id = $1";
+  const queryParams: any[] = [user.id];
+  let paramIndex = 2;
 
   if (params.status) {
-    query = query.eq("status", params.status);
+    sql += ` AND status = $${paramIndex}`;
+    queryParams.push(params.status);
+    paramIndex++;
   }
   if (params.priority) {
-    query = query.eq("priority", params.priority);
+    sql += ` AND priority = $${paramIndex}`;
+    queryParams.push(params.priority);
+    paramIndex++;
   }
 
-  const { data: assignments } = await query;
+  sql += " ORDER BY due_date ASC";
+
+  const result = await dbQuery(sql, queryParams);
+  const assignments = result.rows;
 
   const stats = {
-    total: assignments?.length || 0,
-    pending: assignments?.filter((a) => a.status === "pending").length || 0,
-    inProgress:
-      assignments?.filter((a) => a.status === "in-progress").length || 0,
-    completed: assignments?.filter((a) => a.status === "completed").length || 0,
-    overdue:
-      assignments?.filter(
-        (a) => a.status !== "completed" && new Date(a.due_date) < new Date()
-      ).length || 0,
+    total: assignments.length,
+    pending: assignments.filter((a) => a.status === "pending").length,
+    inProgress: assignments.filter((a) => a.status === "in-progress").length,
+    completed: assignments.filter((a) => a.status === "completed").length,
+    overdue: assignments.filter(
+      (a) => a.status !== "completed" && new Date(a.due_date) < new Date()
+    ).length,
   };
 
   return (

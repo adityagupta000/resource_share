@@ -4,7 +4,6 @@ import type React from "react"
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { createClient } from "@/lib/supabase/client"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -33,32 +32,33 @@ export default function CreateAssignmentPage() {
     setError(null)
 
     try {
-      const supabase = createClient()
-
-      const {
-        data: { user },
-      } = await supabase.auth.getUser()
-
-      if (!user) {
-        throw new Error("You must be logged in to create an assignment")
-      }
-
       // Combine date and time
       const dueDateTime = new Date(`${formData.dueDate}T${formData.dueTime}:00`)
 
-      const { error: insertError } = await supabase.from("assignments").insert({
-        user_id: user.id,
-        title: formData.title,
-        subject: formData.subject || null,
-        description: formData.description || null,
-        due_date: dueDateTime.toISOString(),
-        priority: formData.priority,
-        status: "pending",
-      })
+      // Create assignment via API route (to be created)
+      const response = await fetch('/api/assignments', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          title: formData.title,
+          subject: formData.subject || null,
+          description: formData.description || null,
+          due_date: dueDateTime.toISOString(),
+          priority: formData.priority,
+          status: "pending",
+        }),
+      });
 
-      if (insertError) throw insertError
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || "Failed to create assignment");
+      }
 
       router.push("/assignments")
+      router.refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create assignment")
     } finally {
