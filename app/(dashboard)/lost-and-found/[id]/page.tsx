@@ -1,7 +1,8 @@
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Mail, MapPin, Clock, ChevronLeft } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { Mail, MapPin, Clock, ChevronLeft, Star } from "lucide-react";
+import { getUser } from "@/lib/auth/server";
+import { query } from "@/lib/database/client";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ClaimForm } from "@/components/lost-and-found/claim-form";
@@ -23,70 +24,84 @@ export default async function ItemDetailPage({
     notFound();
   }
 
-  const supabase = await createClient();
-
   // Get authenticated user
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user } = await getUser();
 
   if (!user) {
     notFound();
   }
 
   // Fetch item with profiles
-  const { data: item, error } = await supabase
-    .from("lost_items")
-    .select("*, profiles(name, profile_picture, email, reputation_score)")
-    .eq("id", itemId)
-    .single();
+  const itemResult = await query(
+    `SELECT
+      li.*,
+      p.name,
+      p.profile_picture,
+      p.email,
+      p.reputation_score
+    FROM lost_items li
+    LEFT JOIN profiles p ON li.user_id = p.id
+    WHERE li.id = $1`,
+    [itemId]
+  );
 
-  if (error || !item) {
+  const item = itemResult.rows[0];
+
+  if (!item) {
     notFound();
   }
 
   const isOwner = user.id === item.user_id;
 
   // Fetch messages for this item
-  const { data: messages } = await supabase
-    .from("item_messages")
-    .select("*, profiles(name, profile_picture)")
-    .eq("item_id", itemId)
-    .order("sent_at", { ascending: true });
+  const messagesResult = await query(
+    `SELECT
+      im.*,
+      p.name,
+      p.profile_picture
+    FROM item_messages im
+    LEFT JOIN profiles p ON im.sender_id = p.id
+    WHERE im.item_id = $1
+    ORDER BY im.sent_at ASC`,
+    [itemId]
+  );
 
-  // ============================================
-  // NEW: fetch claims on this item, but only when the current user
-  // is the owner — non-owners get nothing back here anyway due to
-  // RLS ("Users can view claims on their items"), so this check
-  // just avoids a pointless query for everyone else.
-  // ============================================
-  const claims = isOwner
-    ? (
-        await supabase
-          .from("claims")
-          .select("*, profiles(name, profile_picture)")
-          .eq("item_id", itemId)
-          .order("claimed_at", { ascending: false })
-      ).data
-    : null;
+  const messages = messagesResult.rows;
+
+  // Fetch claims on this item
+  const claimsResult = await query(
+    `SELECT
+      c.*,
+      p.name,
+      p.profile_picture
+    FROM claims c
+    LEFT JOIN profiles p ON c.claimer_id = p.id
+    WHERE c.item_id = $1
+    ORDER BY c.claimed_at DESC`,
+    [itemId]
+  );
+
+  const claims = claimsResult.rows;
+
+  // Check if current user has already claimed this item
+  const userClaim = claims?.find((c) => c.claimer_id === user.id);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-7xl mx-auto">
       {/* Back button */}
-      <Link
-        href="/lost-and-found"
-        className="flex items-center gap-2 text-primary hover:text-primary/80 transition-colors"
-      >
-        <ChevronLeft className="h-5 w-5" />
-        Back
-      </Link>
+      <Button asChild variant="ghost" className="gap-2 rounded-lg">
+        <Link href="/lost-and-found">
+          <ChevronLeft className="h-4 w-4" />
+          Back to Lost & Found
+        </Link>
+      </Button>
 
       <div className="grid gap-6 grid-cols-1 lg:grid-cols-3">
         {/* Main content */}
         <div className="lg:col-span-2 space-y-6">
           {/* Image */}
           {item.item_image_url && (
-            <Card className="rounded-xl border-2 border-sidebar-border overflow-hidden">
+            <Card className="rounded-xl border-border/50 bg-card/50 overflow-hidden">
               <img
                 src={item.item_image_url}
                 alt={item.title}
@@ -96,66 +111,73 @@ export default async function ItemDetailPage({
           )}
 
           {/* Details */}
-          <Card className="rounded-xl border-2 border-sidebar-border p-6">
-            <h1 className="text-3xl font-bold mb-4">{item.title}</h1>
-
-            <div className="mb-6">
-              <span
-                className={`inline-block rounded-full px-4 py-2 text-sm font-medium ${
-                  item.status === "lost"
-                    ? "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-100"
-                    : item.status === "found"
-                      ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-100"
-                      : "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-100"
-                }`}
-              >
-                {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
-              </span>
+          <Card className="rounded-xl border-border/50 bg-card/50 p-6">
+            <div className="flex items-start justify-between mb-6">
+              <div>
+                <h1 className="text-3xl font-bold mb-3">{item.title}</h1>
+                <div className="flex gap-2 flex-wrap">
+                  <span
+                    className={`inline-block rounded-full px-4 py-2 text-sm font-medium ${
+                      item.status === "lost"
+                        ? "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-200"
+                        : item.status === "found"
+                          ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-200"
+                          : "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
+                    }`}
+                  >
+                    {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
+                  </span>
+                  {item.category && (
+                    <span className="inline-block rounded-full px-4 py-2 text-sm font-medium bg-muted border border-border/50">
+                      {item.category}
+                    </span>
+                  )}
+                </div>
+              </div>
             </div>
 
-            <h2 className="font-semibold mb-2">Description</h2>
-            <p className="text-sidebar-foreground/70 mb-6">
-              {item.description}
-            </p>
+            <div className="space-y-4">
+              <div>
+                <h2 className="font-semibold text-lg mb-2">Description</h2>
+                <p className="text-muted-foreground whitespace-pre-wrap">
+                  {item.description}
+                </p>
+              </div>
 
-            <div className="grid gap-4 grid-cols-2 mb-6">
-              <div>
-                <p className="text-sm text-sidebar-foreground/60 mb-1">
-                  Location
-                </p>
-                <p className="font-semibold flex items-center gap-2">
-                  <MapPin className="h-4 w-4" />
-                  {item.location}
-                </p>
-              </div>
-              <div>
-                <p className="text-sm text-sidebar-foreground/60 mb-1">
-                  Date Posted
-                </p>
-                <p className="font-semibold flex items-center gap-2">
-                  <Clock className="h-4 w-4" />
-                  {new Date(item.created_at).toLocaleDateString()}
-                </p>
-              </div>
-              {item.reward_offered && (
-                <div className="col-span-2">
-                  <p className="text-sm text-sidebar-foreground/60 mb-1">
-                    Reward
-                  </p>
-                  <p className="font-semibold text-sidebar-primary">
-                    {item.reward_offered}
+              <div className="grid gap-4 sm:grid-cols-2 pt-4 border-t border-border/50">
+                <div className="space-y-1">
+                  <p className="text-sm text-muted-foreground">Location</p>
+                  <p className="font-medium flex items-center gap-2">
+                    <MapPin className="h-4 w-4 text-primary" />
+                    {item.location}
                   </p>
                 </div>
-              )}
+                <div className="space-y-1">
+                  <p className="text-sm text-muted-foreground">Date Posted</p>
+                  <p className="font-medium flex items-center gap-2">
+                    <Clock className="h-4 w-4 text-primary" />
+                    {new Date(item.created_at).toLocaleDateString()}
+                  </p>
+                </div>
+                {item.reward_offered && (
+                  <div className="col-span-2 space-y-1">
+                    <p className="text-sm text-muted-foreground">Reward Offered</p>
+                    <p className="font-semibold text-primary text-lg">
+                      {item.reward_offered}
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
           </Card>
 
           {/* Claims section — owner only */}
           {isOwner && claims && <ClaimsList claims={claims} />}
 
-          {/* Claim section — non-owners only (ClaimForm already
-              handles the isOwner case internally, kept as-is) */}
-          <ClaimForm itemId={itemId} isOwner={isOwner} />
+          {/* Claim section — non-owners only */}
+          {!isOwner && (
+            <ClaimForm itemId={itemId} isOwner={isOwner} userClaim={userClaim} />
+          )}
 
           {/* Messages Section */}
           <ItemMessages
@@ -169,39 +191,49 @@ export default async function ItemDetailPage({
         {/* Sidebar */}
         <div className="space-y-6">
           {/* Owner info */}
-          <Card className="rounded-xl border-2 border-sidebar-border p-6">
-            <h3 className="font-bold mb-4">Item Owner</h3>
+          <Card className="rounded-xl border-border/50 bg-card/50 p-6">
+            <h3 className="font-bold text-lg mb-4">Posted By</h3>
             {item.profiles && (
-              <div className="space-y-3">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-sidebar-primary text-lg font-bold text-sidebar-primary-foreground">
+              <div className="space-y-4">
+                <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/30 border border-border/50">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-lg font-bold text-primary">
                     {item.profiles.name?.charAt(0).toUpperCase() || "U"}
                   </div>
-                  <div>
-                    <p className="font-semibold">{item.profiles.name}</p>
-                    <p className="text-xs text-sidebar-foreground/60">
-                      Reputation: {item.profiles.reputation_score || 0}
-                    </p>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold truncate">{item.profiles.name}</p>
+                    <div className="flex items-center gap-1 text-xs text-muted-foreground mt-0.5">
+                      <Star className="h-3 w-3 fill-primary text-primary" />
+                      <span>Reputation: {item.profiles.reputation_score || 0}</span>
+                    </div>
                   </div>
                 </div>
-                <Button
-                  variant="outline"
-                  className="w-full gap-2 rounded-lg border-2 border-sidebar-border bg-transparent"
-                >
-                  <Mail className="h-4 w-4" />
-                  Contact Owner
-                </Button>
+                {!isOwner && (
+                  <Button
+                    variant="outline"
+                    className="w-full gap-2 rounded-lg"
+                  >
+                    <Mail className="h-4 w-4" />
+                    Contact Owner
+                  </Button>
+                )}
               </div>
             )}
           </Card>
 
-          {/* Category */}
-          <Card className="rounded-xl border-2 border-sidebar-border p-6">
-            <h3 className="font-bold mb-3">Item Category</h3>
-            <p className="text-sm text-sidebar-foreground/70">
-              Category: <span className="font-semibold">{item.category}</span>
-            </p>
-          </Card>
+          {/* Quick Info */}
+          {item.date_lost && (
+            <Card className="rounded-xl border-border/50 bg-card/50 p-6">
+              <h3 className="font-bold text-lg mb-3">Additional Info</h3>
+              <div className="space-y-2 text-sm">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Date Lost</span>
+                  <span className="font-medium">
+                    {new Date(item.date_lost).toLocaleDateString()}
+                  </span>
+                </div>
+              </div>
+            </Card>
+          )}
         </div>
       </div>
     </div>

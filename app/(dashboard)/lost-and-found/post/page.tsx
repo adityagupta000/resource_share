@@ -9,7 +9,8 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Upload, ArrowLeft, Loader2 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { getUser } from "@/lib/auth/client";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { fetchWithCSRF } from "@/lib/csrf"; // <-- ADDED: same helper claim-form.tsx and profile-form.tsx already use
 import {
   Select,
@@ -44,15 +45,17 @@ export default function PostItemPage() {
       // Image → Supabase Storage stays client-side and unchanged.
       // Storage isn't part of the Next.js Data Cache, so this was
       // never the source of the delay.
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      const { user } = await getUser();
 
       if (!user) {
         router.push("/auth/login");
         return;
       }
+
+      const supabase = createSupabaseClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+      );
 
       const fileName = `lost-items/${user.id}/${Date.now()}-${file.name}`;
       const { error: uploadError, data } = await supabase.storage
