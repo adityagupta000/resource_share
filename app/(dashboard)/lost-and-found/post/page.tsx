@@ -52,23 +52,12 @@ export default function PostItemPage() {
         return;
       }
 
-      const supabase = createSupabaseClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-      );
+      // Upload to local storage
+      const { uploadFile } = await import('@/lib/storage/client');
 
-      const fileName = `lost-items/${user.id}/${Date.now()}-${file.name}`;
-      const { error: uploadError, data } = await supabase.storage
-        .from("resources")
-        .upload(fileName, file, { cacheControl: "3600", upsert: true });
+      const uploadResult = await uploadFile(file, 'image');
 
-      if (uploadError) throw uploadError;
-
-      const {
-        data: { publicUrl },
-      } = supabase.storage.from("resources").getPublicUrl(fileName);
-
-      setImageUrl(publicUrl);
+      setImageUrl(uploadResult.publicUrl);
     } catch (err) {
       console.error("Error uploading image:", err);
       alert("Failed to upload image");

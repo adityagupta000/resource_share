@@ -88,32 +88,14 @@ export default function UploadResourcePage() {
       let fileUrl = "";
       let fileName = "";
 
-      // File → Supabase Storage stays client-side and unchanged.
-      // Storage isn't part of the Next.js Data Cache, so this was
-      // never the source of the delay.
+      // Upload file to local storage
       if (file) {
-        const supabase = createSupabaseClient(
-          process.env.NEXT_PUBLIC_SUPABASE_URL!,
-          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-        );
+        const { uploadFile } = await import('@/lib/storage/client');
 
-        fileName = `${Date.now()}-${file.name}`;
-        const filePath = `resources/${user.id}/${fileName}`;
+        const uploadResult = await uploadFile(file, 'resource');
 
-        const { data: uploadData, error: uploadError } = await supabase.storage
-          .from("resources")
-          .upload(filePath, file, {
-            cacheControl: "3600",
-            upsert: false,
-          });
-
-        if (uploadError)
-          throw new Error(`Upload failed: ${uploadError.message}`);
-
-        const { data } = supabase.storage
-          .from("resources")
-          .getPublicUrl(filePath);
-        fileUrl = data.publicUrl;
+        fileUrl = uploadResult.publicUrl;
+        fileName = uploadResult.fileName;
       }
 
       // ============================================

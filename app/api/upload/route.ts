@@ -1,14 +1,23 @@
-// app/api/upload/route.ts
+/**
+ * Local File Upload API
+ * Replaces Supabase Storage with local filesystem storage
+ * POST /api/upload - Upload file
+ * DELETE /api/upload?path=... - Delete file
+ */
+
 import { type NextRequest, NextResponse } from "next/server";
 import { withAuth, withRateLimit } from "@/lib/api-utils";
+import { validateUploadedFile } from "@/lib/file-validation";
 import {
-  validateUploadedFile,
-  generateSafeFilePath,
-} from "@/lib/file-validation";
-import { createClient } from "@supabase/supabase-js";
+  uploadFile,
+  deleteFile,
+  validateFileType,
+  validateFileSize,
+  isAllowedExtension
+} from "@/lib/storage/local";
 
 /**
- * Secure file upload endpoint with validation
+ * Upload file to local storage
  * POST /api/upload
  */
 export async function POST(request: NextRequest) {
@@ -34,10 +43,36 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      // ✅ CRITICAL: Server-side file validation
+      // Validate file type
+      const category = fileType === "image" ? "image" : "document";
+      if (!validateFileType(file.type, category)) {
+        return NextResponse.json(
+          { error: `Invalid file type. Allowed: ${category === 'image' ? 'images' : 'documents'}` },
+          { status: 400 }
+        );
+      }
+
+      // Validate file extension
+      if (!isAllowedExtension(file.name, category)) {
+        return NextResponse.json(
+          { error: "File extension not allowed" },
+          { status: 400 }
+        );
+      }
+
+      // Validate file size (10MB for images, 50MB for documents)
+      const maxSize = fileType === "image" ? 10 : 50;
+      if (!validateFileSize(file.size, maxSize)) {
+        return NextResponse.json(
+          { error: `File too large. Max size: ${maxSize}MB` },
+          { status: 400 }
+        );
+      }
+
+      // Server-side file validation
       const validationOptions = {
         allowImages: fileType === "image",
-        maxSize: fileType === "image" ? 10 * 1024 * 1024 : 50 * 1024 * 1024, // 10MB images, 50MB docs
+        maxSize: maxSize * 1024 * 1024,
         verifySignature: true,
       };
 
@@ -50,36 +85,20 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      // ✅ Generate safe file path (prevents path traversal)
-      const prefix = fileType === "image" ? "lost-items" : "resources";
-      const filePath = generateSafeFilePath(userId, file.name, prefix);
+      // Convert File to Buffer
+      const arrayBuffer = await file.arrayBuffer();
+      const buffer = Buffer.from(arrayBuffer);
 
-      // ✅ Upload to Supabase Storage with proper permissions
-      const supabaseStorage = createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+      // Determine storage category
+      const storageCategory = fileType === "image" ? "lost-items" : "resources";
+
+      // Upload to local storage
+      const { path: filePath, url: publicUrl } = await uploadFile(
+        buffer,
+        file.name,
+        storageCategory,
+        userId
       );
-
-      const { data: uploadData, error: uploadError } = await supabaseStorage.storage
-        .from("resources")
-        .upload(filePath, file, {
-          cacheControl: "3600",
-          upsert: false, // Prevent overwriting
-          contentType: file.type,
-        });
-
-      if (uploadError) {
-        console.error("[Upload] Storage error:", uploadError);
-        return NextResponse.json(
-          { error: "Failed to upload file to storage" },
-          { status: 500 }
-        );
-      }
-
-      // Get public URL
-      const {
-        data: { publicUrl },
-      } = supabaseStorage.storage.from("resources").getPublicUrl(filePath);
 
       return NextResponse.json({
         success: true,
@@ -93,7 +112,10 @@ export async function POST(request: NextRequest) {
       });
     } catch (error: any) {
       console.error("[Upload] Unexpected error:", error);
-      return NextResponse.json({ error: "Upload failed" }, { status: 500 });
+      return NextResponse.json(
+        { error: "Upload failed: " + error.message },
+        { status: 500 }
+      );
     }
   }, request);
 }
@@ -115,10 +137,12 @@ export async function DELETE(request: NextRequest) {
         );
       }
 
+      // Security: Ensure file belongs to user
       if (!filePath.includes(userId)) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
 
+      // Security: Prevent path traversal
       if (filePath.includes("..") || filePath.includes("//")) {
         return NextResponse.json(
           { error: "Invalid file path" },
@@ -126,27 +150,16 @@ export async function DELETE(request: NextRequest) {
         );
       }
 
-      const supabaseStorage = createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-      );
-
-      const { error } = await supabaseStorage.storage
-        .from("resources")
-        .remove([filePath]);
-
-      if (error) {
-        console.error("[Upload] Delete error:", error);
-        return NextResponse.json(
-          { error: "Failed to delete file" },
-          { status: 500 }
-        );
-      }
+      // Delete from local storage
+      await deleteFile(filePath);
 
       return NextResponse.json({ success: true });
     } catch (error: any) {
       console.error("[Upload] Delete error:", error);
-      return NextResponse.json({ error: "Delete failed" }, { status: 500 });
+      return NextResponse.json(
+        { error: "Delete failed: " + error.message },
+        { status: 500 }
+      );
     }
   }, request);
 }
