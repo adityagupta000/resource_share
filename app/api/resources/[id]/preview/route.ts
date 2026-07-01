@@ -64,8 +64,14 @@ export async function GET(
 
     const fileName = sanitizeFileName(resource.file_name || "resource.pdf");
 
+    // Convert Buffer to ArrayBuffer for NextResponse
+    const arrayBuffer = fileBuffer.buffer.slice(
+      fileBuffer.byteOffset,
+      fileBuffer.byteOffset + fileBuffer.byteLength
+    );
+
     // Return PDF for inline viewing
-    return new NextResponse(fileBuffer, {
+    return new NextResponse(arrayBuffer, {
       status: 200,
       headers: {
         "Content-Type": contentType,
