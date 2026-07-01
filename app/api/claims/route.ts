@@ -32,7 +32,8 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
       );
     }
 
-    // ✅ Fetch item to verify user is not the owner
+    // Fetch item to verify user is not the owner, and to get the
+    // owner's id so we know who the opening message goes to.
     const { data: item, error: itemError } = await supabase
       .from("lost_items")
       .select("user_id")
@@ -43,7 +44,7 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
       return NextResponse.json({ error: "Item not found" }, { status: 404 });
     }
 
-    // ✅ Prevent users from claiming their own items
+    // Prevent users from claiming their own items
     if (item.user_id === user.id) {
       return NextResponse.json(
         { error: "You cannot claim your own item" },
@@ -65,9 +66,35 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
 
     if (claimError) throw claimError;
 
+    // ============================================
+    // NEW: auto-send an opening message from the claimer to the
+    // item owner, so the claim shows up in the Messages thread
+    // immediately instead of sitting invisibly in the claims table.
+    // If this insert fails for some reason, we don't fail the whole
+    // request — the claim itself already succeeded, so we just log
+    // it and move on rather than rolling back a successful claim.
+    // ============================================
+    const { error: messageError } = await supabase
+      .from("item_messages")
+      .insert({
+        item_id,
+        sender_id: user.id,
+        receiver_id: item.user_id,
+        message_text: `Claim submitted: "${claim_description.trim()}"`,
+      });
+
+    if (messageError) {
+      console.error(
+        "[API] Failed to create opening message for claim:",
+        messageError,
+      );
+    }
+
     // Revalidate cache
     revalidateTag(CACHE_TAGS.LOST_ITEMS, {});
     revalidateTag(`lost-item-${item_id}`, {});
+    revalidateTag(CACHE_TAGS.CLAIMS, {});
+    revalidateTag(`claims-${user.id}`, {});
 
     return NextResponse.json(claim, { status: 201 });
   } catch (error: any) {
