@@ -60,14 +60,11 @@ const handlePOST = withCSRFProtection(
       const fileName = resource.file_name || "resource.pdf";
       const contentType = resource.file_type || getMimeType(fileName);
 
-      // Convert Buffer to ArrayBuffer for NextResponse
-      const arrayBuffer = fileBuffer.buffer.slice(
-        fileBuffer.byteOffset,
-        fileBuffer.byteOffset + fileBuffer.byteLength
-      );
+      // Convert Buffer to Uint8Array (compatible with NextResponse)
+      const uint8Array = new Uint8Array(fileBuffer);
 
       // Stream file directly to client
-      return new NextResponse(arrayBuffer, {
+      return new NextResponse(uint8Array, {
         status: 200,
         headers: {
           "Content-Type": contentType,
