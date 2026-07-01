@@ -1,99 +1,177 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import { useRouter } from "next/navigation"
-import { createClient } from "@/lib/supabase/client"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Textarea } from "@/components/ui/textarea"
-import { Loader2, Send, MessageSquare } from "lucide-react"
-import type { ItemMessage } from "@/lib/types"
-import { format } from "date-fns"
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Loader2, Send, MessageSquare } from "lucide-react";
+import type { ItemMessage } from "@/lib/types";
+import { format } from "date-fns";
 
 interface ItemMessagesProps {
-  itemId: string
-  itemOwnerId: string
-  messages: (ItemMessage & { profiles?: { name: string; profile_picture: string | null } })[]
-  userId?: string
+  itemId: string;
+  itemOwnerId: string;
+  messages: (ItemMessage & {
+    profiles?: { name: string; profile_picture: string | null };
+  })[];
+  userId?: string;
 }
 
-export function ItemMessages({ itemId, itemOwnerId, messages, userId }: ItemMessagesProps) {
-  const router = useRouter()
-  const [messageText, setMessageText] = useState("")
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+export function ItemMessages({
+  itemId,
+  itemOwnerId,
+  messages,
+  userId,
+}: ItemMessagesProps) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [messageText, setMessageText] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Optimistic local copy so a sent message shows immediately,
+  // instead of waiting on router.refresh() with zero feedback.
+  const [localMessages, setLocalMessages] = useState(messages);
+
+  const isOwner = userId === itemOwnerId;
+
+  // ============================================
+  // FIX: the item owner previously had NO way to reply at all —
+  // only non-owners got a compose box. Now we figure out who the
+  // "other party" in the conversation is:
+  //   - for a non-owner, it's always the item owner
+  //   - for the owner, it's whoever most recently messaged them
+  //     about this item (since an item can have multiple claimers,
+  //     each with their own thread with the owner)
+  // ============================================
+  const otherPartyId = isOwner
+    ? [...localMessages].reverse().find((m) => m.sender_id !== itemOwnerId)
+        ?.sender_id
+    : itemOwnerId;
+
+  const otherPartyName = isOwner
+    ? [...localMessages].reverse().find((m) => m.sender_id !== itemOwnerId)
+        ?.profiles?.name
+    : undefined;
+
+  const canReply = Boolean(userId && otherPartyId);
 
   const handleSendMessage = async () => {
-    if (!userId || !messageText.trim()) return
+    if (!userId || !otherPartyId || !messageText.trim()) return;
 
-    setIsSubmitting(true)
-    setError(null)
+    setIsSubmitting(true);
+    setError(null);
+
+    const text = messageText.trim();
 
     try {
-      const supabase = createClient()
+      const supabase = createClient();
 
-      const { error: insertError } = await supabase.from("item_messages").insert({
-        item_id: itemId,
-        sender_id: userId,
-        receiver_id: itemOwnerId,
-        message_text: messageText.trim(),
-      })
+      const { data, error: insertError } = await supabase
+        .from("item_messages")
+        .insert({
+          item_id: itemId,
+          sender_id: userId,
+          receiver_id: otherPartyId,
+          message_text: text,
+        })
+        .select("*, profiles(name, profile_picture)")
+        .single();
 
-      if (insertError) throw insertError
+      if (insertError) throw insertError;
 
-      setMessageText("")
-      router.refresh()
+      // Show it in the thread immediately — this is the fix for
+      // "I sent a message and nothing happened": previously there
+      // was no toast and no optimistic update, so a successful send
+      // looked identical to a failed one until router.refresh()
+      // finished (or silently didn't, if the route was stale).
+      if (data) {
+        setLocalMessages((prev) => [...prev, data as any]);
+      }
+
+      setMessageText("");
+      toast({
+        title: "Message sent",
+        description: "Your message has been delivered.",
+      });
+
+      router.refresh();
     } catch (err) {
-      console.error("[v0] Error sending message:", err)
-      setError(err instanceof Error ? err.message : "Failed to send message")
+      console.error("[v0] Error sending message:", err);
+      const msg = err instanceof Error ? err.message : "Failed to send message";
+      setError(msg);
+      toast({
+        title: "Message not sent",
+        description: msg,
+        variant: "destructive",
+      });
     } finally {
-      setIsSubmitting(false)
+      setIsSubmitting(false);
     }
-  }
+  };
 
   return (
     <Card className="rounded-xl border-border/50 bg-card/50">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <MessageSquare className="h-5 w-5" />
-          Messages ({messages.length})
+          Messages ({localMessages.length})
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Messages List */}
         <div className="max-h-96 overflow-y-auto space-y-3 p-3 bg-background/30 rounded-lg">
-          {messages.length === 0 ? (
+          {localMessages.length === 0 ? (
             <p className="text-center text-muted-foreground py-8 text-sm">
               No messages yet. Be the first to message the owner!
             </p>
           ) : (
-            messages.map((msg) => (
+            localMessages.map((msg) => (
               <div
                 key={msg.id}
                 className={`rounded-lg p-3 ${
-                  msg.sender_id === userId ? "bg-primary/10 ml-8" : "bg-background/50 mr-8"
+                  msg.sender_id === userId
+                    ? "bg-primary/10 ml-8"
+                    : "bg-background/50 mr-8"
                 }`}
               >
                 <div className="flex items-center justify-between mb-2">
-                  <p className="font-medium text-sm">{msg.profiles?.name || "Anonymous"}</p>
-                  <span className="text-xs text-muted-foreground">{format(new Date(msg.sent_at), "MMM d, HH:mm")}</span>
+                  <p className="font-medium text-sm">
+                    {msg.profiles?.name || "Anonymous"}
+                  </p>
+                  <span className="text-xs text-muted-foreground">
+                    {format(new Date(msg.sent_at), "MMM d, HH:mm")}
+                  </span>
                 </div>
-                <p className="text-sm text-muted-foreground break-words">{msg.message_text}</p>
+                <p className="text-sm text-muted-foreground break-words">
+                  {msg.message_text}
+                </p>
               </div>
             ))
           )}
         </div>
 
         {/* Send Message Form */}
-        {userId && userId !== itemOwnerId ? (
+        {canReply ? (
           <div className="space-y-3 pt-4 border-t border-border/50">
+            {isOwner && otherPartyName && (
+              <p className="text-xs text-muted-foreground">
+                Replying to {otherPartyName}
+              </p>
+            )}
             {error && (
               <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive border border-destructive/20">
                 {error}
               </div>
             )}
             <Textarea
-              placeholder="Send a message to the item owner..."
+              placeholder={
+                isOwner
+                  ? "Reply to this claimer..."
+                  : "Send a message to the item owner..."
+              }
               value={messageText}
               onChange={(e) => setMessageText(e.target.value)}
               rows={3}
@@ -118,9 +196,13 @@ export function ItemMessages({ itemId, itemOwnerId, messages, userId }: ItemMess
               )}
             </Button>
           </div>
-        ) : userId === itemOwnerId ? (
+        ) : isOwner ? (
           <div className="pt-4 border-t border-border/50 bg-muted/20 p-3 rounded-lg text-sm text-muted-foreground text-center">
-            This is your item. Messages from others will appear here.
+            No one has messaged you about this item yet.
+          </div>
+        ) : userId ? (
+          <div className="pt-4 border-t border-border/50 bg-muted/20 p-3 rounded-lg text-sm text-muted-foreground text-center">
+            Unable to determine recipient. Try refreshing the page.
           </div>
         ) : (
           <div className="pt-4 border-t border-border/50 bg-muted/20 p-3 rounded-lg text-sm text-muted-foreground text-center">
@@ -132,5 +214,5 @@ export function ItemMessages({ itemId, itemOwnerId, messages, userId }: ItemMess
         )}
       </CardContent>
     </Card>
-  )
+  );
 }
