@@ -73,7 +73,9 @@ export async function GET(request: NextRequest) {
     );
 
     // Create response with redirect
-    const response = NextResponse.redirect(new URL('/dashboard', request.url));
+    // Use APP_URL to avoid 0.0.0.0 in redirect
+    const appUrl = process.env.APP_URL || 'http://localhost:3000';
+    const response = NextResponse.redirect(`${appUrl}/dashboard`);
 
     // Set session cookie
     setSessionCookie(response, jwt);
