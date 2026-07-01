@@ -1,66 +1,68 @@
-# Environment files
-.env
-.env.local
-.env.*.local
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
-# Dependencies
-node_modules/
+# dependencies
+/node_modules
+/.pnp
+.pnp.js
+.yarn/install-state.gz
 
-# Next.js
-.next/
-out/
+# testing
+/coverage
 
-# Build
-build/
-dist/
+# next.js
+/.next/
+/out/
 
-# Vercel
-.vercel/
+# production
+/build
 
-# Logs
-*.log
+# misc
+.DS_Store
+*.pem
+
+# debug
 npm-debug.log*
 yarn-debug.log*
-pnpm-debug.log*
+yarn-error.log*
 
-# Database backups
-*.backup
+# local env files
+.env*.local
+.env  # Don't commit actual .env (use .env.example for reference)
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# Supabase (legacy - no longer used)
+/supabase/.branches
+/supabase/.temp
+/supabase/docker
+/supabase/postgres.15.1.117.sql
+
+# Database
 *.sql
-
-# Secrets
-secret.txt
-
-# Test reports
-test-results/
-test-reports/
-coverage/
-.nyc_output/
-
-# Supabase local files
-supabase/.temp/
-supabase/.branches/
-
-# OS files
-.DS_Store
-Thumbs.db
+!database/init/*.sql
+/database/backups/*.gz
 
 # IDE
 .vscode/
 .idea/
+*.swp
+*.swo
+*~
 
-# TypeScript
-*.tsbuildinfo
+# Logs
+logs/
+*.log
 
-# SWC cache
-.swc/
+# OS
+Thumbs.db
 
-# Python cache
-__pycache__/
-*.pyc
-
-# Playwright
-playwright-report/
-
-# docs
-*.py
-*.pdf
+# Test
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
