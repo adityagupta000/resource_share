@@ -2,14 +2,11 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { withAuth } from "@/lib/api-utils";
-import { withCSRFProtection } from "@/lib/csrf.server"; // ✅ Use .server
+import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
-import {
-  verifyAssignmentOwnership,
-  AuthorizationError,
-  validateUUID,
-} from "@/lib/authorization";
+import { validateUUID } from "@/lib/authorization";
+import { query } from "@/lib/database/client";
 
 // PATCH /api/assignments/:id - Update assignment (CSRF Protected)
 const handlePATCH = withCSRFProtection(
@@ -19,12 +16,11 @@ const handlePATCH = withCSRFProtection(
   ) => {
     const { id } = await params;
 
-    return withAuth(async (userId, supabase) => {
+    return withAuth(async (userId, req) => {
       try {
         validateUUID(id);
-        await verifyAssignmentOwnership(supabase, userId, id);
 
-        const body = await request.json();
+        const body = await req.json();
 
         // Validate input
         if (
@@ -47,38 +43,80 @@ const handlePATCH = withCSRFProtection(
           );
         }
 
-        const { data, error } = await supabase
-          .from("assignments")
-          .update(body)
-          .eq("id", id)
-          .select()
-          .single();
+        // Build dynamic UPDATE query
+        const fields: string[] = [];
+        const values: any[] = [];
+        let paramIndex = 1;
 
-        if (error) throw error;
+        if (body.title !== undefined) {
+          fields.push(`title = $${paramIndex++}`);
+          values.push(body.title);
+        }
+        if (body.subject !== undefined) {
+          fields.push(`subject = $${paramIndex++}`);
+          values.push(body.subject);
+        }
+        if (body.description !== undefined) {
+          fields.push(`description = $${paramIndex++}`);
+          values.push(body.description);
+        }
+        if (body.due_date !== undefined) {
+          fields.push(`due_date = $${paramIndex++}`);
+          values.push(body.due_date);
+        }
+        if (body.status !== undefined) {
+          fields.push(`status = $${paramIndex++}`);
+          values.push(body.status);
+        }
+        if (body.priority !== undefined) {
+          fields.push(`priority = $${paramIndex++}`);
+          values.push(body.priority);
+        }
 
-        revalidateTag(CACHE_TAGS.ASSIGNMENTS, {});
-        revalidateTag(`assignments-${userId}`, {});
-        revalidateTag(`dashboard-${userId}`, {});
+        if (fields.length === 0) {
+          return NextResponse.json(
+            { error: "No fields to update" },
+            { status: 400 }
+          );
+        }
 
-        return NextResponse.json({ success: true, data });
-      } catch (error) {
-        if (error instanceof AuthorizationError) {
+        fields.push(`updated_at = NOW()`);
+        values.push(id, userId);
+
+        const result = await query(
+          `UPDATE assignments
+           SET ${fields.join(', ')}
+           WHERE id = $${paramIndex++} AND user_id = $${paramIndex++}
+           RETURNING *`,
+          values
+        );
+
+        if (result.rows.length === 0) {
           return NextResponse.json(
             { error: "Assignment not found or access denied" },
             { status: 404 },
           );
         }
 
+        revalidateTag(CACHE_TAGS.ASSIGNMENTS, {});
+        revalidateTag(`assignments-${userId}`, {});
+        revalidateTag(`dashboard-${userId}`, {});
+
+        return NextResponse.json({ success: true, data: result.rows[0] });
+      } catch (error) {
         console.error("[API] Assignment update error:", error);
         return NextResponse.json(
           { error: "Failed to update assignment" },
           { status: 500 },
         );
       }
-    });
+    }, request);
   },
 );
 
+export { handlePATCH as PATCH };
+
+// DELETE /api/assignments/:id - Delete assignment (CSRF Protected)
 const handleDELETE = withCSRFProtection(
   async (
     request: NextRequest,
@@ -86,17 +124,21 @@ const handleDELETE = withCSRFProtection(
   ) => {
     const { id } = await params;
 
-    return withAuth(async (userId, supabase) => {
+    return withAuth(async (userId, req) => {
       try {
         validateUUID(id);
-        await verifyAssignmentOwnership(supabase, userId, id);
 
-        const { error } = await supabase
-          .from("assignments")
-          .delete()
-          .eq("id", id);
+        const result = await query(
+          "DELETE FROM assignments WHERE id = $1 AND user_id = $2 RETURNING id",
+          [id, userId]
+        );
 
-        if (error) throw error;
+        if (result.rows.length === 0) {
+          return NextResponse.json(
+            { error: "Assignment not found or access denied" },
+            { status: 404 },
+          );
+        }
 
         revalidateTag(CACHE_TAGS.ASSIGNMENTS, {});
         revalidateTag(`assignments-${userId}`, {});
@@ -104,21 +146,48 @@ const handleDELETE = withCSRFProtection(
 
         return NextResponse.json({ success: true });
       } catch (error) {
-        if (error instanceof AuthorizationError) {
-          return NextResponse.json(
-            { error: "Assignment not found or access denied" },
-            { status: 404 },
-          );
-        }
-
         console.error("[API] Assignment delete error:", error);
         return NextResponse.json(
           { error: "Failed to delete assignment" },
           { status: 500 },
         );
       }
-    });
+    }, request);
   },
 );
 
-export { handlePATCH as PATCH, handleDELETE as DELETE };
+export { handleDELETE as DELETE };
+
+// GET /api/assignments/:id - Get single assignment
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { id } = await params;
+
+  return withAuth(async (userId, req) => {
+    try {
+      validateUUID(id);
+
+      const result = await query(
+        "SELECT * FROM assignments WHERE id = $1 AND user_id = $2",
+        [id, userId]
+      );
+
+      if (result.rows.length === 0) {
+        return NextResponse.json(
+          { error: "Assignment not found" },
+          { status: 404 }
+        );
+      }
+
+      return NextResponse.json({ data: result.rows[0] }, { status: 200 });
+    } catch (error) {
+      console.error("[API] Assignment fetch error:", error);
+      return NextResponse.json(
+        { error: "Failed to fetch assignment" },
+        { status: 500 },
+      );
+    }
+  }, request);
+}
