@@ -3,7 +3,7 @@ import { query } from "@/lib/database/client";
 import { type NextRequest, NextResponse } from "next/server";
 import { withCSRFProtection } from "@/lib/csrf.server";
 import { withRateLimit } from "@/lib/api-utils";
-import { createClient } from "@supabase/supabase-js";
+import { extractFilePathFromUrl, readFileFromStorage, getMimeType } from "@/lib/storage/server";
 
 const handlePOST = withCSRFProtection(
   async (
@@ -21,7 +21,7 @@ const handlePOST = withCSRFProtection(
 
       // Fetch resource
       const resourceResult = await query(
-        `SELECT file_url, file_name, downloads FROM resources WHERE id = $1`,
+        `SELECT file_url, file_name, file_type, downloads FROM resources WHERE id = $1`,
         [id]
       );
 
@@ -39,80 +39,42 @@ const handlePOST = withCSRFProtection(
         `UPDATE resources SET downloads = $1 WHERE id = $2`,
         [(resource.downloads || 0) + 1, id]
       ).then(
-        () => console.log("Download count updated"),
+        () => console.log("Download count updated for resource", id),
         (err) => console.error("Failed to update download count:", err),
       );
 
-      // ✅ Extract file path from URL
-      const urlParts = resource.file_url.split("/");
-      const bucketIndex = urlParts.findIndex(
-        (part: string) => part === "resources",
-      );
-
-      if (bucketIndex === -1) {
+      // Extract file path from URL
+      const filePath = extractFilePathFromUrl(resource.file_url);
+      if (!filePath) {
+        console.error("Invalid file URL:", resource.file_url);
         return NextResponse.json(
-          { error: "Invalid file URL" },
+          { error: "Invalid file URL format" },
           { status: 400 },
         );
       }
 
-      const filePath = decodeURIComponent(
-        urlParts
-          .slice(bucketIndex + 1)
-          .join("/")
-          .split("?")[0]
-      );
+      // Read file from local storage
+      const fileBuffer = await readFileFromStorage(filePath);
 
-      // ✅ Download file from storage (using Supabase storage for now)
-      const supabaseStorage = createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-      );
-
-      const { data: fileData, error: downloadError } = await supabaseStorage.storage
-        .from("resources")
-        .download(filePath);
-
-      if (downloadError || !fileData) {
-        console.error("Download error:", downloadError);
-
-        // Fallback: try to create signed URL
-        const { data: signedUrlData, error: signedUrlError } =
-          await supabaseStorage.storage.from("resources").createSignedUrl(filePath, 60, {
-            download: resource.file_name || true,
-          });
-
-        if (signedUrlError || !signedUrlData) {
-          return NextResponse.json(
-            { error: "Failed to download file" },
-            { status: 500 },
-          );
-        }
-
-        // Return signed URL as fallback
-        return NextResponse.json({
-          url: signedUrlData.signedUrl,
-          fileName: resource.file_name || "resource",
-        });
-      }
-
-      // ✅ Stream file directly to client
+      // Determine content type
       const fileName = resource.file_name || "resource.pdf";
-      const contentType = fileData.type || "application/pdf";
+      const contentType = resource.file_type || getMimeType(fileName);
 
-      return new NextResponse(fileData, {
+      // Stream file directly to client
+      return new NextResponse(fileBuffer, {
         status: 200,
         headers: {
           "Content-Type": contentType,
           "Content-Disposition": `attachment; filename="${fileName}"`,
+          "Content-Length": fileBuffer.length.toString(),
           "X-Content-Type-Options": "nosniff",
-          "Cache-Control": "private, max-age=0",
+          "Cache-Control": "private, max-age=0, no-cache, no-store, must-revalidate",
         },
       });
     } catch (error) {
-      console.error("[v0] Download Error:", error);
+      console.error("[Download Error]:", error);
       return NextResponse.json(
-        { error: "Failed to process download" },
+        { error: error instanceof Error ? error.message : "Failed to process download" },
         { status: 500 },
       );
     }

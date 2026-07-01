@@ -1,35 +1,9 @@
 import { requireAuth } from "@/lib/auth/middleware";
 import { query } from "@/lib/database/client";
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { type NextRequest, NextResponse } from "next/server";
 import { withRateLimit } from "@/lib/api-utils";
 import { validateUUID } from "@/lib/authorization";
-
-function extractResourceFilePath(fileUrl: string): string | null {
-  try {
-    const urlParts = fileUrl.split("/");
-    const bucketIndex = urlParts.findIndex((part) => part === "resources");
-
-    if (bucketIndex === -1) {
-      return null;
-    }
-
-    const path = decodeURIComponent(
-      urlParts
-        .slice(bucketIndex + 1)
-        .join("/")
-        .split("?")[0],
-    );
-
-    if (!path || path.startsWith("/") || path.includes("..")) {
-      return null;
-    }
-
-    return path;
-  } catch {
-    return null;
-  }
-}
+import { extractFilePathFromUrl, readFileFromStorage, getMimeType } from "@/lib/storage/server";
 
 function sanitizeFileName(fileName: string): string {
   return fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -64,33 +38,23 @@ export async function GET(
       );
     }
 
-    const filePath = extractResourceFilePath(resource.file_url);
+    // Extract file path from URL
+    const filePath = extractFilePathFromUrl(resource.file_url);
     if (!filePath) {
+      console.error("Invalid file URL for preview:", resource.file_url);
       return NextResponse.json(
         { error: "Invalid resource file path" },
         { status: 400 },
       );
     }
 
-    const supabase = createSupabaseClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-    );
+    // Read file from local storage
+    const fileBuffer = await readFileFromStorage(filePath);
 
-    const { data: fileData, error: downloadError } = await supabase.storage
-      .from("resources")
-      .download(filePath);
+    // Determine content type
+    const contentType = resource.file_type || getMimeType(resource.file_name);
 
-    if (downloadError || !fileData) {
-      console.error("Preview download error:", downloadError);
-      return NextResponse.json(
-        { error: "Failed to load preview file" },
-        { status: 500 },
-      );
-    }
-
-    const contentType =
-      resource.file_type || fileData.type || "application/pdf";
+    // Only allow PDF previews
     if (contentType !== "application/pdf") {
       return NextResponse.json(
         { error: "Preview is only available for PDF files" },
@@ -100,20 +64,22 @@ export async function GET(
 
     const fileName = sanitizeFileName(resource.file_name || "resource.pdf");
 
-    return new NextResponse(fileData, {
+    // Return PDF for inline viewing
+    return new NextResponse(fileBuffer, {
       status: 200,
       headers: {
         "Content-Type": contentType,
-        "Content-Disposition": `inline; filename=\"${fileName}\"`,
+        "Content-Disposition": `inline; filename="${fileName}"`,
+        "Content-Length": fileBuffer.length.toString(),
         "X-Content-Type-Options": "nosniff",
-        Vary: "Cookie",
-        "Cache-Control": "private, max-age=300",
+        "Cache-Control": "private, max-age=300, must-revalidate",
+        "Vary": "Cookie",
       },
     });
   } catch (error) {
     console.error("[Preview API Error]:", error);
     return NextResponse.json(
-      { error: "Failed to load preview" },
+      { error: error instanceof Error ? error.message : "Failed to load preview" },
       { status: 500 },
     );
   }

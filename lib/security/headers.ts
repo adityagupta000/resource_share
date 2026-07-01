@@ -14,11 +14,12 @@ export function setSecurityHeaders(response: NextResponse): NextResponse {
 
   const csp = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval'", // Next.js requires unsafe-inline/eval
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net blob:", // Allow PDF.js worker from CDN and blob URLs
+    "worker-src 'self' blob:", // Allow Web Workers from blob URLs (PDF.js)
     "style-src 'self' 'unsafe-inline'", // Tailwind requires unsafe-inline
     "img-src 'self' data: https: http: blob:",
     "font-src 'self' data:",
-    "connect-src 'self' http://localhost:* ws://localhost:*", // Allow localhost connections
+    "connect-src 'self' http://localhost:* ws://localhost:* https://cdn.jsdelivr.net", // Allow localhost and CDN
     "frame-ancestors 'none'", // Prevent clickjacking
     "base-uri 'self'",
     "form-action 'self'",
