@@ -1,7 +1,6 @@
 /**
- * Self-Hosted Authentication: Sign In
- * Server-side authentication endpoint with PostgreSQL-based auth
- * More secure than client-side auth as it keeps credentials isolated
+ * Self-Hosted Authentication: Sign In - Enterprise Grade
+ * Rate-limited, audit-logged, IP-tracked authentication
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -9,8 +8,10 @@ import { signIn } from "@/lib/auth/self-hosted";
 import { setSessionCookie } from "@/lib/auth/middleware";
 import { loginSchema } from "@/lib/validation";
 import { query } from "@/lib/database/client";
+import { withRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { SecurityLog } from "@/lib/security/audit-log";
 
-export async function POST(request: NextRequest) {
+async function handleSignIn(request: NextRequest) {
   try {
     // Parse request body
     const body = await request.json();
@@ -38,6 +39,9 @@ export async function POST(request: NextRequest) {
 
     console.log("[Auth] Login successful for user:", user.id);
 
+    // Security audit log - login success
+    await SecurityLog.loginSuccess(user.id, ipAddress, userAgent);
+
     // Update last login timestamp in profiles (fire and forget)
     query(
       "UPDATE profiles SET last_login = NOW() WHERE id = $1",
@@ -64,8 +68,14 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("[Auth] Login failed:", error);
 
-    // Specific error messages
+    // Get IP for audit log
+    const ipAddress = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || undefined;
+
+    // Security audit log - login failed
     const errorMessage = error instanceof Error ? error.message : "An unexpected error occurred";
+    const email = (await request.json().catch(() => ({}))).email || 'unknown';
+
+    await SecurityLog.loginFailed(email, ipAddress, errorMessage);
 
     return NextResponse.json(
       { error: errorMessage },
@@ -73,3 +83,6 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+// Export with rate limiting: 5 attempts per 15 minutes
+export const POST = withRateLimit(RATE_LIMITS.LOGIN, handleSignIn);

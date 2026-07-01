@@ -1,12 +1,15 @@
 /**
- * Self-Hosted Authentication: Sign Up
- * User registration with email confirmation
+ * Self-Hosted Authentication: Sign Up - Enterprise Grade
+ * Rate-limited, audit-logged, input-sanitized registration
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { signUp } from "@/lib/auth/self-hosted";
 import { sendConfirmationEmail } from "@/lib/email/service";
 import { z } from "zod";
+import { withRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { SecurityLog, SecurityEventType, SecuritySeverity, logSecurityEvent } from "@/lib/security/audit-log";
+import { sanitizeEmail, sanitizeUserInput } from "@/lib/security/sanitize";
 
 // Signup validation schema
 const signupSchema = z.object({
@@ -23,7 +26,7 @@ const signupSchema = z.object({
   semester: z.number().min(1).max(8).optional(),
 });
 
-export async function POST(request: NextRequest) {
+async function handleSignUp(request: NextRequest) {
   try {
     // Parse request body
     const body = await request.json();
@@ -38,9 +41,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { email, password, name, roll_number, branch, semester } = validationResult.data;
+    // Sanitize inputs to prevent XSS
+    const email = sanitizeEmail(validationResult.data.email);
+    const name = sanitizeUserInput(validationResult.data.name);
+    const roll_number = validationResult.data.roll_number
+      ? sanitizeUserInput(validationResult.data.roll_number)
+      : undefined;
+    const branch = validationResult.data.branch
+      ? sanitizeUserInput(validationResult.data.branch)
+      : undefined;
+    const { password, semester } = validationResult.data;
 
     console.log("[Auth] Attempting signup for:", email);
+
+    // Get IP address and user agent for security audit
+    const ipAddress = request.headers.get('x-forwarded-for')
+      || request.headers.get('x-real-ip')
+      || undefined;
+    const userAgent = request.headers.get('user-agent') || undefined;
 
     // Create user with email confirmation token
     const { user, confirmation_token } = await signUp(email, password, {
@@ -51,6 +69,16 @@ export async function POST(request: NextRequest) {
     });
 
     console.log("[Auth] User created:", user.id);
+
+    // Security audit log - signup success
+    await logSecurityEvent({
+      eventType: SecurityEventType.SIGNUP,
+      severity: SecuritySeverity.LOW,
+      userId: user.id,
+      ipAddress,
+      userAgent,
+      message: `New user registered: ${email}`,
+    });
 
     // Send confirmation email
     try {
@@ -79,8 +107,21 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("[Auth] Signup failed:", error);
 
-    // Specific error messages
+    // Get IP for audit log
+    const ipAddress = request.headers.get('x-forwarded-for')
+      || request.headers.get('x-real-ip')
+      || undefined;
+
+    // Security audit log - signup failed
     const errorMessage = error instanceof Error ? error.message : "An unexpected error occurred";
+
+    await logSecurityEvent({
+      eventType: SecurityEventType.SIGNUP,
+      severity: SecuritySeverity.MEDIUM,
+      ipAddress,
+      metadata: { error: errorMessage },
+      message: `Signup failed: ${errorMessage}`,
+    });
 
     // Check for duplicate email
     if (errorMessage.includes('duplicate') || errorMessage.includes('unique')) {
@@ -96,3 +137,6 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+// Export with rate limiting: 3 signups per hour per IP
+export const POST = withRateLimit(RATE_LIMITS.SIGNUP, handleSignUp);

@@ -1,10 +1,12 @@
 /**
- * Next.js Edge Middleware
- * Runs on every request to protect routes
+ * Next.js Edge Middleware - Enterprise Grade Security
+ * Runs on every request with authentication, CSRF tokens, and security headers
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyJWTOnly } from '@/lib/auth/jwt-only';
+import { generateCSRFTokens } from '@/lib/security/csrf-tokens';
+import { setSecurityHeaders } from '@/lib/security/headers';
 
 const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || 'campusconnect_session';
 
@@ -41,7 +43,15 @@ export async function middleware(request: NextRequest) {
 
   // Allow public routes
   if (publicRoutes.some(route => pathname.startsWith(route))) {
-    return NextResponse.next();
+    const response = NextResponse.next();
+
+    // Generate CSRF tokens for public routes too (needed for signup/login forms)
+    generateCSRFTokens(response);
+
+    // Apply security headers
+    setSecurityHeaders(response);
+
+    return response;
   }
 
   // Check authentication for protected routes
@@ -62,9 +72,17 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
-  // User is authenticated - allow request to continue
+  // User is authenticated - continue with security enhancements
+  const response = NextResponse.next();
+
+  // Generate/refresh CSRF tokens
+  generateCSRFTokens(response);
+
+  // Apply security headers
+  setSecurityHeaders(response);
+
   // Note: Full session validation (including database check) happens in API routes
-  return NextResponse.next();
+  return response;
 }
 
 // Configure which routes use this middleware

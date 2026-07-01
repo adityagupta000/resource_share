@@ -53,13 +53,12 @@ export async function fetchWithCSRF(
     options.method || "GET",
   );
 
-  // TEMPORARY FIX: CSRF tokens not implemented yet
-  // Using SameSite=lax cookie protection instead
-  // if (!token && requiresToken) {
-  //   throw new Error(
-  //     "CSRF token not found. Please refresh the page and try again.",
-  //   );
-  // }
+  // ENFORCE CSRF tokens on state-changing requests
+  if (!token && requiresToken) {
+    throw new Error(
+      "CSRF token not found. Please refresh the page and try again.",
+    );
+  }
 
   const headers = new Headers(options.headers);
 
