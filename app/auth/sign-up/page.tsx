@@ -1,7 +1,7 @@
 "use client";
 
 import type React from "react";
-import { createClient } from "@/lib/supabase/client";
+// Supabase client no longer needed - using self-hosted auth APIs
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -160,20 +160,18 @@ export default function SignUpPage() {
     setIsCheckingEmail(true);
 
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("email")
-        .eq("email", email.toLowerCase())
-        .maybeSingle();
+      // Check email via API
+      const response = await fetch(`/api/auth/check-email?email=${encodeURIComponent(email.toLowerCase())}`);
 
-      if (error && error.code !== "PGRST116") {
-        console.error("Error checking email:", error);
+      if (!response.ok) {
+        console.error("Error checking email");
         setIsCheckingEmail(false);
         return;
       }
 
-      if (data) {
+      const result = await response.json();
+
+      if (result.exists) {
         setFieldErrors((prev) => ({
           ...prev,
           email: "This email is already registered",
@@ -195,20 +193,18 @@ export default function SignUpPage() {
     setIsCheckingUSN(true);
 
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("roll_number")
-        .eq("roll_number", usn.trim())
-        .maybeSingle();
+      // Check USN via API
+      const response = await fetch(`/api/auth/check-usn?usn=${encodeURIComponent(usn.trim())}`);
 
-      if (error && error.code !== "PGRST116") {
-        console.error("Error checking USN:", error);
+      if (!response.ok) {
+        console.error("Error checking USN");
         setIsCheckingUSN(false);
         return;
       }
 
-      if (data) {
+      const result = await response.json();
+
+      if (result.exists) {
         setFieldErrors((prev) => ({
           ...prev,
           rollNumber: "This USN is already registered",
@@ -228,7 +224,6 @@ export default function SignUpPage() {
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
-    const supabase = createClient();
     setIsLoading(true);
     setError(null);
 
@@ -258,28 +253,24 @@ export default function SignUpPage() {
       console.log("🚀 Starting sign-up process...");
 
       // Proceed with registration
-      // Use env var instead of window.location.origin to avoid 0.0.0.0 (Docker bind address)
-      const appUrl =
-        process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ||
-        window.location.origin;
-
-      const { data, error } = await supabase.auth.signUp({
-        email: formData.email.trim().toLowerCase(),
-        password: formData.password,
-        options: {
-          emailRedirectTo: `${appUrl}/auth/callback`,
-          data: {
-            name: formData.name.trim(),
-            roll_number: formData.rollNumber.trim() || null,
-            semester: formData.semester
-              ? Number.parseInt(formData.semester)
-              : null,
-            branch: formData.branch || null,
-          },
-        },
+      // Call self-hosted sign up API
+      const response = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: formData.email.trim().toLowerCase(),
+          password: formData.password,
+          name: formData.name.trim(),
+          roll_number: formData.rollNumber.trim() || null,
+          semester: formData.semester ? Number.parseInt(formData.semester) : null,
+          branch: formData.branch || null,
+        }),
       });
 
-      if (error) {
+      const result = await response.json();
+
+      if (!response.ok) {
+        const error = new Error(result.error || "Sign up failed");
         console.error("❌ Sign-up error:", error);
         if (
           error.message.includes("already registered") ||
@@ -292,15 +283,15 @@ export default function SignUpPage() {
         throw error;
       }
 
-      if (!data.user) {
+      if (!result.success) {
         throw new Error("Registration failed. Please try again.");
       }
 
-      console.log("✅ User created:", data.user.email);
-      console.log("📧 Confirmation required:", !data.user.confirmed_at);
+      console.log("✅ User created");
+      console.log("📧 Confirmation required:", result.requires_confirmation);
 
       // Check if email confirmation is required
-      if (!data.user.confirmed_at) {
+      if (result.requires_confirmation) {
         console.log("📨 Confirmation email sent to:", formData.email);
         router.push("/auth/sign-up-success");
       } else {

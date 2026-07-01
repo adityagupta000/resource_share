@@ -1,13 +1,14 @@
 /**
- * Server-side authentication endpoint
- * Handles login WITHOUT CORS issues by doing auth server-side
+ * Self-Hosted Authentication: Sign In
+ * Server-side authentication endpoint with PostgreSQL-based auth
  * More secure than client-side auth as it keeps credentials isolated
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { signIn } from "@/lib/auth/self-hosted";
+import { setSessionCookie } from "@/lib/auth/middleware";
 import { loginSchema } from "@/lib/validation";
-import type { z } from "zod";
+import { query } from "@/lib/database/client";
 
 export async function POST(request: NextRequest) {
   try {
@@ -26,69 +27,49 @@ export async function POST(request: NextRequest) {
 
     const { email, password } = validationResult.data;
 
-    // Create server-side Supabase client
-    // This automatically handles cookies via the server-side cookie adapter
-    const supabase = await createClient();
-
     console.log("[Auth] Attempting login for:", email);
 
-    // Sign in with credentials (server-side, no CORS issues)
-    const { data, error: authError } = await supabase.auth.signInWithPassword({
-      email: email.trim().toLowerCase(),
-      password,
-    });
+    // Get IP address and user agent for session tracking
+    const ipAddress = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || undefined;
+    const userAgent = request.headers.get('user-agent') || undefined;
 
-    if (authError) {
-      console.error("[Auth] Login failed:", authError.message);
-      return NextResponse.json(
-        { error: authError.message || "Invalid email or password" },
-        { status: 401 },
-      );
-    }
+    // Sign in with self-hosted auth
+    const { user, session, token } = await signIn(email, password, ipAddress, userAgent);
 
-    if (!data.user || !data.session) {
-      console.error("[Auth] No user or session returned");
-      return NextResponse.json(
-        { error: "Authentication failed. Please try again." },
-        { status: 401 },
-      );
-    }
+    console.log("[Auth] Login successful for user:", user.id);
 
-    console.log("[Auth] Login successful for user:", data.user.id);
+    // Update last login timestamp in profiles (fire and forget)
+    query(
+      "UPDATE profiles SET last_login = NOW() WHERE id = $1",
+      [user.id]
+    ).catch((err) => console.warn("[Auth] Failed to update last login:", err));
 
-    // Update last login timestamp (fire and forget)
-    supabase
-      .from("profiles")
-      .update({ last_login: new Date().toISOString() })
-      .eq("id", data.user.id)
-      .then(
-        () => console.log("[Auth] Last login updated"),
-        (err) => console.warn("[Auth] Failed to update last login:", err),
-      );
-
-    // Return success with user info
-    // The server client automatically sets cookies, so no need to do it manually
-    return NextResponse.json(
+    // Create response with session cookie
+    const response = NextResponse.json(
       {
         success: true,
         user: {
-          id: data.user.id,
-          email: data.user.email,
+          id: user.id,
+          email: user.email,
         },
         message: "Login successful",
       },
       { status: 200 },
     );
+
+    // Set session cookie (httpOnly, secure in production)
+    setSessionCookie(response, token);
+
+    return response;
   } catch (error) {
-    console.error("[Auth] Unexpected error:", error);
+    console.error("[Auth] Login failed:", error);
+
+    // Specific error messages
+    const errorMessage = error instanceof Error ? error.message : "An unexpected error occurred";
+
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "An unexpected error occurred",
-      },
-      { status: 500 },
+      { error: errorMessage },
+      { status: errorMessage.includes('Invalid') ? 401 : 500 },
     );
   }
 }

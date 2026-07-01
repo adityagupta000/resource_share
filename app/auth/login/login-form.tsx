@@ -45,24 +45,28 @@ export function LoginForm() {
     setError(null);
 
     try {
-      // Sign in directly with the browser Supabase client.
-      // @supabase/ssr's createBrowserClient stores session cookies natively,
-      // which the server-side dashboard layout can then read via getUser().
-      console.log("[Login] Signing in with browser client...");
-      const supabase = createClient();
-      const { data, error: authError } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
-        password,
+      // Sign in with self-hosted auth API
+      console.log("[Login] Signing in...");
+      const response = await fetch("/api/auth/signin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          password,
+        }),
       });
 
-      if (authError) {
-        console.error("[Login] Auth failed:", authError.message);
-        setError(authError.message || "Login failed. Please try again.");
+      const result = await response.json();
+
+      if (!response.ok) {
+        console.error("[Login] Auth failed:", result.error);
+        setError(result.error || "Login failed. Please try again.");
         setIsLoading(false);
         return;
       }
 
-      console.log("[Login] Auth successful, user:", data.user?.id);
+      console.log("[Login] Auth successful, user:", result.user?.id);
 
       // Get redirect destination
       const redirectTo = searchParams.get("redirectTo");

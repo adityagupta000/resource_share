@@ -1,7 +1,7 @@
 "use client";
 
 import type React from "react";
-import { createClient } from "@/lib/supabase/client";
+import { getUser } from "@/lib/auth/client";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -44,21 +44,16 @@ export default function ResetPasswordPage() {
     // Check if user has a valid recovery session
     const checkSession = async () => {
       try {
-        const supabase = createClient();
-        const { data, error } = await supabase.auth.getSession();
+        const { user, error } = await getUser();
 
-        if (error) {
+        if (error || !user) {
           console.error("Session check error:", error);
           setIsValidSession(false);
           return;
         }
 
-        // Check for recovery session or authenticated session
-        if (data.session) {
-          setIsValidSession(true);
-        } else {
-          setIsValidSession(false);
-        }
+        // User is authenticated
+        setIsValidSession(true);
       } catch (err) {
         console.error("Session check failed:", err);
         setIsValidSession(false);
@@ -98,14 +93,24 @@ export default function ResetPasswordPage() {
         );
       }
 
-      const supabase = createClient();
+      // Call password change API (this page is for password reset via token)
+      const urlParams = new URLSearchParams(window.location.search);
+      const token = urlParams.get('token');
 
-      // Update password
-      const { error } = await supabase.auth.updateUser({
-        password: password,
+      if (!token) {
+        throw new Error("No reset token found");
+      }
+
+      const response = await fetch("/api/auth/reset-password/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, newPassword: password }),
       });
 
-      if (error) throw error;
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error || "Failed to reset password");
+      }
 
       setSuccess(true);
 

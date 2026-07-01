@@ -44,19 +44,17 @@ export default function ForgotPasswordPage() {
         throw new Error("Please enter a valid email address");
       }
 
-      // Use env var instead of window.location.origin to avoid 0.0.0.0 (Docker bind address)
-      const appUrl =
-        process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ||
-        window.location.origin;
+      // Call self-hosted password reset API
+      const response = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+      });
 
-      const { error } = await supabase.auth.resetPasswordForEmail(
-        email.trim().toLowerCase(),
-        {
-          redirectTo: `${appUrl}/auth/callback?type=recovery`,
-        },
-      );
-
-      if (error) throw error;
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error || "Failed to send reset email");
+      }
 
       setSuccess(true);
     } catch (error: unknown) {
