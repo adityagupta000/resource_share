@@ -1,5 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
-import { getCachedResources } from "@/lib/cache";
+import { query } from "@/lib/database/client";
 import { ResourceList } from "@/components/resources/resource-list";
 import { ResourceFilters } from "@/components/resources/resource-filters";
 import { Button } from "@/components/ui/button";
@@ -22,14 +21,51 @@ export default async function ResourcesPage({
   }>;
 }) {
   const params = await searchParams;
-  const supabase = await createClient();
 
-  const resources = await getCachedResources(supabase, {
-    category: params.category,
-    semester: params.semester,
-    branch: params.branch,
-    search: params.search,
-  });
+  // Build dynamic query
+  let sqlQuery = `
+    SELECT
+      r.*,
+      p.id as profile_id,
+      p.name as profile_name,
+      p.profile_picture,
+      p.semester as profile_semester,
+      p.branch as profile_branch
+    FROM resources r
+    LEFT JOIN profiles p ON r.uploaded_by = p.id
+    WHERE 1=1
+  `;
+  const queryParams: any[] = [];
+  let paramIndex = 1;
+
+  if (params.category) {
+    sqlQuery += ` AND r.category = $${paramIndex}`;
+    queryParams.push(params.category);
+    paramIndex++;
+  }
+
+  if (params.semester) {
+    sqlQuery += ` AND r.semester = $${paramIndex}`;
+    queryParams.push(parseInt(params.semester));
+    paramIndex++;
+  }
+
+  if (params.branch) {
+    sqlQuery += ` AND r.branch = $${paramIndex}`;
+    queryParams.push(params.branch);
+    paramIndex++;
+  }
+
+  if (params.search) {
+    sqlQuery += ` AND (r.title ILIKE $${paramIndex} OR r.description ILIKE $${paramIndex} OR r.subject ILIKE $${paramIndex})`;
+    queryParams.push(`%${params.search}%`);
+    paramIndex++;
+  }
+
+  sqlQuery += ` ORDER BY r.created_at DESC LIMIT 100`;
+
+  const result = await query(sqlQuery, queryParams);
+  const resources = result.rows;
 
   return (
     <div className="space-y-6">

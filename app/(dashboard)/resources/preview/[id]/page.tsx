@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getUser } from "@/lib/auth/server";
+import { query } from "@/lib/database/client";
 import { ResourcePreview } from "@/components/resources/resource-preview";
 
 export default async function ResourcePreviewPage({
@@ -8,37 +9,52 @@ export default async function ResourcePreviewPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user } = await getUser();
 
   // Fetch resource with uploader profile
-  let { data: resource } = await supabase
-    .from("resources")
-    .select("*, profiles(id, name, profile_picture, semester, branch)")
-    .eq("id", id)
-    .single();
+  const resourceResult = await query(
+    `SELECT
+      r.*,
+      p.id as profile_id,
+      p.name as profile_name,
+      p.profile_picture,
+      p.semester,
+      p.branch
+    FROM resources r
+    LEFT JOIN profiles p ON r.uploaded_by = p.id
+    WHERE r.id = $1`,
+    [id]
+  );
+
+  let resource = resourceResult.rows[0];
 
   if (!resource) {
     notFound();
   }
 
   // Increment view count
-  await supabase
-    .from("resources")
-    .update({ views: resource.views + 1 })
-    .eq("id", id);
+  await query(
+    `UPDATE resources SET views = views + 1 WHERE id = $1`,
+    [id]
+  );
 
   // ✅ CRITICAL FIX: Fetch updated resource to get incremented view count
-  const { data: updatedResource } = await supabase
-    .from("resources")
-    .select("*, profiles(id, name, profile_picture, semester, branch)")
-    .eq("id", id)
-    .single();
+  const updatedResult = await query(
+    `SELECT
+      r.*,
+      p.id as profile_id,
+      p.name as profile_name,
+      p.profile_picture,
+      p.semester,
+      p.branch
+    FROM resources r
+    LEFT JOIN profiles p ON r.uploaded_by = p.id
+    WHERE r.id = $1`,
+    [id]
+  );
 
-  resource = updatedResource || resource;
+  resource = updatedResult.rows[0] || resource;
 
   const previewUrl = `/api/resources/${resource.id}/preview`;
 

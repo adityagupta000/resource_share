@@ -3,7 +3,8 @@
 import type React from "react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { getUser } from "@/lib/auth/client";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { fetchWithCSRF } from "@/lib/csrf"; // <-- ADDED: same helper claim-form.tsx and profile-form.tsx already use
 import {
   Card,
@@ -78,11 +79,7 @@ export default function UploadResourcePage() {
     setError(null);
 
     try {
-      const supabase = createClient();
-
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      const { user } = await getUser();
 
       if (!user) {
         throw new Error("You must be logged in to upload resources");
@@ -95,6 +92,11 @@ export default function UploadResourcePage() {
       // Storage isn't part of the Next.js Data Cache, so this was
       // never the source of the delay.
       if (file) {
+        const supabase = createSupabaseClient(
+          process.env.NEXT_PUBLIC_SUPABASE_URL!,
+          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+        );
+
         fileName = `${Date.now()}-${file.name}`;
         const filePath = `resources/${user.id}/${fileName}`;
 
