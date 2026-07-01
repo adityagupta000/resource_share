@@ -1,34 +1,81 @@
 version: "3.8"
 
 services:
+  # PostgreSQL Database - Self-hosted with persistent storage
+  postgres:
+    image: postgres:17-alpine
+    container_name: campusconnect-db
+    environment:
+      POSTGRES_DB: ${DB_NAME:-campusconnect}
+      POSTGRES_USER: ${DB_USER:-campusconnect}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-changeme_in_production}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+      - ./database/backups:/backups
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    networks:
+      - campusconnect-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-campusconnect} -d ${DB_NAME:-campusconnect}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 1G
+        reservations:
+          cpus: "0.5"
+          memory: 512M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   # CampusConnect Next.js Application - Production
   campusconnect-app:
     build:
       context: .
       dockerfile: Dockerfile
+      target: runner
       args:
         - BUILDKIT_INLINE_CACHE=1
-        # --- FIX: pass these as build args so they get baked into the
-        # client bundle at build time, matching what the server uses at
-        # runtime. Without this, login succeeds in the browser but the
-        # server can't find a matching session cookie -> bounces back to
-        # /auth/login.
-        - NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}
-        - NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+        - APP_URL=${APP_URL:-http://localhost:3000}
     image: campusconnect:latest
     container_name: campusconnect-app
     ports:
-      - "3000:3000"
+      - "${APP_PORT:-3000}:3000"
     environment:
       - NODE_ENV=production
-      - NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}
-      - NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY}
-      - NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL=${NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL:-http://localhost:3000}
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=${DB_NAME:-campusconnect}
+      - DB_USER=${DB_USER:-campusconnect}
+      - DB_PASSWORD=${DB_PASSWORD:-changeme_in_production}
+      - JWT_SECRET=${JWT_SECRET:-changeme_in_production}
+      - JWT_EXPIRY=${JWT_EXPIRY:-30d}
+      - APP_URL=${APP_URL:-http://localhost:3000}
+      - SMTP_HOST=${SMTP_HOST}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER}
+      - SMTP_PASS=${SMTP_PASS}
+      - SMTP_FROM=${SMTP_FROM}
     env_file:
-      - .env.local
+      - .env
     restart: unless-stopped
     networks:
       - campusconnect-network
+    depends_on:
+      postgres:
+        condition: service_healthy
     # Resource limits for 10,000+ concurrent users
     deploy:
       resources:
@@ -57,6 +104,71 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # Cron Service for automatic cleanup (Lost & Found expiry)
+  cron:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: cron
+    container_name: campus_cron
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=${DB_NAME:-campusconnect}
+      - DB_USER=${DB_USER:-campusconnect}
+      - DB_PASSWORD=${DB_PASSWORD:-changeme_in_production}
+      - NODE_ENV=production
+      - TZ=UTC
+    networks:
+      - campusconnect-network
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Backup Service for automated database backups
+  backup:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: backup
+    container_name: campusconnect-backup
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=${DB_NAME:-campusconnect}
+      - DB_USER=${DB_USER:-campusconnect}
+      - DB_PASSWORD=${DB_PASSWORD:-changeme_in_production}
+      - BACKUP_TIME=${BACKUP_TIME:-0 3 * * *}
+      - BACKUP_RETENTION_DAYS=${BACKUP_RETENTION_DAYS:-30}
+      - NODE_ENV=production
+      - TZ=${TZ:-UTC}
+    volumes:
+      - ./database/backups:/backups
+    networks:
+      - campusconnect-network
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+    name: campusconnect_postgres_data
+  certbot_data:
+    name: campusconnect_certbot_data
+
 networks:
   campusconnect-network:
     driver: bridge
+    name: campusconnect_network
