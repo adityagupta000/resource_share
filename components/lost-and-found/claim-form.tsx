@@ -11,20 +11,21 @@ import { Send, Loader2, CheckCircle, AlertCircle } from "lucide-react";
 
 interface ClaimFormProps {
   itemId: string;
-  isOwner: boolean; // ✅ Add check if current user is item owner
+  isOwner: boolean;
+  userClaim?: any; // User's existing claim if any
 }
 
-export function ClaimForm({ itemId, isOwner }: ClaimFormProps) {
+export function ClaimForm({ itemId, isOwner, userClaim }: ClaimFormProps) {
   const router = useRouter();
   const { toast } = useToast();
   const [claimText, setClaimText] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // ✅ If user is the owner, show disabled message instead of form
+  // If user is the owner, show disabled message
   if (isOwner) {
     return (
-      <Card className="rounded-xl border-2 border-sidebar-border p-6 bg-blue-50 dark:bg-blue-950 border-blue-200 dark:border-blue-800">
+      <Card className="rounded-xl border-2 p-6 bg-blue-50 dark:bg-blue-950 border-blue-200 dark:border-blue-800">
         <div className="flex items-center gap-3">
           <AlertCircle className="h-5 w-5 text-blue-600 dark:text-blue-400" />
           <div>
@@ -37,6 +38,36 @@ export function ClaimForm({ itemId, isOwner }: ClaimFormProps) {
             </p>
           </div>
         </div>
+      </Card>
+    );
+  }
+
+  // If user already claimed, show their claim status
+  if (userClaim) {
+    return (
+      <Card className="rounded-xl border-2 p-6 bg-green-50 dark:bg-green-950 border-green-200 dark:border-green-800">
+        <div className="flex items-center gap-3 mb-4">
+          <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
+          <div>
+            <h2 className="font-semibold text-green-900 dark:text-green-100">
+              Claim Submitted
+            </h2>
+            <p className="text-sm text-green-800 dark:text-green-200 mt-1">
+              Status: <span className="font-medium capitalize">{userClaim.claim_status}</span>
+            </p>
+          </div>
+        </div>
+        <div className="p-3 rounded-lg bg-green-100 dark:bg-green-900/30 border border-green-200 dark:border-green-800">
+          <p className="text-sm text-green-900 dark:text-green-100">
+            Your claim description:
+          </p>
+          <p className="text-sm text-green-800 dark:text-green-200 mt-2">
+            "{userClaim.claim_description}"
+          </p>
+        </div>
+        <p className="text-xs text-green-700 dark:text-green-300 mt-3">
+          Submitted on {new Date(userClaim.claimed_at).toLocaleDateString()}
+        </p>
       </Card>
     );
   }

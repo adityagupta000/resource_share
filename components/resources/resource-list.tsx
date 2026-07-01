@@ -41,10 +41,8 @@ export function ResourceList({ resources }: ResourceListProps) {
   const {
     paginatedItems,
     currentPage,
-    pageSize,
     totalPages,
     setPage,
-    setPageSize,
     startIndex,
     endIndex,
   } = useCursorPagination(resources, {
@@ -92,7 +90,7 @@ export function ResourceList({ resources }: ResourceListProps) {
 
               <div className="mt-4">
                 <Link
-                  href={`/resources/preview/${resource.id}`}
+                  href={`/resources/${resource.id}`}
                   className="block"
                 >
                   <h3 className="line-clamp-2 font-semibold transition-colors group-hover:text-primary">
@@ -153,9 +151,9 @@ export function ResourceList({ resources }: ResourceListProps) {
                 size="sm"
                 className="mt-3 w-full rounded-lg bg-transparent"
               >
-                <Link href={`/resources/preview/${resource.id}`}>
+                <Link href={`/resources/${resource.id}`}>
                   <ExternalLink className="mr-2 h-3 w-3" />
-                  Preview & Download
+                  View Details
                 </Link>
               </Button>
             </CardContent>

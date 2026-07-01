@@ -29,17 +29,22 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
 
   const handleDeleteResource = async (resourceId: string) => {
     setLoading(resourceId);
-    const supabase = createClient();
-    const { error } = await supabase
-      .from("resources")
-      .delete()
-      .eq("id", resourceId);
 
-    if (error) {
+    try {
+      const response = await fetch(`/api/resources/${resourceId}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        alert("Failed to delete resource");
+      } else {
+        router.refresh();
+      }
+    } catch (error) {
       alert("Failed to delete resource");
-    } else {
-      router.refresh();
     }
+
     setLoading(null);
   };
 
@@ -48,17 +53,24 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
     verified: boolean,
   ) => {
     setLoading(resourceId);
-    const supabase = createClient();
-    const { error } = await supabase
-      .from("resources")
-      .update({ verified })
-      .eq("id", resourceId);
 
-    if (error) {
+    try {
+      const response = await fetch(`/api/resources/${resourceId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ verified }),
+      });
+
+      if (!response.ok) {
+        alert("Failed to update resource");
+      } else {
+        router.refresh();
+      }
+    } catch (error) {
       alert("Failed to update resource");
-    } else {
-      router.refresh();
     }
+
     setLoading(null);
   };
 

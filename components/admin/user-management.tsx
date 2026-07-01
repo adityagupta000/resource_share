@@ -30,14 +30,22 @@ export function UserManagement({ users }: UserManagementProps) {
 
   const handleDeleteUser = async (userId: string) => {
     setLoading(userId);
-    const supabase = createClient();
-    const { error } = await supabase.from("profiles").delete().eq("id", userId);
 
-    if (error) {
+    try {
+      const response = await fetch(`/api/admin/users/${userId}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        alert("Failed to delete user");
+      } else {
+        router.refresh();
+      }
+    } catch (error) {
       alert("Failed to delete user");
-    } else {
-      router.refresh();
     }
+
     setLoading(null);
   };
   const getRoleBadgeColor = (role: string) => {

@@ -4,7 +4,7 @@ import type React from "react"
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { createClient } from "@/lib/supabase/client"
+import { fetchWithCSRF } from "@/lib/csrf"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -40,24 +40,21 @@ export function ProfileForm({ profile, email }: ProfileFormProps) {
     setSuccess(false)
 
     try {
-      const supabase = createClient()
-
-      const { error: updateError } = await supabase
-        .from("profiles")
-        .update({
+      const response = await fetchWithCSRF("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           name: formData.name,
           roll_number: formData.rollNumber || null,
           semester: formData.semester ? Number.parseInt(formData.semester) : null,
           branch: formData.branch || null,
-        })
-        .eq("id", profile?.id)
-
-      if (updateError) throw updateError
-
-      // Revalidate cache on the server
-      await fetch("/api/profile/revalidate", {
-        method: "POST",
+        }),
       })
+
+      if (!response.ok) {
+        const data = await response.json()
+        throw new Error(data.error || "Failed to update profile")
+      }
 
       setSuccess(true)
       router.refresh()

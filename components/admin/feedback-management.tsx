@@ -33,20 +33,28 @@ export function FeedbackManagement({ feedback }: FeedbackManagementProps) {
 
   const handleUpdateStatus = async (feedbackId: string, status: string) => {
     setLoading(feedbackId);
-    const supabase = createClient();
-    const { error } = await supabase
-      .from("feedback")
-      .update({
-        status,
-        resolved_at: status === "resolved" ? new Date().toISOString() : null,
-      })
-      .eq("id", feedbackId);
 
-    if (error) {
+    // Update feedback status via API
+    try {
+      const response = await fetch(`/api/admin/feedback/${feedbackId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          status,
+          resolved_at: status === "resolved" ? new Date().toISOString() : null,
+        }),
+      });
+
+      if (!response.ok) {
+        alert("Failed to update status");
+      } else {
+        router.refresh();
+      }
+    } catch (error) {
       alert("Failed to update status");
-    } else {
-      router.refresh();
     }
+
     setLoading(null);
   };
 

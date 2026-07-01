@@ -37,6 +37,13 @@ export function ItemMessages({
 
   const isOwner = userId === itemOwnerId;
 
+  // Calculate how many messages the current user has sent (max 2 for non-owners)
+  const userMessageCount = localMessages.filter(
+    (m) => m.sender_id === userId && !isOwner
+  ).length;
+  const remainingMessages = isOwner ? Infinity : Math.max(0, 2 - userMessageCount);
+  const canSendMore = isOwner || remainingMessages > 0;
+
   // ============================================
   // FIX: the item owner previously had NO way to reply at all —
   // only non-owners got a compose box. Now we figure out who the
@@ -61,26 +68,39 @@ export function ItemMessages({
   const handleSendMessage = async () => {
     if (!userId || !otherPartyId || !messageText.trim()) return;
 
+    // Check message limit for non-owners
+    if (!isOwner && remainingMessages <= 0) {
+      toast({
+        title: "Message limit reached",
+        description: "You can only send 2 messages per item.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setIsSubmitting(true);
     setError(null);
 
     const text = messageText.trim();
 
     try {
-      const supabase = createClient();
+      const response = await fetch("/api/lost-items/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          itemId,
+          receiverId: otherPartyId,
+          messageText: text,
+        }),
+      });
 
-      const { data, error: insertError } = await supabase
-        .from("item_messages")
-        .insert({
-          item_id: itemId,
-          sender_id: userId,
-          receiver_id: otherPartyId,
-          message_text: text,
-        })
-        .select("*, profiles(name, profile_picture)")
-        .single();
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error || "Failed to send message");
+      }
 
-      if (insertError) throw insertError;
+      const { message: data } = await response.json();
 
       // Show it in the thread immediately — this is the fix for
       // "I sent a message and nothing happened": previously there
@@ -156,45 +176,66 @@ export function ItemMessages({
         {/* Send Message Form */}
         {canReply ? (
           <div className="space-y-3 pt-4 border-t border-border/50">
-            {isOwner && otherPartyName && (
-              <p className="text-xs text-muted-foreground">
-                Replying to {otherPartyName}
-              </p>
-            )}
+            <div className="flex items-center justify-between">
+              {isOwner && otherPartyName ? (
+                <p className="text-xs text-muted-foreground">
+                  Replying to {otherPartyName}
+                </p>
+              ) : !isOwner ? (
+                <p className="text-xs text-muted-foreground">
+                  Messaging the item owner
+                </p>
+              ) : null}
+              {!isOwner && (
+                <p className="text-xs font-medium text-muted-foreground">
+                  {remainingMessages} message{remainingMessages !== 1 ? 's' : ''} remaining
+                </p>
+              )}
+            </div>
             {error && (
               <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive border border-destructive/20">
                 {error}
               </div>
             )}
-            <Textarea
-              placeholder={
-                isOwner
-                  ? "Reply to this claimer..."
-                  : "Send a message to the item owner..."
-              }
-              value={messageText}
-              onChange={(e) => setMessageText(e.target.value)}
-              rows={3}
-              className="rounded-lg bg-background"
-              disabled={isSubmitting}
-            />
-            <Button
-              onClick={handleSendMessage}
-              disabled={isSubmitting || !messageText.trim()}
-              className="w-full rounded-lg gap-2"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Sending...
-                </>
-              ) : (
-                <>
-                  <Send className="h-4 w-4" />
-                  Send Message
-                </>
-              )}
-            </Button>
+            {canSendMore ? (
+              <>
+                <Textarea
+                  placeholder={
+                    isOwner
+                      ? "Reply to this claimer..."
+                      : "Send a message to the item owner..."
+                  }
+                  value={messageText}
+                  onChange={(e) => setMessageText(e.target.value)}
+                  rows={3}
+                  className="rounded-lg bg-background"
+                  disabled={isSubmitting}
+                />
+                <Button
+                  onClick={handleSendMessage}
+                  disabled={isSubmitting || !messageText.trim()}
+                  className="w-full rounded-lg gap-2"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Sending...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="h-4 w-4" />
+                      Send Message
+                    </>
+                  )}
+                </Button>
+              </>
+            ) : (
+              <div className="p-4 rounded-lg bg-muted/20 border border-border/50 text-center">
+                <p className="text-sm text-muted-foreground">
+                  You've reached the message limit for this item (2 messages max).
+                </p>
+              </div>
+            )}
           </div>
         ) : isOwner ? (
           <div className="pt-4 border-t border-border/50 bg-muted/20 p-3 rounded-lg text-sm text-muted-foreground text-center">

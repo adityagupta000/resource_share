@@ -1,16 +1,33 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
-import { ArrowLeft, Download, Star, Eye, Calendar, FileText, Loader2 } from "lucide-react"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ArrowLeft, Download, Star, Eye, Calendar, FileText, Loader2, AlertCircle } from "lucide-react"
 import type { Resource, Rating } from "@/lib/types"
 import { format } from "date-fns"
 import Link from "next/link"
+import { fetchWithCSRF } from "@/lib/csrf"
+import dynamic from "next/dynamic"
+
+// Dynamically import PDFViewer with SSR disabled
+const PDFViewer = dynamic(
+  () => import("./pdf-viewer").then((mod) => mod.PDFViewer),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex flex-col items-center justify-center py-20 space-y-4">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+        <p className="text-sm text-muted-foreground">Loading PDF viewer...</p>
+      </div>
+    ),
+  },
+)
 
 interface ResourceDetailProps {
   resource: Resource & {
@@ -41,6 +58,34 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
   const [hoveredStar, setHoveredStar] = useState(0)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDownloading, setIsDownloading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  // Safe file name extraction
+  const getFileName = (): string => {
+    if ("file_name" in resource && resource.file_name) {
+      return resource.file_name
+    }
+
+    try {
+      const urlParts = resource.file_url.split("/")
+      const fileName = urlParts[urlParts.length - 1]
+      return decodeURIComponent(fileName)
+    } catch {
+      return `${resource.title}.pdf`
+    }
+  }
+
+  // Safe PDF detection
+  const isPDF = useMemo(() => {
+    if (resource.file_type === "application/pdf") {
+      return true
+    }
+
+    const fileName = getFileName().toLowerCase()
+    return fileName.endsWith(".pdf")
+  }, [resource.file_type, resource.file_url])
+
+  const previewUrl = `/api/resources/${resource.id}/preview`
 
   const handleRatingSubmit = async () => {
     if (!userId || rating === 0) return
@@ -49,20 +94,19 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
     try {
       const supabase = createClient()
 
-      if (userRating) {
-        await supabase.from("ratings").update({ rating, comment }).eq("id", userRating.id)
-      } else {
-        await supabase.from("ratings").insert({
-          resource_id: resource.id,
-          user_id: userId,
-          rating,
-          comment,
-        })
+      const response = await fetch(`/api/resources/${resource.id}/ratings`, {
+        method: userRating ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ rating, comment, ratingId: userRating?.id }),
+      });
+
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error || "Failed to submit rating");
       }
 
-      // Update average rating
-      const newAverage = (resource.average_rating * ratings.length + rating) / (ratings.length + (userRating ? 0 : 1))
-      await supabase.from("resources").update({ average_rating: newAverage }).eq("id", resource.id)
+      // Average rating is now calculated in the API route
 
       router.refresh()
     } catch (error) {
@@ -74,30 +118,93 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
 
   const handleDownload = async () => {
     setIsDownloading(true)
-    try {
-      const supabase = createClient()
-      await supabase
-        .from("resources")
-        .update({ downloads: resource.downloads + 1 })
-        .eq("id", resource.id)
+    setError(null)
 
-      // In production, this would be a presigned URL from storage
-      window.open(resource.file_url, "_blank")
+    try {
+      const response = await fetchWithCSRF(
+        `/api/resources/${resource.id}/download`,
+        {
+          method: "POST",
+        },
+      )
+
+      if (!response.ok) {
+        const errorData = await response.json()
+        throw new Error(
+          errorData.message || errorData.error || "Download failed",
+        )
+      }
+
+      // Check if response is JSON (fallback mode) or file blob
+      const contentType = response.headers.get("Content-Type")
+
+      if (contentType?.includes("application/json")) {
+        // Fallback mode: got URL instead of file
+        const data = await response.json()
+
+        if (data.url) {
+          const link = document.createElement("a")
+          link.href = data.url
+          link.download = data.fileName || getFileName()
+          link.target = "_blank"
+          document.body.appendChild(link)
+          link.click()
+          document.body.removeChild(link)
+        }
+      } else {
+        // Direct file download
+        const blob = await response.blob()
+        const url = window.URL.createObjectURL(blob)
+        const link = document.createElement("a")
+        link.href = url
+        link.download = getFileName()
+        document.body.appendChild(link)
+        link.click()
+        document.body.removeChild(link)
+
+        // Clean up the blob URL
+        setTimeout(() => window.URL.revokeObjectURL(url), 100)
+      }
+
+      // Refresh to update download count
+      router.refresh()
+    } catch (err) {
+      console.error("[Download Error]:", err)
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to download file. Please try again.",
+      )
     } finally {
       setIsDownloading(false)
     }
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <Button asChild variant="ghost" className="gap-2 rounded-lg">
-        <Link href="/resources">
-          <ArrowLeft className="h-4 w-4" />
-          Back to Resources
-        </Link>
-      </Button>
+    <div className="mx-auto max-w-7xl space-y-6">
+      <div className="flex items-center justify-between">
+        <Button asChild variant="ghost" className="gap-2 rounded-lg">
+          <Link href="/resources">
+            <ArrowLeft className="h-4 w-4" />
+            Back to Resources
+          </Link>
+        </Button>
+        <Button onClick={handleDownload} className="gap-2 rounded-lg" disabled={isDownloading}>
+          {isDownloading ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Downloading...
+            </>
+          ) : (
+            <>
+              <Download className="h-4 w-4" />
+              Download
+            </>
+          )}
+        </Button>
+      </div>
 
-      {/* Main Resource Card */}
+      {/* Main Resource Header Card */}
       <Card className="rounded-xl border-border/50 bg-card/50">
         <CardContent className="p-6">
           <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
@@ -133,8 +240,6 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
                 ))}
               </div>
 
-              {resource.description && <p className="mt-6 text-muted-foreground">{resource.description}</p>}
-
               <div className="mt-6 flex items-center gap-6 text-sm text-muted-foreground">
                 <div className="flex items-center gap-1">
                   <Star className="h-4 w-4 fill-primary text-primary" />
@@ -152,141 +257,214 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
               </div>
             </div>
 
-            <div className="flex flex-col gap-3">
-              <Button onClick={handleDownload} size="lg" className="gap-2 rounded-lg" disabled={isDownloading}>
-                {isDownloading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Downloading...
-                  </>
-                ) : (
-                  <>
-                    <Download className="h-4 w-4" />
-                    Download
-                  </>
-                )}
-              </Button>
-              <p className="text-center text-xs text-muted-foreground">
+            <div className="flex flex-col gap-2 rounded-lg border border-border/50 bg-background/50 p-4">
+              <p className="text-sm text-muted-foreground">
                 {resource.file_type?.split("/")[1]?.toUpperCase() || "PDF"} •{" "}
                 {resource.file_size ? `${(resource.file_size / 1024 / 1024).toFixed(2)} MB` : "Unknown size"}
               </p>
-            </div>
-          </div>
-
-          {/* Uploader info */}
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-border/50 pt-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/20 text-sm font-medium text-primary">
-                {resource.profiles?.name?.charAt(0).toUpperCase() || "U"}
+              <div className="flex items-center gap-3 pt-2 border-t border-border/50">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/20 text-sm font-medium text-primary">
+                  {resource.profiles?.name?.charAt(0).toUpperCase() || "U"}
+                </div>
+                <div>
+                  <p className="text-sm font-medium">{resource.profiles?.name || "Anonymous"}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {resource.profiles?.branch} - Sem {resource.profiles?.semester}
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="font-medium">{resource.profiles?.name || "Anonymous"}</p>
-                <p className="text-xs text-muted-foreground">
-                  {resource.profiles?.branch} - Sem {resource.profiles?.semester}
-                </p>
+              <div className="flex items-center gap-1 text-xs text-muted-foreground pt-1">
+                <Calendar className="h-3 w-3" />
+                {format(new Date(resource.created_at), "MMM d, yyyy")}
               </div>
-            </div>
-            <div className="flex items-center gap-1 text-sm text-muted-foreground">
-              <Calendar className="h-4 w-4" />
-              {format(new Date(resource.created_at), "MMM d, yyyy")}
             </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Rating Section */}
-      {userId && (
-        <Card className="rounded-xl border-border/50 bg-card/50">
-          <CardHeader>
-            <CardTitle className="text-lg">Rate this Resource</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center gap-2">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <button
-                  key={star}
-                  type="button"
-                  onClick={() => setRating(star)}
-                  onMouseEnter={() => setHoveredStar(star)}
-                  onMouseLeave={() => setHoveredStar(0)}
-                  className="transition-transform hover:scale-110"
-                >
-                  <Star
-                    className={`h-8 w-8 ${
-                      star <= (hoveredStar || rating) ? "fill-primary text-primary" : "text-muted-foreground/30"
-                    }`}
-                  />
-                </button>
-              ))}
-              <span className="ml-2 text-sm text-muted-foreground">
-                {rating > 0 ? `${rating} star${rating > 1 ? "s" : ""}` : "Select rating"}
-              </span>
-            </div>
-            <Textarea
-              placeholder="Write a review (optional)..."
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              rows={3}
-              className="rounded-lg bg-background"
-            />
-            <Button onClick={handleRatingSubmit} disabled={rating === 0 || isSubmitting} className="rounded-lg">
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Submitting...
-                </>
-              ) : userRating ? (
-                "Update Review"
-              ) : (
-                "Submit Review"
-              )}
-            </Button>
-          </CardContent>
-        </Card>
+      {/* Error Message */}
+      {error && (
+        <div className="rounded-lg bg-destructive/10 p-4 border border-destructive/20 flex items-start gap-3">
+          <AlertCircle className="h-5 w-5 text-destructive mt-0.5 shrink-0" />
+          <p className="text-sm text-destructive">{error}</p>
+        </div>
       )}
 
-      {/* Reviews */}
-      <Card className="rounded-xl border-border/50 bg-card/50">
-        <CardHeader>
-          <CardTitle className="text-lg">Reviews ({ratings.length})</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {ratings.length === 0 ? (
-            <p className="text-center text-muted-foreground py-8">No reviews yet. Be the first to review!</p>
-          ) : (
-            <div className="space-y-4">
-              {ratings.map((review) => (
-                <div key={review.id} className="rounded-lg border border-border/50 bg-background/50 p-4">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/20 text-sm font-medium text-primary">
-                        {review.profiles?.name?.charAt(0).toUpperCase() || "U"}
-                      </div>
-                      <div>
-                        <p className="font-medium">{review.profiles?.name || "Anonymous"}</p>
-                        <div className="flex items-center gap-1">
-                          {[1, 2, 3, 4, 5].map((star) => (
-                            <Star
-                              key={star}
-                              className={`h-3 w-3 ${
-                                star <= review.rating ? "fill-primary text-primary" : "text-muted-foreground/30"
-                              }`}
-                            />
-                          ))}
-                        </div>
-                      </div>
+      {/* Tabs for Preview, Description, and Reviews */}
+      <Tabs defaultValue="preview" className="space-y-6">
+        <TabsList className="grid w-full grid-cols-3">
+          <TabsTrigger value="preview">Preview</TabsTrigger>
+          <TabsTrigger value="details">Details</TabsTrigger>
+          <TabsTrigger value="reviews">Reviews ({ratings.length})</TabsTrigger>
+        </TabsList>
+
+        {/* Preview Tab */}
+        <TabsContent value="preview">
+          <Card className="rounded-xl border-border/50 bg-card/50">
+            <CardContent className="p-6">
+              {isPDF ? (
+                <PDFViewer
+                  fileUrl={previewUrl}
+                  fileName={getFileName()}
+                  onDownload={handleDownload}
+                />
+              ) : (
+                <div className="rounded-lg border-2 border-dashed border-border/50 bg-muted/20 p-12">
+                  <div className="flex flex-col items-center justify-center gap-4 text-center">
+                    <div className="rounded-full bg-primary/10 p-6">
+                      <FileText className="h-12 w-12 text-primary" />
                     </div>
-                    <span className="text-xs text-muted-foreground">
-                      {format(new Date(review.created_at), "MMM d, yyyy")}
-                    </span>
+                    <div>
+                      <h3 className="text-lg font-semibold">
+                        Preview Not Available
+                      </h3>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Preview is only available for PDF files. Download the file
+                        to view contents.
+                      </p>
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        File type: {resource.file_type || "Unknown"}
+                      </p>
+                    </div>
+                    <Button
+                      onClick={handleDownload}
+                      size="lg"
+                      disabled={isDownloading}
+                      className="rounded-lg"
+                    >
+                      {isDownloading ? (
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          Downloading...
+                        </>
+                      ) : (
+                        <>
+                          <Download className="mr-2 h-4 w-4" />
+                          Download File
+                        </>
+                      )}
+                    </Button>
                   </div>
-                  {review.comment && <p className="mt-3 text-sm text-muted-foreground">{review.comment}</p>}
                 </div>
-              ))}
-            </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Details Tab */}
+        <TabsContent value="details">
+          <Card className="rounded-xl border-border/50 bg-card/50">
+            <CardHeader>
+              <CardTitle className="text-lg">Description</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {resource.description ? (
+                <p className="text-muted-foreground whitespace-pre-wrap">{resource.description}</p>
+              ) : (
+                <p className="text-center text-muted-foreground py-8">No description provided</p>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Reviews Tab */}
+        <TabsContent value="reviews" className="space-y-6">
+
+          {/* Rating Section */}
+          {userId && (
+            <Card className="rounded-xl border-border/50 bg-card/50">
+              <CardHeader>
+                <CardTitle className="text-lg">Rate this Resource</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center gap-2">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setRating(star)}
+                      onMouseEnter={() => setHoveredStar(star)}
+                      onMouseLeave={() => setHoveredStar(0)}
+                      className="transition-transform hover:scale-110"
+                    >
+                      <Star
+                        className={`h-8 w-8 ${
+                          star <= (hoveredStar || rating) ? "fill-primary text-primary" : "text-muted-foreground/30"
+                        }`}
+                      />
+                    </button>
+                  ))}
+                  <span className="ml-2 text-sm text-muted-foreground">
+                    {rating > 0 ? `${rating} star${rating > 1 ? "s" : ""}` : "Select rating"}
+                  </span>
+                </div>
+                <Textarea
+                  placeholder="Write a review (optional)..."
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  rows={3}
+                  className="rounded-lg bg-background"
+                />
+                <Button onClick={handleRatingSubmit} disabled={rating === 0 || isSubmitting} className="rounded-lg">
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Submitting...
+                    </>
+                  ) : userRating ? (
+                    "Update Review"
+                  ) : (
+                    "Submit Review"
+                  )}
+                </Button>
+              </CardContent>
+            </Card>
           )}
-        </CardContent>
-      </Card>
+
+          {/* Reviews List */}
+          <Card className="rounded-xl border-border/50 bg-card/50">
+            <CardHeader>
+              <CardTitle className="text-lg">All Reviews</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {ratings.length === 0 ? (
+                <p className="text-center text-muted-foreground py-8">No reviews yet. Be the first to review!</p>
+              ) : (
+                <div className="space-y-4">
+                  {ratings.map((review) => (
+                    <div key={review.id} className="rounded-lg border border-border/50 bg-background/50 p-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/20 text-sm font-medium text-primary">
+                            {review.profiles?.name?.charAt(0).toUpperCase() || "U"}
+                          </div>
+                          <div>
+                            <p className="font-medium">{review.profiles?.name || "Anonymous"}</p>
+                            <div className="flex items-center gap-1">
+                              {[1, 2, 3, 4, 5].map((star) => (
+                                <Star
+                                  key={star}
+                                  className={`h-3 w-3 ${
+                                    star <= review.rating ? "fill-primary text-primary" : "text-muted-foreground/30"
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="text-xs text-muted-foreground">
+                          {format(new Date(review.created_at), "MMM d, yyyy")}
+                        </span>
+                      </div>
+                      {review.comment && <p className="mt-3 text-sm text-muted-foreground">{review.comment}</p>}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

@@ -4,7 +4,7 @@ import type React from "react"
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { createClient } from "@/lib/supabase/client"
+import { getUser } from "@/lib/auth/client"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -26,26 +26,34 @@ export function FeedbackForm() {
     e.preventDefault()
     setLoading(true)
 
-    const supabase = createClient()
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
+    try {
+      const { user } = await getUser()
 
-    if (!user) return
+      if (!user) {
+        router.push("/auth/signin")
+        return
+      }
 
-    const { error } = await supabase.from("feedback").insert({
-      user_id: user.id,
-      ...formData,
-    })
+      const response = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: user.id,
+          ...formData,
+        }),
+      })
 
-    if (error) {
+      if (!response.ok) {
+        throw new Error("Failed to submit feedback")
+      }
+
+      router.push("/feedback")
+    } catch (error) {
       console.error("Error submitting feedback:", error)
       alert("Failed to submit feedback. Please try again.")
-    } else {
-      router.push("/feedback")
+    } finally {
+      setLoading(false)
     }
-
-    setLoading(false)
   }
 
   return (

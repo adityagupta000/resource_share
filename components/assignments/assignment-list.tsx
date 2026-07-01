@@ -68,12 +68,17 @@ export function AssignmentList({ assignments }: AssignmentListProps) {
         updates.completed_at = null;
       }
 
-      const { error } = await supabase
-        .from("assignments")
-        .update(updates)
-        .eq("id", id);
+      const response = await fetch(`/api/assignments/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(updates),
+      });
 
-      if (error) throw error;
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error || "Failed to update assignment");
+      }
       router.refresh();
     } catch (error) {
       console.error("Failed to update assignment:", error);
@@ -85,13 +90,15 @@ export function AssignmentList({ assignments }: AssignmentListProps) {
   const deleteAssignment = async (id: string) => {
     setLoadingId(id);
     try {
-      const supabase = createClient();
-      const { error } = await supabase
-        .from("assignments")
-        .delete()
-        .eq("id", id);
+      const response = await fetch(`/api/assignments/${id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
 
-      if (error) throw error;
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error || "Failed to delete assignment");
+      }
       router.refresh();
     } catch (error) {
       console.error("Failed to delete assignment:", error);
