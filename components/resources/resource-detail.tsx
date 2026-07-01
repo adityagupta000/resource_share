@@ -243,7 +243,7 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
               <div className="mt-6 flex items-center gap-6 text-sm text-muted-foreground">
                 <div className="flex items-center gap-1">
                   <Star className="h-4 w-4 fill-primary text-primary" />
-                  <span className="font-medium text-foreground">{resource.average_rating?.toFixed(1) || "0.0"}</span>
+                  <span className="font-medium text-foreground">{resource.average_rating ? Number(resource.average_rating).toFixed(1) : "0.0"}</span>
                   <span>({ratings.length} reviews)</span>
                 </div>
                 <div className="flex items-center gap-1">

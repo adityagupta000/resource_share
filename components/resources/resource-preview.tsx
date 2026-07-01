@@ -251,7 +251,7 @@ export function ResourcePreview({
                   <div className="flex items-center gap-1">
                     <Star className="h-4 w-4 fill-primary text-primary" />
                     <span className="font-medium">
-                      {resource.average_rating?.toFixed(1) || "0.0"}
+                      {resource.average_rating ? Number(resource.average_rating).toFixed(1) : "0.0"}
                     </span>
                   </div>
                   <div className="flex items-center gap-1">
