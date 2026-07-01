@@ -1,4 +1,3 @@
-import { unstable_cache } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   escapeLikePattern,
@@ -9,7 +8,18 @@ import {
   LOST_ITEM_STATUSES,
 } from "@/lib/sanitize";
 
-// Cache durations
+// ============================================
+// NOTE:
+// unstable_cache has been removed from every function below.
+// Each call now hits Supabase directly, so the UI always shows
+// the latest data immediately after a mutation — no stale window,
+// no revalidate delay. All sanitization/validation logic is kept
+// 100% intact so this stays just as secure as before.
+//
+// CACHE_DURATION / CACHE_TAGS constants are kept exported in case
+// other files still import them, but they are no longer used here.
+// ============================================
+
 export const CACHE_DURATION = {
   SHORT: 60,
   MEDIUM: 300,
@@ -17,7 +27,6 @@ export const CACHE_DURATION = {
   VERY_LONG: 86400,
 };
 
-// Cache tags
 export const CACHE_TAGS = {
   RESOURCES: "resources",
   ASSIGNMENTS: "assignments",
@@ -29,7 +38,6 @@ export const CACHE_TAGS = {
   MESSAGES: "messages",
 };
 
-// Extended cache tags
 export const CACHE_TAGS_EXTENDED = {
   ...CACHE_TAGS,
   LOST_ITEMS: "lost_items",
@@ -38,7 +46,7 @@ export const CACHE_TAGS_EXTENDED = {
 };
 
 // ============================================
-// FIXED: All cache functions now accept supabase client
+// Resources
 // ============================================
 
 export const getCachedResources = async (
@@ -50,7 +58,6 @@ export const getCachedResources = async (
     search?: string;
   },
 ) => {
-  // Sanitize inputs BEFORE caching
   const sanitizedFilters = {
     category: validateCategory(filters.category, RESOURCE_CATEGORIES),
     semester: sanitizeInteger(filters.semester, 1, 8),
@@ -58,46 +65,32 @@ export const getCachedResources = async (
     search: sanitizeSearchQuery(filters.search),
   };
 
-  const cacheKey = `resources-${JSON.stringify(sanitizedFilters)}`;
+  let query = supabase
+    .from("resources")
+    .select("*, profiles(name, profile_picture)")
+    .order("created_at", { ascending: false });
 
-  return unstable_cache(
-    async () => {
-      let query = supabase
-        .from("resources")
-        .select("*, profiles(name, profile_picture)")
-        .order("created_at", { ascending: false });
+  if (sanitizedFilters.category) {
+    query = query.eq("category", sanitizedFilters.category);
+  }
+  if (sanitizedFilters.semester) {
+    query = query.eq("semester", sanitizedFilters.semester);
+  }
+  if (sanitizedFilters.branch) {
+    query = query.eq("branch", sanitizedFilters.branch);
+  }
+  if (sanitizedFilters.search) {
+    const escaped = escapeLikePattern(sanitizedFilters.search);
+    query = query.or(
+      `title.ilike.%${escaped}%,subject.ilike.%${escaped}%,description.ilike.%${escaped}%`,
+    );
+  }
 
-      if (sanitizedFilters.category) {
-        query = query.eq("category", sanitizedFilters.category);
-      }
-      if (sanitizedFilters.semester) {
-        query = query.eq("semester", sanitizedFilters.semester);
-      }
-      if (sanitizedFilters.branch) {
-        query = query.eq("branch", sanitizedFilters.branch);
-      }
-
-      if (sanitizedFilters.search) {
-        const escaped = escapeLikePattern(sanitizedFilters.search);
-        query = query.or(
-          `title.ilike.%${escaped}%,subject.ilike.%${escaped}%,description.ilike.%${escaped}%`,
-        );
-      }
-
-      const { data, error } = await query.limit(50);
-
-      if (error) throw error;
-      return data;
-    },
-    [cacheKey],
-    {
-      revalidate: 60,
-      tags: [CACHE_TAGS.RESOURCES],
-    },
-  )();
+  const { data, error } = await query.limit(50);
+  if (error) throw error;
+  return data;
 };
 
-// Cached resource by ID
 export const getCachedResourceById = async (
   supabase: SupabaseClient,
   id: string,
@@ -109,26 +102,20 @@ export const getCachedResourceById = async (
     throw new Error("Invalid resource ID format");
   }
 
-  return unstable_cache(
-    async () => {
-      const { data, error } = await supabase
-        .from("resources")
-        .select("*, profiles(name, profile_picture, email)")
-        .eq("id", id)
-        .single();
+  const { data, error } = await supabase
+    .from("resources")
+    .select("*, profiles(name, profile_picture, email)")
+    .eq("id", id)
+    .single();
 
-      if (error) throw error;
-      return data;
-    },
-    [`resource-${id}`],
-    {
-      revalidate: CACHE_DURATION.MEDIUM,
-      tags: [CACHE_TAGS.RESOURCES, `resource-${id}`],
-    },
-  )();
+  if (error) throw error;
+  return data;
 };
 
-// Cached user assignments
+// ============================================
+// Assignments
+// ============================================
+
 export const getCachedUserAssignments = async (
   supabase: SupabaseClient,
   userId: string,
@@ -137,96 +124,71 @@ export const getCachedUserAssignments = async (
     priority?: string;
   },
 ) => {
-  const cacheKey = `assignments-${userId}-${JSON.stringify(filters)}`;
+  let query = supabase
+    .from("assignments")
+    .select("*")
+    .eq("user_id", userId)
+    .order("due_date", { ascending: true });
 
-  return unstable_cache(
-    async () => {
-      let query = supabase
-        .from("assignments")
-        .select("*")
-        .eq("user_id", userId)
-        .order("due_date", { ascending: true });
+  if (filters.status) query = query.eq("status", filters.status);
+  if (filters.priority) query = query.eq("priority", filters.priority);
 
-      if (filters.status) query = query.eq("status", filters.status);
-      if (filters.priority) query = query.eq("priority", filters.priority);
+  const { data, error } = await query;
 
-      const { data, error } = await query;
-
-      if (error) throw error;
-      return data;
-    },
-    [cacheKey],
-    {
-      revalidate: CACHE_DURATION.SHORT,
-      tags: [CACHE_TAGS.ASSIGNMENTS, `assignments-${userId}`],
-    },
-  )();
+  if (error) throw error;
+  return data;
 };
 
-// Cached user profile
+// ============================================
+// Profile
+// ============================================
+
 export const getCachedProfile = async (
   supabase: SupabaseClient,
   userId: string,
 ) => {
-  return unstable_cache(
-    async () => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", userId)
-        .single();
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", userId)
+    .single();
 
-      if (error) throw error;
-      return data;
-    },
-    [`profile-${userId}`],
-    {
-      revalidate: CACHE_DURATION.LONG,
-      tags: [CACHE_TAGS.PROFILES, `profile-${userId}`],
-    },
-  )();
+  if (error) throw error;
+  return data;
 };
 
-// Cached dashboard stats
+// ============================================
+// Dashboard stats
+// ============================================
+
 export const getCachedDashboardStats = async (
   supabase: SupabaseClient,
   userId: string,
 ) => {
-  return unstable_cache(
-    async () => {
-      const [{ count: resourceCount }, { data: assignments }] =
-        await Promise.all([
-          supabase
-            .from("resources")
-            .select("*", { count: "exact", head: true })
-            .eq("uploaded_by", userId),
-          supabase.from("assignments").select("status").eq("user_id", userId),
-        ]);
+  const [{ count: resourceCount }, { data: assignments }] = await Promise.all([
+    supabase
+      .from("resources")
+      .select("*", { count: "exact", head: true })
+      .eq("uploaded_by", userId),
+    supabase.from("assignments").select("status").eq("user_id", userId),
+  ]);
 
-      const pendingAssignments =
-        assignments?.filter((a) => a.status !== "completed").length || 0;
-      const completedAssignments =
-        assignments?.filter((a) => a.status === "completed").length || 0;
+  const pendingAssignments =
+    assignments?.filter((a) => a.status !== "completed").length || 0;
+  const completedAssignments =
+    assignments?.filter((a) => a.status === "completed").length || 0;
 
-      return {
-        totalResources: resourceCount || 0,
-        pendingAssignments,
-        completedAssignments,
-      };
-    },
-    [`dashboard-stats-${userId}`],
-    {
-      revalidate: CACHE_DURATION.SHORT,
-      tags: [
-        `dashboard-${userId}`,
-        CACHE_TAGS.RESOURCES,
-        CACHE_TAGS.ASSIGNMENTS,
-      ],
-    },
-  )();
+  return {
+    totalResources: resourceCount || 0,
+    pendingAssignments,
+    completedAssignments,
+  };
 };
 
-// Ultra-fast cached lost items with prefix search
+// ============================================
+// Lost items
+// ============================================
+
 export const getCachedLostItems = async (
   supabase: SupabaseClient,
   filters: {
@@ -244,144 +206,97 @@ export const getCachedLostItems = async (
     search: sanitizeSearchQuery(filters.search),
   };
 
-  const cacheKey = `lost-items-${JSON.stringify(sanitizedFilters)}`;
+  let query = supabase
+    .from("lost_items")
+    .select("*, profiles(name, profile_picture, reputation_score)")
+    .order("created_at", { ascending: false })
+    .limit(100);
 
-  return unstable_cache(
-    async () => {
-      let query = supabase
-        .from("lost_items")
-        .select("*, profiles(name, profile_picture, reputation_score)")
-        .order("created_at", { ascending: false })
-        .limit(100);
+  if (sanitizedFilters.status) {
+    query = query.eq("status", sanitizedFilters.status);
+  }
+  if (sanitizedFilters.category) {
+    query = query.eq("category", sanitizedFilters.category);
+  }
 
-      if (sanitizedFilters.status) {
-        query = query.eq("status", sanitizedFilters.status);
-      }
-      if (sanitizedFilters.category) {
-        query = query.eq("category", sanitizedFilters.category);
-      }
+  if (sanitizedFilters.location) {
+    const escaped = escapeLikePattern(sanitizedFilters.location);
+    query = query.ilike("location", `%${escaped}%`);
+  }
 
-      if (sanitizedFilters.location) {
-        const escaped = escapeLikePattern(sanitizedFilters.location);
-        query = query.ilike("location", `%${escaped}%`);
-      }
+  if (sanitizedFilters.search) {
+    const escaped = escapeLikePattern(sanitizedFilters.search);
+    query = query.or(`title.ilike.%${escaped}%,description.ilike.%${escaped}%`);
+  }
 
-      if (sanitizedFilters.search) {
-        const escaped = escapeLikePattern(sanitizedFilters.search);
-        query = query.or(
-          `title.ilike.%${escaped}%,description.ilike.%${escaped}%`,
-        );
-      }
+  const { data, error } = await query;
 
-      const { data, error } = await query;
-
-      if (error) throw error;
-      return data || [];
-    },
-    [cacheKey],
-    {
-      revalidate: CACHE_DURATION.SHORT,
-      tags: [CACHE_TAGS.LOST_ITEMS],
-    },
-  )();
+  if (error) throw error;
+  return data || [];
 };
 
-// Ultra-fast cached single lost item
 export const getCachedLostItemById = async (
   supabase: SupabaseClient,
   id: string,
 ) => {
-  return unstable_cache(
-    async () => {
-      const { data, error } = await supabase
-        .from("lost_items")
-        .select("*, profiles(name, email, profile_picture, reputation_score)")
-        .eq("id", id)
-        .single();
+  const { data, error } = await supabase
+    .from("lost_items")
+    .select("*, profiles(name, email, profile_picture, reputation_score)")
+    .eq("id", id)
+    .single();
 
-      if (error) throw error;
-      return data;
-    },
-    [`lost-item-${id}`],
-    {
-      revalidate: CACHE_DURATION.MEDIUM,
-      tags: [CACHE_TAGS_EXTENDED.LOST_ITEMS, `lost-item-${id}`],
-    },
-  )();
+  if (error) throw error;
+  return data;
 };
 
-// Cached user's lost items
 export const getCachedUserLostItems = async (
   supabase: SupabaseClient,
   userId: string,
 ) => {
-  return unstable_cache(
-    async () => {
-      const { data, error } = await supabase
-        .from("lost_items")
-        .select("*")
-        .eq("user_id", userId)
-        .order("created_at", { ascending: false });
+  const { data, error } = await supabase
+    .from("lost_items")
+    .select("*")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
 
-      if (error) throw error;
-      return data || [];
-    },
-    [`user-lost-items-${userId}`],
-    {
-      revalidate: CACHE_DURATION.SHORT,
-      tags: [CACHE_TAGS_EXTENDED.LOST_ITEMS, `user-lost-${userId}`],
-    },
-  )();
+  if (error) throw error;
+  return data || [];
 };
 
-// Cached claims for user
+// ============================================
+// Claims
+// ============================================
+
 export const getCachedUserClaims = async (
   supabase: SupabaseClient,
   userId: string,
 ) => {
-  return unstable_cache(
-    async () => {
-      const { data, error } = await supabase
-        .from("claims")
-        .select(
-          "*, lost_items(title, location), profiles(name, profile_picture)",
-        )
-        .eq("claimer_id", userId)
-        .order("claimed_at", { ascending: false });
+  const { data, error } = await supabase
+    .from("claims")
+    .select("*, lost_items(title, location), profiles(name, profile_picture)")
+    .eq("claimer_id", userId)
+    .order("claimed_at", { ascending: false });
 
-      if (error) throw error;
-      return data || [];
-    },
-    [`user-claims-${userId}`],
-    {
-      revalidate: CACHE_DURATION.SHORT,
-      tags: [CACHE_TAGS_EXTENDED.CLAIMS, `claims-${userId}`],
-    },
-  )();
+  if (error) throw error;
+  return data || [];
 };
 
-// Cached messages for item
+// ============================================
+// Messages
+// ============================================
+
 export const getCachedItemMessages = async (
   supabase: SupabaseClient,
   itemId: string,
   userId: string,
 ) => {
-  return unstable_cache(
-    async () => {
-      const { data, error } = await supabase
-        .from("item_messages")
-        .select("*, profiles(name, profile_picture)")
-        .eq("item_id", itemId)
-        .or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)
-        .order("sent_at", { ascending: true });
+  const { data, error } = await supabase
+    .from("item_messages")
+    .select("*, profiles(name, profile_picture)")
+    .eq("item_id", itemId)
+    .or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)
+    .order("sent_at", { ascending: true });
 
-      if (error) throw error;
-      return data || [];
-    },
-    [`messages-${itemId}-${userId}`],
-    {
-      revalidate: CACHE_DURATION.SHORT,
-      tags: [CACHE_TAGS_EXTENDED.MESSAGES, `messages-${itemId}`],
-    },
-  )();
+  if (error) throw error;
+  return data || [];
 };
