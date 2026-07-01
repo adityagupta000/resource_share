@@ -9,17 +9,20 @@ export function setSecurityHeaders(response: NextResponse): NextResponse {
   const headers = response.headers;
 
   // Content Security Policy - Prevents XSS attacks
+  // Relaxed for development (localhost)
+  const isProduction = process.env.NODE_ENV === 'production';
+
   const csp = [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline' 'unsafe-eval'", // Next.js requires unsafe-inline/eval
     "style-src 'self' 'unsafe-inline'", // Tailwind requires unsafe-inline
-    "img-src 'self' data: https: blob:",
+    "img-src 'self' data: https: http: blob:",
     "font-src 'self' data:",
-    "connect-src 'self'",
+    "connect-src 'self' http://localhost:* ws://localhost:*", // Allow localhost connections
     "frame-ancestors 'none'", // Prevent clickjacking
     "base-uri 'self'",
     "form-action 'self'",
-    "upgrade-insecure-requests"
+    ...(isProduction ? ["upgrade-insecure-requests"] : []) // Only upgrade in production
   ].join('; ');
 
   headers.set('Content-Security-Policy', csp);
