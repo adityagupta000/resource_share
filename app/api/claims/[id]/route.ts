@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireAuth } from "@/lib/auth/middleware";
+import { query } from "@/lib/database/client";
 import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
@@ -11,14 +12,7 @@ const handlePATCH = withCSRFProtection(
   ) => {
     try {
       const { id: claimId } = await context.params;
-      const supabase = await createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      }
+      const user = await requireAuth(request);
 
       const { action } = await request.json();
       if (action !== "approve" && action !== "reject") {
@@ -30,21 +24,25 @@ const handlePATCH = withCSRFProtection(
 
       // Fetch the claim along with its item, so we can confirm the
       // current user actually owns the item this claim is on.
-      // (RLS also enforces this at the DB level — see
-      // "Item owners can update claims" in scripts/007 — this check
-      // just lets us return a clean 403 instead of a silent no-op.)
-      const { data: claim, error: claimFetchError } = await supabase
-        .from("claims")
-        .select("*, lost_items(id, user_id, title)")
-        .eq("id", claimId)
-        .single();
+      const claimResult = await query(
+        `SELECT
+          c.*,
+          li.id as item_id,
+          li.user_id as item_user_id,
+          li.title as item_title
+        FROM claims c
+        JOIN lost_items li ON c.item_id = li.id
+        WHERE c.id = $1`,
+        [claimId]
+      );
 
-      if (claimFetchError || !claim) {
+      const claim = claimResult.rows[0];
+
+      if (!claim) {
         return NextResponse.json({ error: "Claim not found" }, { status: 404 });
       }
 
-      const item = (claim as any).lost_items;
-      if (!item || item.user_id !== user.id) {
+      if (claim.item_user_id !== user.id) {
         return NextResponse.json(
           { error: "Only the item owner can review this claim" },
           { status: 403 },
@@ -53,27 +51,23 @@ const handlePATCH = withCSRFProtection(
 
       const newStatus = action === "approve" ? "approved" : "rejected";
 
-      const { data: updatedClaim, error: updateError } = await supabase
-        .from("claims")
-        .update({
-          claim_status: newStatus,
-          resolved_at: new Date().toISOString(),
-        })
-        .eq("id", claimId)
-        .select()
-        .single();
+      const updateResult = await query(
+        `UPDATE claims
+        SET claim_status = $1, resolved_at = $2
+        WHERE id = $3
+        RETURNING *`,
+        [newStatus, new Date().toISOString(), claimId]
+      );
 
-      if (updateError) throw updateError;
+      const updatedClaim = updateResult.rows[0];
 
       // Approving a claim also marks the item itself as claimed,
       // so it stops showing up as an open "lost"/"found" listing.
       if (action === "approve") {
-        const { error: itemUpdateError } = await supabase
-          .from("lost_items")
-          .update({ status: "claimed" })
-          .eq("id", item.id);
-
-        if (itemUpdateError) throw itemUpdateError;
+        await query(
+          `UPDATE lost_items SET status = 'claimed' WHERE id = $1`,
+          [claim.item_id]
+        );
       }
 
       // Send a reply message back to the claimer so they see the
@@ -81,19 +75,16 @@ const handlePATCH = withCSRFProtection(
       // change they'd have to go looking for.
       const replyText =
         action === "approve"
-          ? `Your claim for "${item.title}" has been approved. Please coordinate pickup with the owner.`
-          : `Your claim for "${item.title}" was not approved.`;
+          ? `Your claim for "${claim.item_title}" has been approved. Please coordinate pickup with the owner.`
+          : `Your claim for "${claim.item_title}" was not approved.`;
 
-      const { error: messageError } = await supabase
-        .from("item_messages")
-        .insert({
-          item_id: item.id,
-          sender_id: user.id,
-          receiver_id: claim.claimer_id,
-          message_text: replyText,
-        });
-
-      if (messageError) {
+      try {
+        await query(
+          `INSERT INTO item_messages (item_id, sender_id, receiver_id, message_text)
+          VALUES ($1, $2, $3, $4)`,
+          [claim.item_id, user.id, claim.claimer_id, replyText]
+        );
+      } catch (messageError) {
         console.error(
           "[API] Failed to send claim decision message:",
           messageError,
@@ -101,7 +92,7 @@ const handlePATCH = withCSRFProtection(
       }
 
       revalidateTag(CACHE_TAGS.LOST_ITEMS, {});
-      revalidateTag(`lost-item-${item.id}`, {});
+      revalidateTag(`lost-item-${claim.item_id}`, {});
       revalidateTag(CACHE_TAGS.CLAIMS, {});
       revalidateTag(`claims-${claim.claimer_id}`, {});
 

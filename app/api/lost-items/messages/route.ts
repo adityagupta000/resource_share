@@ -1,30 +1,11 @@
-import { createServerClient } from "@supabase/ssr";
-import { cookies } from "next/headers";
 import { type NextRequest, NextResponse } from "next/server";
 import { withCSRFProtection } from "@/lib/csrf.server";
+import { requireAuth } from "@/lib/auth/middleware";
+import { query } from "@/lib/database/client";
 
 export async function GET(request: NextRequest) {
   try {
-    const cookieStore = await cookies();
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() {
-            return cookieStore.getAll();
-          },
-        },
-      }
-    );
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const user = await requireAuth(request);
 
     const itemId = request.nextUrl.searchParams.get("itemId");
 
@@ -32,15 +13,19 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Missing itemId" }, { status: 400 });
     }
 
-    const { data, error } = await supabase
-      .from("item_messages")
-      .select("*, profiles(name, profile_picture)")
-      .eq("item_id", itemId)
-      .order("sent_at", { ascending: true });
+    const result = await query(
+      `SELECT
+        im.*,
+        p.name,
+        p.profile_picture
+      FROM item_messages im
+      LEFT JOIN profiles p ON im.sender_id = p.id
+      WHERE im.item_id = $1
+      ORDER BY im.sent_at ASC`,
+      [itemId]
+    );
 
-    if (error) throw error;
-
-    return NextResponse.json({ messages: data }, { status: 200 });
+    return NextResponse.json({ messages: result.rows }, { status: 200 });
   } catch (error) {
     console.error("[v0] Get messages error:", error);
     return NextResponse.json(
@@ -52,26 +37,7 @@ export async function GET(request: NextRequest) {
 
 const handlePOST = withCSRFProtection(async (request: NextRequest) => {
   try {
-    const cookieStore = await cookies();
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() {
-            return cookieStore.getAll();
-          },
-        },
-      }
-    );
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const user = await requireAuth(request);
 
     const { itemId, receiverId, messageText } = await request.json();
 
@@ -82,16 +48,14 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
       );
     }
 
-    const { data, error } = await supabase.from("item_messages").insert({
-      item_id: itemId,
-      sender_id: user.id,
-      receiver_id: receiverId,
-      message_text: messageText.trim(),
-    });
+    const result = await query(
+      `INSERT INTO item_messages (item_id, sender_id, receiver_id, message_text)
+      VALUES ($1, $2, $3, $4)
+      RETURNING *`,
+      [itemId, user.id, receiverId, messageText.trim()]
+    );
 
-    if (error) throw error;
-
-    return NextResponse.json({ message: data }, { status: 201 });
+    return NextResponse.json({ message: result.rows[0] }, { status: 201 });
   } catch (error) {
     console.error("[v0] Send message error:", error);
     return NextResponse.json(

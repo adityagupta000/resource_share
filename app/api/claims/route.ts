@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireAuth } from "@/lib/auth/middleware";
+import { query } from "@/lib/database/client";
 import { withRateLimit } from "@/lib/api-utils";
 import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag } from "next/cache";
@@ -13,14 +14,7 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
   }
 
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const user = await requireAuth(request);
 
     const body = await request.json();
     const { item_id, claim_description } = body;
@@ -34,13 +28,14 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
 
     // Fetch item to verify user is not the owner, and to get the
     // owner's id so we know who the opening message goes to.
-    const { data: item, error: itemError } = await supabase
-      .from("lost_items")
-      .select("user_id")
-      .eq("id", item_id)
-      .single();
+    const itemResult = await query(
+      `SELECT user_id FROM lost_items WHERE id = $1`,
+      [item_id]
+    );
 
-    if (itemError || !item) {
+    const item = itemResult.rows[0];
+
+    if (!item) {
       return NextResponse.json({ error: "Item not found" }, { status: 404 });
     }
 
@@ -53,18 +48,14 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
     }
 
     // Insert claim
-    const { error: claimError, data: claim } = await supabase
-      .from("claims")
-      .insert({
-        item_id,
-        claimer_id: user.id,
-        claim_description: claim_description.trim(),
-        claim_status: "pending",
-      })
-      .select()
-      .single();
+    const claimResult = await query(
+      `INSERT INTO claims (item_id, claimer_id, claim_description, claim_status)
+      VALUES ($1, $2, $3, 'pending')
+      RETURNING *`,
+      [item_id, user.id, claim_description.trim()]
+    );
 
-    if (claimError) throw claimError;
+    const claim = claimResult.rows[0];
 
     // ============================================
     // NEW: auto-send an opening message from the claimer to the
@@ -74,16 +65,13 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
     // request — the claim itself already succeeded, so we just log
     // it and move on rather than rolling back a successful claim.
     // ============================================
-    const { error: messageError } = await supabase
-      .from("item_messages")
-      .insert({
-        item_id,
-        sender_id: user.id,
-        receiver_id: item.user_id,
-        message_text: `Claim submitted: "${claim_description.trim()}"`,
-      });
-
-    if (messageError) {
+    try {
+      await query(
+        `INSERT INTO item_messages (item_id, sender_id, receiver_id, message_text)
+        VALUES ($1, $2, $3, $4)`,
+        [item_id, user.id, item.user_id, `Claim submitted: "${claim_description.trim()}"`]
+      );
+    } catch (messageError) {
       console.error(
         "[API] Failed to create opening message for claim:",
         messageError,

@@ -1,6 +1,7 @@
 // Save as: app/api/lost-items/route.ts
 import { type NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireAuth } from "@/lib/auth/middleware";
+import { query } from "@/lib/database/client";
 import { withRateLimit } from "@/lib/api-utils";
 import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag } from "next/cache";
@@ -13,14 +14,7 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
   }
 
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const user = await requireAuth(request);
 
     const body = await request.json();
     const {
@@ -41,23 +35,24 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
       );
     }
 
-    const { data, error } = await supabase
-      .from("lost_items")
-      .insert({
-        user_id: user.id,
-        title: title.trim(),
-        description: description.trim(),
+    const result = await query(
+      `INSERT INTO lost_items (user_id, title, description, category, location, status, reward_offered, date_lost, item_image_url)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      RETURNING *`,
+      [
+        user.id,
+        title.trim(),
+        description.trim(),
         category,
         location,
         status,
-        reward_offered: reward_offered || null,
-        date_lost: date_lost || null,
-        item_image_url: item_image_url || null,
-      })
-      .select()
-      .single();
+        reward_offered || null,
+        date_lost || null,
+        item_image_url || null,
+      ]
+    );
 
-    if (error) throw error;
+    const data = result.rows[0];
 
     // This is the line that was missing — without it, getCachedLostItems
     // keeps serving the old list for up to CACHE_DURATION.SHORT (60s).
