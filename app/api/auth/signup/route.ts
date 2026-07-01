@@ -90,17 +90,20 @@ async function handleSignUp(request: NextRequest) {
     }
 
     // Return success (user must confirm email before signing in)
+    // ALWAYS require confirmation by default (security)
+    const requireConfirmation = process.env.EMAIL_CONFIRMATION_REQUIRED !== 'false';
+
     return NextResponse.json(
       {
         success: true,
-        message: process.env.EMAIL_CONFIRMATION_REQUIRED === 'true'
-          ? "Account created! Please check your email to confirm your account."
+        message: requireConfirmation
+          ? "Account created! Please check your email to confirm your account before signing in."
           : "Account created successfully! You can now sign in.",
         user: {
           id: user.id,
           email: user.email,
         },
-        requires_confirmation: process.env.EMAIL_CONFIRMATION_REQUIRED === 'true',
+        requires_confirmation: requireConfirmation,
       },
       { status: 201 },
     );

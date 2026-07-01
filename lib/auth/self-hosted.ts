@@ -196,9 +196,12 @@ export async function signIn(
     throw new Error('Invalid email or password');
   }
 
-  // Check if email is confirmed (optional based on environment)
-  if (process.env.EMAIL_CONFIRMATION_REQUIRED === 'true' && !user.email_confirmed_at) {
-    throw new Error('Please confirm your email before signing in');
+  // ALWAYS require email confirmation (security requirement)
+  // Only skip for development if explicitly set to false
+  const requireConfirmation = process.env.EMAIL_CONFIRMATION_REQUIRED !== 'false';
+
+  if (requireConfirmation && !user.email_confirmed_at) {
+    throw new Error('Please confirm your email before signing in. Check your inbox for the confirmation link.');
   }
 
   // Generate JWT token
