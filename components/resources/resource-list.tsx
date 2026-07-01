@@ -118,7 +118,7 @@ export function ResourceList({ resources }: ResourceListProps) {
               <div className="mt-4 flex items-center gap-4 text-xs text-muted-foreground">
                 <div className="flex items-center gap-1">
                   <Star className="h-3 w-3 fill-primary text-primary" />
-                  {resource.average_rating?.toFixed(1) || "0.0"}
+                  {resource.average_rating ? Number(resource.average_rating).toFixed(1) : "0.0"}
                 </div>
                 <div className="flex items-center gap-1">
                   <Download className="h-3 w-3" />
