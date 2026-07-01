@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
+import { getUser } from "@/lib/auth/server";
+import { query as dbQuery } from "@/lib/database/client";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import Link from "next/link";
@@ -13,61 +14,70 @@ async function FeedbackContent({
   searchParams: Promise<{ type?: string; status?: string }>;
 }) {
   const params = await searchParams;
-  const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user } = await getUser();
 
   // Get user profile to check if admin
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user?.id)
-    .single();
+  const profileResult = await dbQuery(
+    `SELECT * FROM profiles WHERE id = $1`,
+    [user?.id]
+  );
+
+  const profile = profileResult.rows[0];
 
   const isAdmin = profile?.role === "admin" || profile?.role === "moderator";
 
-  let query;
+  let sqlQuery;
+  let queryParams: any[] = [];
 
   if (isAdmin) {
-    query = supabase
-      .from("feedback")
-      .select("*, profiles(name, email)")
-      .order("created_at", { ascending: false });
+    sqlQuery = `
+      SELECT
+        f.*,
+        p.name,
+        p.email
+      FROM feedback f
+      LEFT JOIN profiles p ON f.user_id = p.id
+      WHERE 1=1
+    `;
   } else {
-    query = supabase
-      .from("feedback")
-      .select(
-        `
-        id,
-        user_id,
-        type,
-        subject,
-        description,
-        priority,
-        status,
-        resource_id,
-        screenshot_url,
-        created_at,
-        updated_at,
-        resolved_at,
-        profiles(name, email)
-      `
-      )
-      .eq("user_id", user?.id)
-      .order("created_at", { ascending: false });
+    sqlQuery = `
+      SELECT
+        f.id,
+        f.user_id,
+        f.type,
+        f.subject,
+        f.description,
+        f.priority,
+        f.status,
+        f.resource_id,
+        f.screenshot_url,
+        f.created_at,
+        f.updated_at,
+        f.resolved_at,
+        p.name,
+        p.email
+      FROM feedback f
+      LEFT JOIN profiles p ON f.user_id = p.id
+      WHERE f.user_id = $1
+    `;
+    queryParams.push(user?.id);
   }
 
   if (params.type) {
-    query = query.eq("type", params.type);
+    sqlQuery += ` AND f.type = $${queryParams.length + 1}`;
+    queryParams.push(params.type);
   }
 
   if (params.status) {
-    query = query.eq("status", params.status);
+    sqlQuery += ` AND f.status = $${queryParams.length + 1}`;
+    queryParams.push(params.status);
   }
 
-  const { data: feedback } = await query;
+  sqlQuery += ` ORDER BY f.created_at DESC`;
+
+  const feedbackResult = await dbQuery(sqlQuery, queryParams);
+  const feedback = feedbackResult.rows;
 
   return (
     <div className="space-y-6">
