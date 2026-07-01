@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Upload, ArrowLeft, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { fetchWithCSRF } from "@/lib/csrf"; // <-- ADDED: same helper claim-form.tsx and profile-form.tsx already use
 import {
   Select,
   SelectContent,
@@ -40,6 +41,9 @@ export default function PostItemPage() {
 
     setUploading(true);
     try {
+      // Image → Supabase Storage stays client-side and unchanged.
+      // Storage isn't part of the Next.js Data Cache, so this was
+      // never the source of the delay.
       const supabase = createClient();
       const {
         data: { user },
@@ -75,29 +79,37 @@ export default function PostItemPage() {
     setLoading(true);
 
     try {
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) {
-        router.push("/auth/login");
-        return;
-      }
-
-      const { error } = await supabase.from("lost_items").insert({
-        user_id: user.id,
-        title: formData.title,
-        description: formData.description,
-        category: formData.category,
-        location: formData.location,
-        status: formData.status,
-        reward_offered: formData.reward_offered || null,
-        date_lost: formData.date_lost || null,
-        item_image_url: imageUrl || null,
+      // ============================================
+      // CHANGED: the DB write now goes through the new
+      // POST /api/lost-items route instead of a direct
+      // supabase.from("lost_items").insert(...). That route
+      // calls revalidateTag(CACHE_TAGS.LOST_ITEMS) server-side
+      // right after the insert, so the lost-and-found list is
+      // fresh the instant this fetch resolves — no more waiting
+      // up to CACHE_DURATION.SHORT (60s) for it to show up.
+      // user_id is set server-side from the authenticated
+      // session, so we don't send it in the body.
+      // ============================================
+      const response = await fetchWithCSRF("/api/lost-items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: formData.title,
+          description: formData.description,
+          category: formData.category,
+          location: formData.location,
+          status: formData.status,
+          reward_offered: formData.reward_offered || null,
+          date_lost: formData.date_lost || null,
+          item_image_url: imageUrl || null,
+        }),
       });
 
-      if (error) throw error;
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || "Failed to post item");
+      }
+
       alert("Item posted successfully!");
       router.push("/lost-and-found");
     } catch (err) {

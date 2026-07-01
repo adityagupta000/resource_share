@@ -14,6 +14,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+export const dynamic = "force-dynamic";
+
 async function LostAndFoundContent({
   searchTerm,
   status,

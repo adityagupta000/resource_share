@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ClaimForm } from "@/components/lost-and-found/claim-form";
+import { ClaimsList } from "@/components/lost-and-found/claims-list"; // <-- NEW
 import { ItemMessages } from "@/components/lost-and-found/item-messages";
 import { validateUUID } from "@/lib/authorization";
 
@@ -44,12 +45,30 @@ export default async function ItemDetailPage({
     notFound();
   }
 
+  const isOwner = user.id === item.user_id;
+
   // Fetch messages for this item
   const { data: messages } = await supabase
     .from("item_messages")
     .select("*, profiles(name, profile_picture)")
     .eq("item_id", itemId)
     .order("sent_at", { ascending: true });
+
+  // ============================================
+  // NEW: fetch claims on this item, but only when the current user
+  // is the owner — non-owners get nothing back here anyway due to
+  // RLS ("Users can view claims on their items"), so this check
+  // just avoids a pointless query for everyone else.
+  // ============================================
+  const claims = isOwner
+    ? (
+        await supabase
+          .from("claims")
+          .select("*, profiles(name, profile_picture)")
+          .eq("item_id", itemId)
+          .order("claimed_at", { ascending: false })
+      ).data
+    : null;
 
   return (
     <div className="space-y-6">
@@ -131,8 +150,12 @@ export default async function ItemDetailPage({
             </div>
           </Card>
 
-          {/* Claim section */}
-          <ClaimForm itemId={itemId} isOwner={user.id === item.user_id} />
+          {/* Claims section — owner only */}
+          {isOwner && claims && <ClaimsList claims={claims} />}
+
+          {/* Claim section — non-owners only (ClaimForm already
+              handles the isOwner case internally, kept as-is) */}
+          <ClaimForm itemId={itemId} isOwner={isOwner} />
 
           {/* Messages Section */}
           <ItemMessages
