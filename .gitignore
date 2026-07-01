@@ -71,8 +71,16 @@ Thumbs.db
 test-results/
 test-reports/
 
-# Docs
+# Temporary/Backup Files
+*.backup
+*.bak
+*.tmp
+test-auth.html
+proxy.ts.backup
+db_cluster-*.backup
+
+# Docs and Scripts (non-essential)
 *.py
 *.pdf
-*.txt
-*.sql
+secret.txt
+Code_Export.pdf
