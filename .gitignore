@@ -47,6 +47,10 @@ next-env.d.ts
 !database/init/*.sql
 /database/backups/*.gz
 
+# Uploaded Files (local storage)
+/public/uploads/*
+!/public/uploads/.gitkeep
+
 # IDE
 .vscode/
 .idea/
