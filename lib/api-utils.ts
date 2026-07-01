@@ -1,5 +1,6 @@
 // lib/api-utils.ts - WITH LOGGING
-import { createClient } from "@/lib/supabase/server";
+import { requireAuth } from "@/lib/auth/middleware";
+import { query } from "@/lib/database/client";
 import { type NextRequest, NextResponse } from "next/server";
 import { apiLimiter } from "@/lib/rate-limit";
 import { logger } from "@/lib/logger";
@@ -8,23 +9,15 @@ import { logger } from "@/lib/logger";
  * Authentication wrapper with logging
  */
 export async function withAuth<T>(
-  handler: (userId: string, supabase: any) => Promise<T>
+  handler: (userId: string, request: NextRequest) => Promise<T>,
+  request: NextRequest
 ): Promise<NextResponse> {
   const startTime = Date.now();
 
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-      error,
-    } = await supabase.auth.getUser();
+    const user = await requireAuth(request);
 
-    if (error || !user) {
-      logger.securityEvent("Unauthorized API access attempt");
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const result = await handler(user.id, supabase);
+    const result = await handler(user.id, request);
     const duration = Date.now() - startTime;
 
     // Log successful API call
@@ -92,28 +85,21 @@ export async function withRateLimit(
  * Admin authentication wrapper with logging
  */
 export async function withAdminAuth<T>(
-  handler: (userId: string, supabase: any) => Promise<T>
+  handler: (userId: string, request: NextRequest) => Promise<T>,
+  request: NextRequest
 ): Promise<NextResponse> {
   const startTime = Date.now();
 
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-      error,
-    } = await supabase.auth.getUser();
-
-    if (error || !user) {
-      logger.securityEvent("Unauthorized admin access attempt");
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const user = await requireAuth(request);
 
     // Check if user is admin/moderator
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single();
+    const profileResult = await query(
+      `SELECT role FROM profiles WHERE id = $1`,
+      [user.id]
+    );
+
+    const profile = profileResult.rows[0];
 
     if (
       !profile ||
@@ -130,7 +116,7 @@ export async function withAdminAuth<T>(
       );
     }
 
-    const result = await handler(user.id, supabase);
+    const result = await handler(user.id, request);
     const duration = Date.now() - startTime;
 
     logger.info("Admin action completed", {

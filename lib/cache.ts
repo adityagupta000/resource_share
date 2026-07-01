@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { query } from "@/lib/database/client";
 import {
   escapeLikePattern,
   sanitizeSearchQuery,
@@ -10,14 +10,9 @@ import {
 
 // ============================================
 // NOTE:
-// unstable_cache has been removed from every function below.
-// Each call now hits Supabase directly, so the UI always shows
-// the latest data immediately after a mutation — no stale window,
-// no revalidate delay. All sanitization/validation logic is kept
-// 100% intact so this stays just as secure as before.
-//
-// CACHE_DURATION / CACHE_TAGS constants are kept exported in case
-// other files still import them, but they are no longer used here.
+// This file has been migrated from Supabase to PostgreSQL.
+// All functions now use the query() helper from database/client.
+// Sanitization/validation logic is kept 100% intact.
 // ============================================
 
 export const CACHE_DURATION = {
@@ -50,7 +45,6 @@ export const CACHE_TAGS_EXTENDED = {
 // ============================================
 
 export const getCachedResources = async (
-  supabase: SupabaseClient,
   filters: {
     category?: string;
     semester?: string;
@@ -65,36 +59,45 @@ export const getCachedResources = async (
     search: sanitizeSearchQuery(filters.search),
   };
 
-  let query = supabase
-    .from("resources")
-    .select("*, profiles(name, profile_picture)")
-    .order("created_at", { ascending: false });
+  const conditions: string[] = [];
+  const values: any[] = [];
+  let paramIndex = 1;
 
   if (sanitizedFilters.category) {
-    query = query.eq("category", sanitizedFilters.category);
+    conditions.push(`r.category = $${paramIndex++}`);
+    values.push(sanitizedFilters.category);
   }
   if (sanitizedFilters.semester) {
-    query = query.eq("semester", sanitizedFilters.semester);
+    conditions.push(`r.semester = $${paramIndex++}`);
+    values.push(sanitizedFilters.semester);
   }
   if (sanitizedFilters.branch) {
-    query = query.eq("branch", sanitizedFilters.branch);
+    conditions.push(`r.branch = $${paramIndex++}`);
+    values.push(sanitizedFilters.branch);
   }
   if (sanitizedFilters.search) {
     const escaped = escapeLikePattern(sanitizedFilters.search);
-    query = query.or(
-      `title.ilike.%${escaped}%,subject.ilike.%${escaped}%,description.ilike.%${escaped}%`,
-    );
+    conditions.push(`(r.title ILIKE $${paramIndex} OR r.subject ILIKE $${paramIndex} OR r.description ILIKE $${paramIndex})`);
+    values.push(`%${escaped}%`);
+    paramIndex++;
   }
 
-  const { data, error } = await query.limit(50);
-  if (error) throw error;
-  return data;
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+  const result = await query(
+    `SELECT r.*, p.name as profile_name, p.profile_picture
+     FROM resources r
+     LEFT JOIN profiles p ON r.uploaded_by = p.id
+     ${whereClause}
+     ORDER BY r.created_at DESC
+     LIMIT 50`,
+    values
+  );
+
+  return result.rows;
 };
 
-export const getCachedResourceById = async (
-  supabase: SupabaseClient,
-  id: string,
-) => {
+export const getCachedResourceById = async (id: string) => {
   // Validate UUID format
   const uuidRegex =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -102,14 +105,19 @@ export const getCachedResourceById = async (
     throw new Error("Invalid resource ID format");
   }
 
-  const { data, error } = await supabase
-    .from("resources")
-    .select("*, profiles(name, profile_picture, email)")
-    .eq("id", id)
-    .single();
+  const result = await query(
+    `SELECT r.*, p.name as profile_name, p.profile_picture, p.email as profile_email
+     FROM resources r
+     LEFT JOIN profiles p ON r.uploaded_by = p.id
+     WHERE r.id = $1`,
+    [id]
+  );
 
-  if (error) throw error;
-  return data;
+  if (result.rows.length === 0) {
+    throw new Error("Resource not found");
+  }
+
+  return result.rows[0];
 };
 
 // ============================================
@@ -117,69 +125,70 @@ export const getCachedResourceById = async (
 // ============================================
 
 export const getCachedUserAssignments = async (
-  supabase: SupabaseClient,
   userId: string,
   filters: {
     status?: string;
     priority?: string;
   },
 ) => {
-  let query = supabase
-    .from("assignments")
-    .select("*")
-    .eq("user_id", userId)
-    .order("due_date", { ascending: true });
+  const conditions: string[] = ["user_id = $1"];
+  const values: any[] = [userId];
+  let paramIndex = 2;
 
-  if (filters.status) query = query.eq("status", filters.status);
-  if (filters.priority) query = query.eq("priority", filters.priority);
+  if (filters.status) {
+    conditions.push(`status = $${paramIndex++}`);
+    values.push(filters.status);
+  }
+  if (filters.priority) {
+    conditions.push(`priority = $${paramIndex++}`);
+    values.push(filters.priority);
+  }
 
-  const { data, error } = await query;
+  const result = await query(
+    `SELECT * FROM assignments
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY due_date ASC`,
+    values
+  );
 
-  if (error) throw error;
-  return data;
+  return result.rows;
 };
 
 // ============================================
 // Profile
 // ============================================
 
-export const getCachedProfile = async (
-  supabase: SupabaseClient,
-  userId: string,
-) => {
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", userId)
-    .single();
+export const getCachedProfile = async (userId: string) => {
+  const result = await query(
+    "SELECT * FROM profiles WHERE id = $1",
+    [userId]
+  );
 
-  if (error) throw error;
-  return data;
+  if (result.rows.length === 0) {
+    throw new Error("Profile not found");
+  }
+
+  return result.rows[0];
 };
 
 // ============================================
 // Dashboard stats
 // ============================================
 
-export const getCachedDashboardStats = async (
-  supabase: SupabaseClient,
-  userId: string,
-) => {
-  const [{ count: resourceCount }, { data: assignments }] = await Promise.all([
-    supabase
-      .from("resources")
-      .select("*", { count: "exact", head: true })
-      .eq("uploaded_by", userId),
-    supabase.from("assignments").select("status").eq("user_id", userId),
+export const getCachedDashboardStats = async (userId: string) => {
+  const [resourceResult, assignmentsResult] = await Promise.all([
+    query("SELECT COUNT(*) as count FROM resources WHERE uploaded_by = $1", [userId]),
+    query("SELECT status FROM assignments WHERE user_id = $1", [userId]),
   ]);
 
-  const pendingAssignments =
-    assignments?.filter((a) => a.status !== "completed").length || 0;
-  const completedAssignments =
-    assignments?.filter((a) => a.status === "completed").length || 0;
+  const totalResources = parseInt(resourceResult.rows[0]?.count || '0');
+  const assignments = assignmentsResult.rows;
+
+  const pendingAssignments = assignments.filter((a) => a.status !== "completed").length;
+  const completedAssignments = assignments.filter((a) => a.status === "completed").length;
 
   return {
-    totalResources: resourceCount || 0,
+    totalResources,
     pendingAssignments,
     completedAssignments,
   };
@@ -190,7 +199,6 @@ export const getCachedDashboardStats = async (
 // ============================================
 
 export const getCachedLostItems = async (
-  supabase: SupabaseClient,
   filters: {
     status?: string;
     category?: string;
@@ -206,79 +214,89 @@ export const getCachedLostItems = async (
     search: sanitizeSearchQuery(filters.search),
   };
 
-  let query = supabase
-    .from("lost_items")
-    .select("*, profiles(name, profile_picture, reputation_score)")
-    .order("created_at", { ascending: false })
-    .limit(100);
+  const conditions: string[] = [];
+  const values: any[] = [];
+  let paramIndex = 1;
 
   if (sanitizedFilters.status) {
-    query = query.eq("status", sanitizedFilters.status);
+    conditions.push(`l.status = $${paramIndex++}`);
+    values.push(sanitizedFilters.status);
   }
   if (sanitizedFilters.category) {
-    query = query.eq("category", sanitizedFilters.category);
+    conditions.push(`l.category = $${paramIndex++}`);
+    values.push(sanitizedFilters.category);
   }
-
   if (sanitizedFilters.location) {
     const escaped = escapeLikePattern(sanitizedFilters.location);
-    query = query.ilike("location", `%${escaped}%`);
+    conditions.push(`l.location ILIKE $${paramIndex++}`);
+    values.push(`%${escaped}%`);
   }
-
   if (sanitizedFilters.search) {
     const escaped = escapeLikePattern(sanitizedFilters.search);
-    query = query.or(`title.ilike.%${escaped}%,description.ilike.%${escaped}%`);
+    conditions.push(`(l.title ILIKE $${paramIndex} OR l.description ILIKE $${paramIndex})`);
+    values.push(`%${escaped}%`);
+    paramIndex++;
   }
 
-  const { data, error } = await query;
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-  if (error) throw error;
-  return data || [];
+  const result = await query(
+    `SELECT l.*, p.name as profile_name, p.profile_picture, p.reputation_score
+     FROM lost_items l
+     LEFT JOIN profiles p ON l.user_id = p.id
+     ${whereClause}
+     ORDER BY l.created_at DESC
+     LIMIT 100`,
+    values
+  );
+
+  return result.rows;
 };
 
-export const getCachedLostItemById = async (
-  supabase: SupabaseClient,
-  id: string,
-) => {
-  const { data, error } = await supabase
-    .from("lost_items")
-    .select("*, profiles(name, email, profile_picture, reputation_score)")
-    .eq("id", id)
-    .single();
+export const getCachedLostItemById = async (id: string) => {
+  const result = await query(
+    `SELECT l.*, p.name as profile_name, p.email as profile_email,
+            p.profile_picture, p.reputation_score
+     FROM lost_items l
+     LEFT JOIN profiles p ON l.user_id = p.id
+     WHERE l.id = $1`,
+    [id]
+  );
 
-  if (error) throw error;
-  return data;
+  if (result.rows.length === 0) {
+    throw new Error("Lost item not found");
+  }
+
+  return result.rows[0];
 };
 
-export const getCachedUserLostItems = async (
-  supabase: SupabaseClient,
-  userId: string,
-) => {
-  const { data, error } = await supabase
-    .from("lost_items")
-    .select("*")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false });
+export const getCachedUserLostItems = async (userId: string) => {
+  const result = await query(
+    "SELECT * FROM lost_items WHERE user_id = $1 ORDER BY created_at DESC",
+    [userId]
+  );
 
-  if (error) throw error;
-  return data || [];
+  return result.rows;
 };
 
 // ============================================
 // Claims
 // ============================================
 
-export const getCachedUserClaims = async (
-  supabase: SupabaseClient,
-  userId: string,
-) => {
-  const { data, error } = await supabase
-    .from("claims")
-    .select("*, lost_items(title, location), profiles(name, profile_picture)")
-    .eq("claimer_id", userId)
-    .order("claimed_at", { ascending: false });
+export const getCachedUserClaims = async (userId: string) => {
+  const result = await query(
+    `SELECT c.*,
+            l.title as lost_item_title, l.location as lost_item_location,
+            p.name as profile_name, p.profile_picture
+     FROM claims c
+     LEFT JOIN lost_items l ON c.item_id = l.id
+     LEFT JOIN profiles p ON c.claimer_id = p.id
+     WHERE c.claimer_id = $1
+     ORDER BY c.claimed_at DESC`,
+    [userId]
+  );
 
-  if (error) throw error;
-  return data || [];
+  return result.rows;
 };
 
 // ============================================
@@ -286,17 +304,17 @@ export const getCachedUserClaims = async (
 // ============================================
 
 export const getCachedItemMessages = async (
-  supabase: SupabaseClient,
   itemId: string,
   userId: string,
 ) => {
-  const { data, error } = await supabase
-    .from("item_messages")
-    .select("*, profiles(name, profile_picture)")
-    .eq("item_id", itemId)
-    .or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)
-    .order("sent_at", { ascending: true });
+  const result = await query(
+    `SELECT m.*, p.name as profile_name, p.profile_picture
+     FROM item_messages m
+     LEFT JOIN profiles p ON m.sender_id = p.id
+     WHERE m.item_id = $1 AND (m.sender_id = $2 OR m.receiver_id = $2)
+     ORDER BY m.sent_at ASC`,
+    [itemId, userId]
+  );
 
-  if (error) throw error;
-  return data || [];
+  return result.rows;
 };
