@@ -27,7 +27,7 @@ yarn-error.log*
 
 # local env files
 .env*.local
-.env  # Don't commit actual .env (use .env.example for reference)
+.env
 
 # vercel
 .vercel
@@ -66,3 +66,13 @@ Thumbs.db
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# tests
+test-results/
+test-reports/
+
+# Docs
+*.py
+*.pdf
+*.txt
+*.sql
