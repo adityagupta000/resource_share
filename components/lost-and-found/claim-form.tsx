@@ -12,10 +12,11 @@ import { Send, Loader2, CheckCircle, AlertCircle } from "lucide-react";
 interface ClaimFormProps {
   itemId: string;
   isOwner: boolean;
+  itemStatus: "lost" | "found" | "claimed";
   userClaim?: any; // User's existing claim if any
 }
 
-export function ClaimForm({ itemId, isOwner, userClaim }: ClaimFormProps) {
+export function ClaimForm({ itemId, isOwner, itemStatus, userClaim }: ClaimFormProps) {
   const router = useRouter();
   const { toast } = useToast();
   const [claimText, setClaimText] = useState("");
@@ -121,11 +122,17 @@ export function ClaimForm({ itemId, isOwner, userClaim }: ClaimFormProps) {
     }
   };
 
+  const isLostItem = itemStatus === "lost";
+
   return (
     <Card className="rounded-xl border-2 border-sidebar-border p-6">
-      <h2 className="text-xl font-bold mb-4">Claim This Item</h2>
+      <h2 className="text-xl font-bold mb-4">
+        {isLostItem ? "Have Information?" : "Claim This Item"}
+      </h2>
       <p className="text-sidebar-foreground/70 mb-4">
-        If this is your item, provide details about it to claim.
+        {isLostItem
+          ? "If you've seen or found this item, provide information to help the owner."
+          : "If this is your item, provide details about it to claim."}
       </p>
 
       {error && (
@@ -135,7 +142,11 @@ export function ClaimForm({ itemId, isOwner, userClaim }: ClaimFormProps) {
       )}
 
       <Textarea
-        placeholder="Describe identifying features of this item (e.g., what's inside, marks, condition, etc.)"
+        placeholder={
+          isLostItem
+            ? "Where did you see it? When? Any other helpful information..."
+            : "Describe identifying features of this item (e.g., what's inside, marks, condition, etc.)"
+        }
         value={claimText}
         onChange={(e) => setClaimText(e.target.value)}
         className="mb-4 rounded-lg border-2 border-sidebar-border"
@@ -153,7 +164,7 @@ export function ClaimForm({ itemId, isOwner, userClaim }: ClaimFormProps) {
         ) : (
           <Send className="h-4 w-4" />
         )}
-        {loading ? "Submitting..." : "Submit Claim"}
+        {loading ? "Submitting..." : isLostItem ? "Submit Information" : "Submit Claim"}
       </Button>
     </Card>
   );

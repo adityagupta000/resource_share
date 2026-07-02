@@ -55,7 +55,27 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
       [itemId, user.id, receiverId, messageText.trim()]
     );
 
-    return NextResponse.json({ message: result.rows[0] }, { status: 201 });
+    // Fetch the message with profile data to return to the client
+    const messageWithProfile = await query(
+      `SELECT
+        im.*,
+        p.name,
+        p.profile_picture
+      FROM item_messages im
+      LEFT JOIN profiles p ON im.sender_id = p.id
+      WHERE im.id = $1`,
+      [result.rows[0].id]
+    );
+
+    return NextResponse.json({
+      message: {
+        ...messageWithProfile.rows[0],
+        profiles: {
+          name: messageWithProfile.rows[0].name,
+          profile_picture: messageWithProfile.rows[0].profile_picture
+        }
+      }
+    }, { status: 201 });
   } catch (error) {
     console.error("[v0] Send message error:", error);
     return NextResponse.json(

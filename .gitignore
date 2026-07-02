@@ -79,6 +79,7 @@ test-reports/
 *.backup
 *.bak
 *.tmp
+.sql.gz
 test-auth.html
 proxy.ts.backup
 db_cluster-*.backup

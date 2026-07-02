@@ -66,7 +66,14 @@ export default async function ItemDetailPage({
     [itemId]
   );
 
-  const messages = messagesResult.rows;
+  // Transform messages to match expected structure with nested profiles
+  const messages = messagesResult.rows.map((row: any) => ({
+    ...row,
+    profiles: {
+      name: row.name,
+      profile_picture: row.profile_picture
+    }
+  }));
 
   // Fetch claims on this item
   const claimsResult = await query(
@@ -187,13 +194,19 @@ export default async function ItemDetailPage({
 
           {/* Claim section — non-owners only */}
           {!isOwner && (
-            <ClaimForm itemId={itemId} isOwner={isOwner} userClaim={userClaim} />
+            <ClaimForm
+              itemId={itemId}
+              isOwner={isOwner}
+              itemStatus={item.status}
+              userClaim={userClaim}
+            />
           )}
 
           {/* Messages Section */}
           <ItemMessages
             itemId={itemId}
             itemOwnerId={item.user_id}
+            itemOwnerName={item.name || "Item Owner"}
             messages={messages || []}
             userId={user.id}
           />

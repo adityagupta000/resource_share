@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
+import { fetchWithCSRF } from "@/lib/csrf";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Loader2, Send, MessageSquare } from "lucide-react";
 import type { ItemMessage } from "@/lib/types";
 import { format } from "date-fns";
@@ -14,6 +15,7 @@ import { format } from "date-fns";
 interface ItemMessagesProps {
   itemId: string;
   itemOwnerId: string;
+  itemOwnerName: string;
   messages: (ItemMessage & {
     profiles?: { name: string; profile_picture: string | null };
   })[];
@@ -23,11 +25,11 @@ interface ItemMessagesProps {
 export function ItemMessages({
   itemId,
   itemOwnerId,
+  itemOwnerName,
   messages,
   userId,
 }: ItemMessagesProps) {
   const router = useRouter();
-  const { toast } = useToast();
   const [messageText, setMessageText] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,12 +39,12 @@ export function ItemMessages({
 
   const isOwner = userId === itemOwnerId;
 
-  // Calculate how many messages the current user has sent (max 2 for non-owners)
+  // Calculate how many messages the current user has sent (max 2 for EVERYONE)
   const userMessageCount = localMessages.filter(
-    (m) => m.sender_id === userId && !isOwner
+    (m) => m.sender_id === userId
   ).length;
-  const remainingMessages = isOwner ? Infinity : Math.max(0, 2 - userMessageCount);
-  const canSendMore = isOwner || remainingMessages > 0;
+  const remainingMessages = Math.max(0, 2 - userMessageCount);
+  const canSendMore = remainingMessages > 0;
 
   // ============================================
   // FIX: the item owner previously had NO way to reply at all —
@@ -68,13 +70,9 @@ export function ItemMessages({
   const handleSendMessage = async () => {
     if (!userId || !otherPartyId || !messageText.trim()) return;
 
-    // Check message limit for non-owners
-    if (!isOwner && remainingMessages <= 0) {
-      toast({
-        title: "Message limit reached",
-        description: "You can only send 2 messages per item.",
-        variant: "destructive",
-      });
+    // Check message limit for everyone (2 messages max)
+    if (remainingMessages <= 0) {
+      toast.error("Message limit reached. You can only send 2 messages per conversation.");
       return;
     }
 
@@ -84,10 +82,9 @@ export function ItemMessages({
     const text = messageText.trim();
 
     try {
-      const response = await fetch("/api/lost-items/messages", {
+      const response = await fetchWithCSRF("/api/lost-items/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({
           itemId,
           receiverId: otherPartyId,
@@ -112,21 +109,14 @@ export function ItemMessages({
       }
 
       setMessageText("");
-      toast({
-        title: "Message sent",
-        description: "Your message has been delivered.",
-      });
+      toast.success("Message sent successfully");
 
       router.refresh();
     } catch (err) {
       console.error("[v0] Error sending message:", err);
       const msg = err instanceof Error ? err.message : "Failed to send message";
       setError(msg);
-      toast({
-        title: "Message not sent",
-        description: msg,
-        variant: "destructive",
-      });
+      toast.error(msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -142,36 +132,38 @@ export function ItemMessages({
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Messages List */}
-        <div className="max-h-96 overflow-y-auto space-y-3 p-3 bg-background/30 rounded-lg">
-          {localMessages.length === 0 ? (
-            <p className="text-center text-muted-foreground py-8 text-sm">
-              No messages yet. Be the first to message the owner!
-            </p>
-          ) : (
-            localMessages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`rounded-lg p-3 ${
-                  msg.sender_id === userId
-                    ? "bg-primary/10 ml-8"
-                    : "bg-background/50 mr-8"
-                }`}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <p className="font-medium text-sm">
-                    {msg.profiles?.name || "Anonymous"}
+        <ScrollArea className="h-96 w-full rounded-lg bg-background/30 p-3">
+          <div className="space-y-3">
+            {localMessages.length === 0 ? (
+              <p className="text-center text-muted-foreground py-8 text-sm">
+                No messages yet. Be the first to message the owner!
+              </p>
+            ) : (
+              localMessages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className={`rounded-lg p-3 ${
+                    msg.sender_id === userId
+                      ? "bg-primary/10 ml-8"
+                      : "bg-background/50 mr-8"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <p className="font-medium text-sm">
+                      {msg.profiles?.name || "Anonymous"}
+                    </p>
+                    <span className="text-xs text-muted-foreground">
+                      {format(new Date(msg.sent_at), "MMM d, HH:mm")}
+                    </span>
+                  </div>
+                  <p className="text-sm text-muted-foreground break-words">
+                    {msg.message_text}
                   </p>
-                  <span className="text-xs text-muted-foreground">
-                    {format(new Date(msg.sent_at), "MMM d, HH:mm")}
-                  </span>
                 </div>
-                <p className="text-sm text-muted-foreground break-words">
-                  {msg.message_text}
-                </p>
-              </div>
-            ))
-          )}
-        </div>
+              ))
+            )}
+          </div>
+        </ScrollArea>
 
         {/* Send Message Form */}
         {canReply ? (
@@ -179,18 +171,16 @@ export function ItemMessages({
             <div className="flex items-center justify-between">
               {isOwner && otherPartyName ? (
                 <p className="text-xs text-muted-foreground">
-                  Replying to {otherPartyName}
+                  Replying to <span className="font-medium">{otherPartyName}</span>
                 </p>
-              ) : !isOwner ? (
+              ) : !isOwner && itemOwnerName ? (
                 <p className="text-xs text-muted-foreground">
-                  Messaging the item owner
+                  Messaging <span className="font-medium">{itemOwnerName}</span>
                 </p>
               ) : null}
-              {!isOwner && (
-                <p className="text-xs font-medium text-muted-foreground">
-                  {remainingMessages} message{remainingMessages !== 1 ? 's' : ''} remaining
-                </p>
-              )}
+              <p className="text-xs font-medium text-muted-foreground">
+                {remainingMessages} message{remainingMessages !== 1 ? 's' : ''} remaining
+              </p>
             </div>
             {error && (
               <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive border border-destructive/20">
@@ -232,7 +222,7 @@ export function ItemMessages({
             ) : (
               <div className="p-4 rounded-lg bg-muted/20 border border-border/50 text-center">
                 <p className="text-sm text-muted-foreground">
-                  You've reached the message limit for this item (2 messages max).
+                  You've reached the message limit (2 messages max per person).
                 </p>
               </div>
             )}

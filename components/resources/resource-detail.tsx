@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
+import { toast } from "sonner"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -92,12 +93,9 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
 
     setIsSubmitting(true)
     try {
-      const supabase = createClient()
-
-      const response = await fetch(`/api/resources/${resource.id}/ratings`, {
+      const response = await fetchWithCSRF(`/api/resources/${resource.id}/ratings`, {
         method: userRating ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({ rating, comment, ratingId: userRating?.id }),
       });
 
@@ -106,11 +104,11 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
         throw new Error(result.error || "Failed to submit rating");
       }
 
-      // Average rating is now calculated in the API route
-
+      toast.success(userRating ? "Rating updated successfully" : "Rating submitted successfully");
       router.refresh()
     } catch (error) {
       console.error("Failed to submit rating:", error)
+      toast.error(error instanceof Error ? error.message : "Failed to submit rating");
     } finally {
       setIsSubmitting(false)
     }
