@@ -1,7 +1,6 @@
 "use client";
 
 import type React from "react";
-import { getUser } from "@/lib/auth/client";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -35,34 +34,33 @@ export default function ResetPasswordPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [isValidSession, setIsValidSession] = useState(false);
-  const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const [hasToken, setHasToken] = useState(false);
+  const [isCheckingToken, setIsCheckingToken] = useState(true);
   const [passwordStrength, setPasswordStrength] = useState<any>(null);
   const router = useRouter();
 
   useEffect(() => {
-    // Check if user has a valid recovery session
-    const checkSession = async () => {
+    // Check if reset token exists in URL
+    const checkToken = () => {
       try {
-        const { user, error } = await getUser();
+        const urlParams = new URLSearchParams(window.location.search);
+        const token = urlParams.get('token');
 
-        if (error || !user) {
-          console.error("Session check error:", error);
-          setIsValidSession(false);
-          return;
+        if (!token || token.length < 32) {
+          console.error("Invalid or missing reset token");
+          setHasToken(false);
+        } else {
+          setHasToken(true);
         }
-
-        // User is authenticated
-        setIsValidSession(true);
       } catch (err) {
-        console.error("Session check failed:", err);
-        setIsValidSession(false);
+        console.error("Token check failed:", err);
+        setHasToken(false);
       } finally {
-        setIsCheckingSession(false);
+        setIsCheckingToken(false);
       }
     };
 
-    checkSession();
+    checkToken();
   }, []);
 
   useEffect(() => {
@@ -104,7 +102,7 @@ export default function ResetPasswordPage() {
       const response = await fetch("/api/auth/reset-password/confirm", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, newPassword: password }),
+        body: JSON.stringify({ token, password }),
       });
 
       if (!response.ok) {
@@ -131,7 +129,7 @@ export default function ResetPasswordPage() {
   };
 
   // Loading state
-  if (isCheckingSession) {
+  if (isCheckingToken) {
     return (
       <div className="flex min-h-svh w-full items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
@@ -144,8 +142,8 @@ export default function ResetPasswordPage() {
     );
   }
 
-  // Invalid session state
-  if (!isValidSession) {
+  // Invalid token state
+  if (!hasToken) {
     return (
       <div className="flex min-h-svh w-full items-center justify-center bg-background p-6 md:p-10">
         <div className="fixed right-4 top-4">

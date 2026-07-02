@@ -24,12 +24,15 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const token = searchParams.get('token');
 
+  // Use APP_URL to avoid 0.0.0.0 in redirect
+  const appUrl = process.env.APP_URL || 'http://localhost:3000';
+
   if (!token) {
-    return NextResponse.redirect(new URL('/auth/reset-password?error=missing_token', request.url));
+    return NextResponse.redirect(`${appUrl}/auth/reset-password?error=missing_token`);
   }
 
   // Redirect to the reset password page with token
-  return NextResponse.redirect(new URL(`/auth/reset-password?token=${token}`, request.url));
+  return NextResponse.redirect(`${appUrl}/auth/reset-password?token=${token}`);
 }
 
 /**
