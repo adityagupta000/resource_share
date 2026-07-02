@@ -80,11 +80,11 @@ async function LostAndFoundContent({
           <Link key={item.id} href={`/lost-and-found/${item.id}`}>
             <Card className="rounded-xl border-border/50 bg-card/50 overflow-hidden hover:border-primary/50 hover:shadow-lg transition-all group">
               {item.item_image_url && (
-                <div className="h-48 w-full bg-muted overflow-hidden">
+                <div className="h-48 w-full bg-muted overflow-hidden flex items-center justify-center">
                   <img
                     src={item.item_image_url || "/placeholder.svg"}
                     alt={item.title}
-                    className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    className="h-full w-full object-contain group-hover:scale-105 transition-transform duration-300"
                   />
                 </div>
               )}
@@ -108,6 +108,12 @@ async function LostAndFoundContent({
                     <Clock className="h-3.5 w-3.5" />
                     {new Date(item.created_at).toLocaleDateString()}
                   </div>
+
+                  {item.name && (
+                    <div className="flex items-center gap-2 font-medium">
+                      <span className="text-xs">Posted by {item.name}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex gap-2 flex-wrap">
