@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   # PostgreSQL Database - Self-hosted with persistent storage
   postgres:
@@ -70,6 +68,9 @@ services:
       - SMTP_FROM=${SMTP_FROM}
     env_file:
       - .env
+    volumes:
+      # Persistent storage for uploaded files
+      - uploads_data:/app/public/uploads
     restart: unless-stopped
     networks:
       - campusconnect-network
@@ -119,6 +120,9 @@ services:
       - DB_PASSWORD=${DB_PASSWORD:-changeme_in_production}
       - NODE_ENV=production
       - TZ=UTC
+    volumes:
+      # Share uploads volume for cleanup operations
+      - uploads_data:/app/public/uploads
     networks:
       - campusconnect-network
     restart: unless-stopped
@@ -167,6 +171,8 @@ volumes:
     name: campusconnect_postgres_data
   certbot_data:
     name: campusconnect_certbot_data
+  uploads_data:
+    name: campusconnect_uploads_data
 
 networks:
   campusconnect-network:
