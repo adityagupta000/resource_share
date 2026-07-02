@@ -116,6 +116,11 @@ export async function verifyResourceOwnershipOrAdmin(
     query("SELECT role FROM profiles WHERE id = $1", [userId]),
   ]);
 
+  // Check if resource exists
+  if (resourceResult.rows.length === 0) {
+    throw new AuthorizationError("Resource not found or access denied");
+  }
+
   const isOwner = resourceResult.rows[0]?.uploaded_by === userId;
   const isAdmin =
     profileResult.rows[0]?.role === "admin" ||
