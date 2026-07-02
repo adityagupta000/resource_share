@@ -86,13 +86,42 @@ Copy-Item .env.example .env.local
 cp .env.example .env.local
 ```
 
-Edit `.env.local` with your Supabase credentials:
+Edit `.env.local` with required variables:
 
 ```env
-NEXT_PUBLIC_SUPABASE_URL=https://yourproject.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key-here
-NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL=http://localhost:3000
+# Application
+APP_URL=http://localhost:3000
+NODE_ENV=development
+
+# Database
+DATABASE_URL=postgresql://user:password@localhost:5432/campus
+
+# JWT (generate secure random strings)
+JWT_SECRET=your-secure-jwt-secret-here
+JWT_EXPIRY=30d
+
+# CSRF Protection
+CSRF_SECRET=your-secure-csrf-secret-here
+
+# Email (for password reset)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=noreply@example.com
+SMTP_PASS=your-app-password
+SMTP_FROM=CampusConnect <noreply@example.com>
+
+# Optional: Cron job secret for cleanup
+CRON_SECRET=your-cron-secret-here
 ```
+
+**Important Configuration Notes:**
+
+- **APP_URL**: Must be set correctly for email links (password reset, confirmations)
+  - Development: `http://localhost:3000`
+  - Production: `https://your-domain.com`
+- **JWT_SECRET**: Generate with `openssl rand -base64 32`
+- **CSRF_SECRET**: Generate with `openssl rand -base64 32`
+- **SMTP_***: Required for password reset emails to work
 
 **Where to get Supabase credentials:**
 

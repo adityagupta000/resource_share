@@ -26,7 +26,7 @@
 
 **Upload and Discover Study Materials**
 
-Students can upload and share various types of study materials including notes, previous year question papers (PYQs), assignments, and books.
+Students can upload and share various types of study materials including notes, previous year question papers (PYQs), assignments, and books with comprehensive rating and review system.
 
 **Capabilities:**
 
@@ -35,9 +35,17 @@ Students can upload and share various types of study materials including notes, 
 - Tag by subject, semester, and branch
 - Full-text search across all resources
 - Sort by date, downloads, or rating
-- Rate and review resources (1-5 stars)
+- **Enhanced rating system**:
+  - Rate resources 1-5 stars with comments
+  - Update existing ratings (PATCH endpoint)
+  - Automatic average rating calculation
+  - CSRF-protected submissions
+  - Toast notifications for feedback
+  - Real-time cache revalidation
 - Download tracking and analytics
 - Admin verification for quality control
+- PDF preview with custom viewer
+- Uploader name display on all resources
 
 **Use Cases:**
 
@@ -45,12 +53,13 @@ Students can upload and share various types of study materials including notes, 
 - Exam preparation with PYQ papers
 - Collaborative study material curation
 - Cross-semester resource sharing
+- Quality feedback through ratings
 
 ### 2. Assignment Tracker
 
 **Personal Task Management System**
 
-Students can manage their assignments and academic tasks with priority tracking and status management.
+Students can manage their assignments and academic tasks with priority tracking, status management, and comprehensive CSRF protection.
 
 **Capabilities:**
 
@@ -61,6 +70,11 @@ Students can manage their assignments and academic tasks with priority tracking 
 - Due date reminders (email notifications)
 - Priority filtering and sorting
 - Completion history tracking
+- **Enhanced security**:
+  - CSRF protection on all operations
+  - Toast notifications for all actions
+  - Proper error handling and feedback
+  - Cache revalidation on updates
 
 **Use Cases:**
 
@@ -68,30 +82,41 @@ Students can manage their assignments and academic tasks with priority tracking 
 - Managing project deadlines
 - Setting priorities during exam weeks
 - Personal productivity tracking
+- Collaborative assignment planning
 
 ### 3. Lost & Found System
 
 **Campus Item Recovery Platform**
 
-A comprehensive system for posting lost items, claiming found items, and facilitating direct communication between users.
+A comprehensive system for posting lost items, claiming found items, and facilitating direct communication between users with automatic expiry and message limits.
 
 **Capabilities:**
 
-- Post lost items with images
-- Describe location and details
+- Post lost/found items with images
+- Describe location and details with category tagging
 - Set optional reward amounts
-- Submit claims on lost items
-- Direct messaging between poster and claimer
+- **Context-aware claim forms**:
+  - LOST items: "Have Information?" form for sightings
+  - FOUND items: "Claim This Item" form for ownership proof
+- Direct messaging with 2-message limit per participant
+- Real-time participant name display in conversations
+- Custom scrollbar with styled message interface
+- Profile pictures in message threads
 - Claim approval workflow
 - Status tracking (lost, found, claimed)
-- Claim history and activity log
+- **Automatic expiry**: 7 days for active items, 24 hours after claimed
+- Daily automated cleanup via cron service
+- Admin CRUD management for all items
+- Toast notifications for all actions
 
 **Use Cases:**
 
 - Recovering lost belongings (wallets, phones, books)
 - Returning found items to owners
+- Providing sighting information for lost items
 - Campus-wide lost item alerts
 - Reward-based incentives for returns
+- Spam prevention through message limits
 
 ### 4. User Feedback System
 

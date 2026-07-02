@@ -218,34 +218,54 @@ campusconnect/
 
     api/                 # API Route Handlers
        resources/       # Resource CRUD
-          route.ts     # GET (list), POST (create)
+          route.ts     # GET (list), POST (create) - CSRF protected
           [id]/       # Resource by ID
-             route.ts # GET, PUT, DELETE
+             route.ts # GET, PUT, DELETE - CSRF protected
+             ratings/ # NEW: Rating system
+                 route.ts # POST (create), PATCH (update) - CSRF protected
              download/
-                 route.ts # POST (download)
-       assignments/     # Assignment CRUD
+                 route.ts # POST (download) - CSRF protected
+             preview/
+                 route.ts # GET (preview)
+       assignments/     # Assignment CRUD - All CSRF protected
+          route.ts     # GET, POST
+          [id]/
+              route.ts # GET, PUT, DELETE
+       lost-items/      # Lost items CRUD - All CSRF protected
+          route.ts     # GET, POST
+          [id]/       # GET, PUT, DELETE
+          messages/   # Direct messaging - CSRF protected
+              route.ts # GET, POST (2-message limit enforced)
+       claims/          # Item claims - CSRF protected
+          route.ts     # GET, POST
+          [id]/       # PUT (status update)
+       feedback/        # Feedback CRUD - CSRF protected
           route.ts
           [id]/
               route.ts
-       lost-items/      # Lost items CRUD
-          route.ts
-          [id]/
-          messages/   # Direct messaging
+       auth/            # Authentication endpoints
+          signin/      # POST - CSRF protected
               route.ts
-       claims/          # Item claims
-          route.ts
-       feedback/        # Feedback CRUD
-          route.ts
-          [id]/
+          signup/      # POST - CSRF protected
               route.ts
-       auth/            # Auth utilities
-       upload/          # File upload endpoint
+          signout/     # POST - CSRF protected
+              route.ts
+          session/     # GET - Session check
+              route.ts
+          reset-password/ # Password reset flow
+              route.ts    # POST - Request reset
+              confirm/
+                  route.ts # GET (redirect), POST (confirm)
+       upload/          # File upload endpoint - CSRF protected
           route.ts
        health/          # Health check (Docker)
           route.ts
+       cron/            # Automated tasks
+           cleanup-expired-items/
+               route.ts # POST - Cron secret protected
        analytics/       # Analytics
            vitals/
-               route.ts
+               route.ts # POST
 
     auth/                # Authentication Pages
        layout.tsx       # Auth layout
@@ -295,8 +315,9 @@ campusconnect/
        priority-indicator.tsx
     lost-and-found/     # Lost & Found Components
        item-card.tsx
-       claim-list.tsx
-       message-thread.tsx
+       claim-form.tsx      # Context-aware form (lost vs found)
+       claims-list.tsx     # Claims display for owners
+       item-messages.tsx   # Message interface with ScrollArea
        post-item-form.tsx
     feedback/           # Feedback Components
        feedback-card.tsx

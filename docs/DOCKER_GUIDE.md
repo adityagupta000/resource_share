@@ -3,6 +3,7 @@
 ## Overview
 
 One `docker-compose.yml` manages everything:
+
 - **campusconnect-app**: Next.js application (port 3000)
 - **cron**: Automatic cleanup service (background)
 
@@ -50,13 +51,13 @@ npm run docker:down
 
 ## Available Commands
 
-| Command | Description |
-|---------|-------------|
-| `npm run docker:up` | Start all services |
-| `npm run docker:down` | Stop all services |
-| `npm run docker:logs` | View all logs |
-| `npm run docker:ps` | Show service status |
-| `npm run cron:logs` | View cron logs only |
+| Command               | Description         |
+| --------------------- | ------------------- |
+| `npm run docker:up`   | Start all services  |
+| `npm run docker:down` | Stop all services   |
+| `npm run docker:logs` | View all logs       |
+| `npm run docker:ps`   | Show service status |
+| `npm run cron:logs`   | View cron logs only |
 
 ---
 
@@ -71,6 +72,7 @@ npm run docker:down
 **Purpose:** Main application server
 
 **Commands:**
+
 ```bash
 # Start only app
 docker-compose up -d campusconnect-app
@@ -89,6 +91,7 @@ docker-compose restart campusconnect-app
 **Purpose:** Cleans up expired Lost & Found items daily at 2 AM UTC
 
 **Commands:**
+
 ```bash
 # Start only cron
 docker-compose up -d cron
@@ -101,6 +104,7 @@ docker-compose restart cron
 ```
 
 **What it does:**
+
 - ✅ Runs at 2 AM UTC daily
 - ✅ Runs on startup
 - ✅ Auto-expires items after 7 days
@@ -158,6 +162,7 @@ npx supabase stop
 The project uses a single `Dockerfile` with multiple build targets:
 
 **Main App (target: runner - default)**
+
 ```dockerfile
 FROM node:20-alpine AS runner
 # Next.js application
@@ -165,6 +170,7 @@ FROM node:20-alpine AS runner
 ```
 
 **Cron Service (target: cron)**
+
 ```dockerfile
 FROM node:20-alpine AS cron
 # Node.js cron script

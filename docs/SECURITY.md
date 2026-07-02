@@ -98,6 +98,49 @@ GET/HEAD/OPTIONS requests don't require CSRF tokens.
 - `middleware.ts` - Token injection on every response
 
 ### Usage in API Routes
+
+**Protected Endpoints:**
+- `/api/auth/signin` - Login
+- `/api/auth/signup` - Registration  
+- `/api/auth/logout` - Logout
+- `/api/auth/reset-password/confirm` - Password reset
+- `/api/resources/[id]/ratings` - POST/PATCH rating submissions
+- `/api/resources/[id]/download` - Resource downloads
+- `/api/lost-items/messages` - POST message submissions
+- `/api/lost-items` - POST/PUT/DELETE item operations
+- `/api/claims` - POST/PUT claim operations
+- `/api/assignments` - All write operations
+- `/api/admin/*` - All admin endpoints
+
+### Client-Side Integration
+
+**Using fetchWithCSRF utility:**
+
+```typescript
+import { fetchWithCSRF } from '@/lib/csrf';
+
+// Automatic CSRF token inclusion
+const response = await fetchWithCSRF('/api/resources/:id/ratings', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ rating: 5, comment: 'Great resource!' })
+});
+```
+
+**Features:**
+- Reads token from `csrf_token_value` cookie
+- Automatically adds `x-csrf-token` header
+- Works with all HTTP methods
+- Toast notifications on CSRF failures
+
+### Recent CSRF Protection Additions
+
+**July 2026 Updates:**
+- Added CSRF protection to resource ratings API
+- Fixed Lost & Found message submissions with CSRF
+- Enhanced claim form submissions with CSRF
+- All admin operations now CSRF-protected
+- Assignment management fully protected
 ```typescript
 import { withCSRFProtection } from '@/lib/security/csrf-middleware';
 

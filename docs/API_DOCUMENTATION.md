@@ -152,6 +152,49 @@ Request password reset email.
 }
 ```
 
+**Email Contains:**
+- Reset link: `http://localhost:3000/api/auth/reset-password/confirm?token=<token>`
+- Token expires in 1 hour
+- Link redirects to reset password form
+
+### Confirm Password Reset
+
+Complete password reset with token from email.
+
+**Endpoint:** `GET /api/auth/reset-password/confirm?token=<token>`
+
+**Description:** Redirects to password reset form with token
+
+**Frontend Form:** `POST /api/auth/reset-password/confirm`
+
+**Request Body:**
+
+```json
+{
+  "token": "380796ab26a7270e3e10142cec4675b194451d5fecf09bacbea1b48f17e5e232",
+  "password": "NewSecurePass123!"
+}
+```
+
+**Validation:**
+- Token must be valid and not expired
+- Password must meet requirements (8+ chars, uppercase, number, special char)
+
+**Response:** 200 OK
+
+```json
+{
+  "success": true,
+  "message": "Password reset successful. You can now sign in with your new password."
+}
+```
+
+**Features:**
+- Uses APP_URL environment variable for proper redirects
+- Token validation on client-side before form display
+- No session check required (works via token only)
+- Automatic redirect to login after 3 seconds
+
 ---
 
 ## Rate Limiting
@@ -362,9 +405,10 @@ Remove resource (owner or admin only).
 
 ### Rate Resource
 
-Submit rating and review for resource.
+Submit or update rating for a resource.
 
-**Endpoint:** `POST /api/resources/:id/rate`
+**Endpoint:** `POST /api/resources/:id/ratings` (new rating)  
+**Endpoint:** `PATCH /api/resources/:id/ratings` (update existing)
 
 **Headers:** `X-CSRF-Token: <token>`
 
@@ -373,26 +417,38 @@ Submit rating and review for resource.
 ```json
 {
   "rating": 5,
-  "review": "Excellent resource! Covered all topics thoroughly."
+  "comment": "Excellent resource! Covered all topics thoroughly.",
+  "ratingId": "existing-rating-id" // For PATCH only
 }
 ```
 
 **Validation:**
 
-- Rating: 1-5 (integer)
-- Review: Optional, max 500 characters
-- One rating per user per resource (UNIQUE constraint)
+- Rating: 1-5 (integer, required)
+- Comment: Optional, max 500 characters
+- One rating per user per resource (enforced by database)
+- RatingId required for PATCH requests
 
-**Response:** 201 Created
+**Response:** 200 OK
 
 ```json
 {
-  "id": "rating-uuid",
-  "rating": 5,
-  "average_rating": 4.6,
-  "total_ratings": 12
+  "success": true,
+  "rating": {
+    "id": "rating-uuid",
+    "rating": 5,
+    "comment": "Excellent resource!",
+    "created_at": "2026-07-02T10:30:00Z"
+  },
+  "average_rating": 4.65
 }
 ```
+
+**Features:**
+- CSRF protection required
+- Toast notifications on success/error
+- Average rating recalculated automatically
+- Cache revalidation triggered
 
 ### Download Resource
 

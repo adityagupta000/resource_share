@@ -14,10 +14,12 @@ The Lost & Found system allows users to post and claim lost items with automatic
 
 ### 2. **Message Limits**
 
-- Non-owners can send **maximum 2 messages per item**
-- Item owners have unlimited messaging (for replies)
-- Message count is displayed in the UI
+- **Both owners and non-owners** can send maximum 2 messages per conversation
+- Each participant gets 2 messages to prevent spam
+- Message count is displayed in real-time in the UI
+- Remaining message count shows for all users
 - Database enforces the limit with triggers
+- CSRF protection on all message submissions
 
 ### 3. **Claim Management**
 
@@ -25,6 +27,11 @@ The Lost & Found system allows users to post and claim lost items with automatic
 - Owners cannot claim their own items
 - Claim status tracking (pending/approved/rejected)
 - Claims are displayed only to item owners and claimers
+- **Context-aware claim forms**:
+  - For LOST items: "Have Information?" - users provide sighting details
+  - For FOUND items: "Claim This Item" - users prove ownership
+- Dynamic placeholders and button text based on item status
+- Toast notifications for successful claim submissions
 
 ### 4. **Improved Layout**
 
@@ -33,6 +40,12 @@ The Lost & Found system allows users to post and claim lost items with automatic
 - Better visual hierarchy
 - Hover effects and transitions
 - Status badges with color coding
+- **Enhanced message interface**:
+  - Custom ScrollArea component with styled scrollbar
+  - Real participant names displayed in message headers
+  - Profile pictures shown for each message
+  - Message count indicator for both parties
+  - Optimistic UI updates for instant feedback
 
 ## Database Schema
 
@@ -230,8 +243,8 @@ WHERE expires_at < NOW();
 
 ### Messages
 
-- `GET /api/lost-items/messages?item_id=:id` - Get messages for item
-- `POST /api/lost-items/messages` - Send a message
+- `GET /api/lost-items/messages?itemId=:id` - Get messages for item (returns messages with profile data)
+- `POST /api/lost-items/messages` - Send a message (CSRF protected, returns message with profile)
 
 ## Usage
 
@@ -245,18 +258,30 @@ WHERE expires_at < NOW();
 
 ### Claiming an Item
 
+**For FOUND items (someone found your lost item):**
 1. Browse items or search
 2. Click on an item to view details
-3. Click "Claim This Item"
-4. Provide identifying details
+3. Form shows "Claim This Item"
+4. Provide identifying details to prove ownership
 5. Submit claim (only once per item)
+
+**For LOST items (you have information about someone's lost item):**
+1. Browse items or search
+2. Click on an item to view details
+3. Form shows "Have Information?"
+4. Provide details about where/when you saw it
+5. Submit information to help the owner
 
 ### Messaging
 
 1. View an item detail page
 2. Scroll to Messages section
-3. Send up to 2 messages to the owner
-4. Owner can reply unlimited times
+3. See who you're messaging (shows participant names)
+4. Send up to 2 messages per conversation
+5. Both owner and claimer limited to 2 messages each
+6. Message count indicator shows remaining messages
+7. Messages display sender's name and profile picture
+8. Custom scrollbar for better UX
 
 ### Viewing Claims (Owners Only)
 
@@ -351,7 +376,13 @@ SELECT * FROM pg_policies WHERE tablename = 'claims';
 - Users can only view their own claims and messages
 - Item owners can view all claims on their items
 - Message recipients must be item owner or sender
-- CSRF protection on all write operations
+- **CSRF protection on all write operations**:
+  - Message submission protected with CSRF tokens
+  - Claim submission protected with CSRF tokens
+  - Item creation/update protected with CSRF tokens
+- Toast notifications for all security errors
+- Proper profile data sanitization in messages
+- Input validation on all forms
 
 ## Performance
 
