@@ -13,8 +13,8 @@ import {
 } from "@/components/ui/select";
 import type { Feedback } from "@/lib/types";
 import { Search } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 interface FeedbackManagementProps {
   feedback: Feedback[];
@@ -47,12 +47,13 @@ export function FeedbackManagement({ feedback }: FeedbackManagementProps) {
       });
 
       if (!response.ok) {
-        alert("Failed to update status");
+        toast.error("Failed to update status");
       } else {
+        toast.success("Status updated successfully");
         router.refresh();
       }
     } catch (error) {
-      alert("Failed to update status");
+      toast.error("Failed to update status");
     }
 
     setLoading(null);

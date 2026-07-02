@@ -6,9 +6,11 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
+  AlertDialogDescription,
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { AlertTriangle } from "lucide-react";
 
 interface DeleteConfirmationDialogProps {
   open: boolean;
@@ -47,25 +49,20 @@ export function DeleteConfirmationDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent
-        className="max-w-sm"
-        aria-describedby="delete-description"
-      >
+      <AlertDialogContent className="max-w-sm">
         <AlertDialogHeader>
           <AlertDialogTitle className="text-xl">{title}</AlertDialogTitle>
+          <AlertDialogDescription className="space-y-2">
+            <div>{description}</div>
+            {itemName && (
+              <div className="font-semibold text-foreground">{itemName}</div>
+            )}
+            <div className="text-destructive font-medium flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4" />
+              This action cannot be undone.
+            </div>
+          </AlertDialogDescription>
         </AlertDialogHeader>
-        <div
-          id="delete-description"
-          className="space-y-2 text-sm text-muted-foreground"
-        >
-          <div>{description}</div>
-          {itemName && (
-            <div className="font-semibold text-foreground">{itemName}</div>
-          )}
-          <div className="text-destructive font-medium">
-            ⚠️ This action cannot be undone.
-          </div>
-        </div>
         <div className="flex gap-3 justify-end pt-4">
           <AlertDialogCancel disabled={isConfirming || isLoading}>
             {cancelText}

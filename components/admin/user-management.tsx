@@ -8,8 +8,8 @@ import { Input } from "@/components/ui/input";
 import { DeleteConfirmationDialog } from "@/components/delete-confirmation-dialog";
 import type { Profile } from "@/lib/types";
 import { Search, Trash2, Crown, Shield } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 interface UserManagementProps {
   users: Profile[];
@@ -38,15 +38,17 @@ export function UserManagement({ users }: UserManagementProps) {
       });
 
       if (!response.ok) {
-        alert("Failed to delete user");
+        toast.error("Failed to delete user");
       } else {
+        toast.success("User deleted successfully");
         router.refresh();
       }
     } catch (error) {
-      alert("Failed to delete user");
+      toast.error("Failed to delete user");
     }
 
     setLoading(null);
+    setDeleteDialogOpen(null);
   };
   const getRoleBadgeColor = (role: string) => {
     const colors: Record<

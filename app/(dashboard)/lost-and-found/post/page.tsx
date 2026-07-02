@@ -11,7 +11,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Upload, ArrowLeft, Loader2 } from "lucide-react";
 import { getUser } from "@/lib/auth/client";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
-import { fetchWithCSRF } from "@/lib/csrf"; // <-- ADDED: same helper claim-form.tsx and profile-form.tsx already use
+import { fetchWithCSRF } from "@/lib/csrf";
+import { toast } from "sonner";
 import {
   Select,
   SelectContent,
@@ -58,9 +59,10 @@ export default function PostItemPage() {
       const uploadResult = await uploadFile(file, 'image');
 
       setImageUrl(uploadResult.publicUrl);
+      toast.success("Image uploaded successfully");
     } catch (err) {
       console.error("Error uploading image:", err);
-      alert("Failed to upload image");
+      toast.error("Failed to upload image");
     } finally {
       setUploading(false);
     }
@@ -102,11 +104,11 @@ export default function PostItemPage() {
         throw new Error(data.error || "Failed to post item");
       }
 
-      alert("Item posted successfully!");
+      toast.success("Item posted successfully!");
       router.push("/lost-and-found");
     } catch (err) {
       console.error("Error posting item:", err);
-      alert("Failed to post item");
+      toast.error("Failed to post item");
     } finally {
       setLoading(false);
     }

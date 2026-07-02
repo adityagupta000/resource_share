@@ -67,6 +67,13 @@ const handlePATCH = withCSRFProtection(
 
         const body = await req.json();
 
+        // Check if user is admin
+        const profileResult = await query(
+          "SELECT role FROM profiles WHERE id = $1",
+          [userId]
+        );
+        const isAdmin = profileResult.rows[0]?.role === "admin" || profileResult.rows[0]?.role === "moderator";
+
         // Validate allowed fields for update
         const allowedFields = [
           "title",
@@ -77,6 +84,11 @@ const handlePATCH = withCSRFProtection(
           "branch",
           "tags",
         ];
+
+        // Admin can also update verified status
+        if (isAdmin && body.verified !== undefined) {
+          allowedFields.push("verified");
+        }
 
         const fields: string[] = [];
         const values: any[] = [];

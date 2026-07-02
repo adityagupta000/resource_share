@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { PageErrorBoundary } from "@/components/error-boundary";
 import { ThemeProvider } from "@/components/theme-provider";
+import { Toaster } from "@/components/ui/toaster";
 
 // ✅ PERFORMANCE: Optimize font loading for LCP
 const geist = Geist({
@@ -82,6 +83,7 @@ export default function RootLayout({
       <body className="font-sans antialiased">
         <ThemeProvider>
           <PageErrorBoundary>{children}</PageErrorBoundary>
+          <Toaster />
         </ThemeProvider>
       </body>
     </html>

@@ -8,8 +8,8 @@ import { Input } from "@/components/ui/input";
 import { DeleteConfirmationDialog } from "@/components/delete-confirmation-dialog";
 import type { Resource } from "@/lib/types";
 import { Search, Trash2, CheckCircle, XCircle } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 interface ResourceManagementProps {
   resources: Resource[];
@@ -37,15 +37,17 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
       });
 
       if (!response.ok) {
-        alert("Failed to delete resource");
+        toast.error("Failed to delete resource");
       } else {
+        toast.success("Resource deleted successfully");
         router.refresh();
       }
     } catch (error) {
-      alert("Failed to delete resource");
+      toast.error("Failed to delete resource");
     }
 
     setLoading(null);
+    setDeleteDialogOpen(null);
   };
 
   const handleVerifyResource = async (
@@ -63,12 +65,13 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
       });
 
       if (!response.ok) {
-        alert("Failed to update resource");
+        toast.error("Failed to update resource");
       } else {
+        toast.success(verified ? "Resource verified" : "Verification removed");
         router.refresh();
       }
     } catch (error) {
-      alert("Failed to update resource");
+      toast.error("Failed to update resource");
     }
 
     setLoading(null);
