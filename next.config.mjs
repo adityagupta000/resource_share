@@ -23,6 +23,16 @@ const nextConfig = {
   // ✅ PERFORMANCE: Static optimization
   staticPageGenerationTimeout: 60,
 
+  // ✅ Handle dynamically uploaded files via API route
+  async rewrites() {
+    return [
+      {
+        source: '/uploads/:path*',
+        destination: '/api/uploads/:path*',
+      },
+    ];
+  },
+
   experimental: {
     // ✅ PERFORMANCE: Enable optimizations for Turbopack
     optimizePackageImports: [
