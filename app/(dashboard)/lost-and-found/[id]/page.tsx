@@ -99,74 +99,85 @@ export default async function ItemDetailPage({
       <div className="grid gap-6 grid-cols-1 lg:grid-cols-3">
         {/* Main content */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Image */}
-          {item.item_image_url && (
-            <Card className="rounded-xl border-border/50 bg-card/50 overflow-hidden">
-              <img
-                src={item.item_image_url}
-                alt={item.title}
-                className="w-full h-96 object-cover"
-              />
-            </Card>
-          )}
+          {/* Header Card with Image & Details Combined */}
+          <Card className="rounded-xl border-border/50 bg-card/50 overflow-hidden">
+            {/* Image Section */}
+            {item.item_image_url && (
+              <div className="w-full h-80 bg-muted flex items-center justify-center">
+                <img
+                  src={item.item_image_url}
+                  alt={item.title}
+                  className="w-full h-full object-contain"
+                />
+              </div>
+            )}
 
-          {/* Details */}
-          <Card className="rounded-xl border-border/50 bg-card/50 p-6">
-            <div className="flex items-start justify-between mb-6">
-              <div>
-                <h1 className="text-3xl font-bold mb-3">{item.title}</h1>
-                <div className="flex gap-2 flex-wrap">
-                  <span
-                    className={`inline-block rounded-full px-4 py-2 text-sm font-medium ${
-                      item.status === "lost"
-                        ? "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-200"
-                        : item.status === "found"
-                          ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-200"
-                          : "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
-                    }`}
-                  >
-                    {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
-                  </span>
-                  {item.category && (
-                    <span className="inline-block rounded-full px-4 py-2 text-sm font-medium bg-muted border border-border/50">
-                      {item.category}
+            {/* Details Section */}
+            <div className="p-6">
+              <div className="flex items-start justify-between mb-4">
+                <div className="flex-1">
+                  <h1 className="text-3xl font-bold mb-3">{item.title}</h1>
+                  <div className="flex gap-2 flex-wrap">
+                    <span
+                      className={`inline-block rounded-full px-4 py-2 text-sm font-medium ${
+                        item.status === "lost"
+                          ? "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-200"
+                          : item.status === "found"
+                            ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-200"
+                            : "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
+                      }`}
+                    >
+                      {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
                     </span>
-                  )}
+                    {item.category && (
+                      <span className="inline-block rounded-full px-4 py-2 text-sm font-medium bg-muted border border-border/50">
+                        {item.category}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className="space-y-4">
-              <div>
-                <h2 className="font-semibold text-lg mb-2">Description</h2>
-                <p className="text-muted-foreground whitespace-pre-wrap">
-                  {item.description}
-                </p>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2 pt-4 border-t border-border/50">
-                <div className="space-y-1">
-                  <p className="text-sm text-muted-foreground">Location</p>
-                  <p className="font-medium flex items-center gap-2">
-                    <MapPin className="h-4 w-4 text-primary" />
-                    {item.location}
+              <div className="space-y-4">
+                <div>
+                  <h2 className="font-semibold text-lg mb-2">Description</h2>
+                  <p className="text-muted-foreground whitespace-pre-wrap">
+                    {item.description}
                   </p>
                 </div>
-                <div className="space-y-1">
-                  <p className="text-sm text-muted-foreground">Date Posted</p>
-                  <p className="font-medium flex items-center gap-2">
-                    <Clock className="h-4 w-4 text-primary" />
-                    {new Date(item.created_at).toLocaleDateString()}
-                  </p>
-                </div>
-                {item.reward_offered && (
-                  <div className="col-span-2 space-y-1">
-                    <p className="text-sm text-muted-foreground">Reward Offered</p>
-                    <p className="font-semibold text-primary text-lg">
-                      {item.reward_offered}
+
+                <div className="grid gap-4 sm:grid-cols-2 pt-4 border-t border-border/50">
+                  <div className="space-y-1">
+                    <p className="text-sm text-muted-foreground">Location</p>
+                    <p className="font-medium flex items-center gap-2">
+                      <MapPin className="h-4 w-4 text-primary" />
+                      {item.location}
                     </p>
                   </div>
-                )}
+                  <div className="space-y-1">
+                    <p className="text-sm text-muted-foreground">Date Posted</p>
+                    <p className="font-medium flex items-center gap-2">
+                      <Clock className="h-4 w-4 text-primary" />
+                      {new Date(item.created_at).toLocaleDateString()}
+                    </p>
+                  </div>
+                  {item.date_lost && (
+                    <div className="space-y-1">
+                      <p className="text-sm text-muted-foreground">Date Lost/Found</p>
+                      <p className="font-medium">
+                        {new Date(item.date_lost).toLocaleDateString()}
+                      </p>
+                    </div>
+                  )}
+                  {item.reward_offered && (
+                    <div className="space-y-1">
+                      <p className="text-sm text-muted-foreground">Reward Offered</p>
+                      <p className="font-semibold text-primary text-lg">
+                        {item.reward_offered}
+                      </p>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </Card>
@@ -193,47 +204,30 @@ export default async function ItemDetailPage({
           {/* Owner info */}
           <Card className="rounded-xl border-border/50 bg-card/50 p-6">
             <h3 className="font-bold text-lg mb-4">Posted By</h3>
-            {item.profiles && (
-              <div className="space-y-4">
-                <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/30 border border-border/50">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-lg font-bold text-primary">
-                    {item.profiles.name?.charAt(0).toUpperCase() || "U"}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold truncate">{item.profiles.name}</p>
-                    <div className="flex items-center gap-1 text-xs text-muted-foreground mt-0.5">
-                      <Star className="h-3 w-3 fill-primary text-primary" />
-                      <span>Reputation: {item.profiles.reputation_score || 0}</span>
-                    </div>
+            <div className="space-y-4">
+              <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/30 border border-border/50">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-lg font-bold text-primary">
+                  {item.name?.charAt(0).toUpperCase() || "U"}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold truncate">{item.name || "Anonymous User"}</p>
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground mt-0.5">
+                    <Star className="h-3 w-3 fill-primary text-primary" />
+                    <span>Reputation: {item.reputation_score || 0}</span>
                   </div>
                 </div>
-                {!isOwner && (
-                  <Button
-                    variant="outline"
-                    className="w-full gap-2 rounded-lg"
-                  >
-                    <Mail className="h-4 w-4" />
-                    Contact Owner
-                  </Button>
-                )}
               </div>
-            )}
+              {!isOwner && (
+                <Button
+                  variant="outline"
+                  className="w-full gap-2 rounded-lg"
+                >
+                  <Mail className="h-4 w-4" />
+                  Contact Owner
+                </Button>
+              )}
+            </div>
           </Card>
-
-          {/* Quick Info */}
-          {item.date_lost && (
-            <Card className="rounded-xl border-border/50 bg-card/50 p-6">
-              <h3 className="font-bold text-lg mb-3">Additional Info</h3>
-              <div className="space-y-2 text-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Date Lost</span>
-                  <span className="font-medium">
-                    {new Date(item.date_lost).toLocaleDateString()}
-                  </span>
-                </div>
-              </div>
-            </Card>
-          )}
         </div>
       </div>
     </div>
