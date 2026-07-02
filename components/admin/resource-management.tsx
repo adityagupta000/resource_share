@@ -10,6 +10,7 @@ import type { Resource } from "@/lib/types";
 import { Search, Trash2, CheckCircle, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { fetchWithCSRF } from "@/lib/csrf";
 
 interface ResourceManagementProps {
   resources: Resource[];
@@ -31,9 +32,8 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
     setLoading(resourceId);
 
     try {
-      const response = await fetch(`/api/resources/${resourceId}`, {
+      const response = await fetchWithCSRF(`/api/resources/${resourceId}`, {
         method: "DELETE",
-        credentials: "include",
       });
 
       if (!response.ok) {
@@ -57,10 +57,9 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
     setLoading(resourceId);
 
     try {
-      const response = await fetch(`/api/resources/${resourceId}`, {
+      const response = await fetchWithCSRF(`/api/resources/${resourceId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({ verified }),
       });
 

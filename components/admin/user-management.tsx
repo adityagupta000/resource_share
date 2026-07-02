@@ -10,6 +10,7 @@ import type { Profile } from "@/lib/types";
 import { Search, Trash2, Crown, Shield } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { fetchWithCSRF } from "@/lib/csrf";
 
 interface UserManagementProps {
   users: Profile[];
@@ -32,9 +33,8 @@ export function UserManagement({ users }: UserManagementProps) {
     setLoading(userId);
 
     try {
-      const response = await fetch(`/api/admin/users/${userId}`, {
+      const response = await fetchWithCSRF(`/api/admin/users/${userId}`, {
         method: "DELETE",
-        credentials: "include",
       });
 
       if (!response.ok) {

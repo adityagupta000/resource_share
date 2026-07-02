@@ -15,6 +15,7 @@ import type { Feedback } from "@/lib/types";
 import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { fetchWithCSRF } from "@/lib/csrf";
 
 interface FeedbackManagementProps {
   feedback: Feedback[];
@@ -36,10 +37,9 @@ export function FeedbackManagement({ feedback }: FeedbackManagementProps) {
 
     // Update feedback status via API
     try {
-      const response = await fetch(`/api/admin/feedback/${feedbackId}`, {
+      const response = await fetchWithCSRF(`/api/admin/feedback/${feedbackId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({
           status,
           resolved_at: status === "resolved" ? new Date().toISOString() : null,
