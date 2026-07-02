@@ -264,12 +264,14 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
               </p>
               <div className="flex items-center gap-3 pt-2 border-t border-border/50">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/20 text-sm font-medium text-primary">
-                  {resource.profiles?.name?.charAt(0).toUpperCase() || "U"}
+                  {((resource as any).profile_name || resource.profiles?.name)?.charAt(0).toUpperCase() || "U"}
                 </div>
                 <div>
-                  <p className="text-sm font-medium">{resource.profiles?.name || "Anonymous"}</p>
+                  <p className="text-sm font-medium">{(resource as any).profile_name || resource.profiles?.name || "Anonymous"}</p>
                   <p className="text-xs text-muted-foreground">
-                    {resource.profiles?.branch} - Sem {resource.profiles?.semester}
+                    {((resource as any).profile_branch || resource.profiles?.branch) && ((resource as any).profile_semester || resource.profiles?.semester)
+                      ? `${(resource as any).profile_branch || resource.profiles?.branch} - Sem ${(resource as any).profile_semester || resource.profiles?.semester}`
+                      : "Student"}
                   </p>
                 </div>
               </div>

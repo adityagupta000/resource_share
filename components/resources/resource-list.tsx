@@ -133,8 +133,8 @@ export function ResourceList({ resources }: ResourceListProps) {
               <div className="mt-4 flex items-center justify-between border-t border-border/50 pt-4">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <User className="h-3 w-3" />
-                  <span className=" truncate">
-                    {resource.profiles?.name || "Anonymous"}
+                  <span className="truncate">
+                    {(resource as any).profile_name || resource.profiles?.name || "Anonymous"}
                   </span>
                 </div>
                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
