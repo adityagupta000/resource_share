@@ -1,12 +1,13 @@
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Users, FileText, MessageSquare, CheckSquare } from "lucide-react";
+import { Users, FileText, MessageSquare, CheckSquare, Package } from "lucide-react";
 
 interface AdminStatsProps {
   stats: {
     totalUsers: number;
     totalResources: number;
     totalFeedback: number;
+    totalLostItems: number;
     pendingFeedback: number;
     totalAssignments: number;
   };
@@ -31,20 +32,20 @@ export function AdminStats({ stats }: AdminStatsProps) {
       border: "border-orange-500/30",
     },
     {
+      title: "Lost & Found Items",
+      value: stats.totalLostItems,
+      icon: Package,
+      color: "purple",
+      gradient: "from-purple/10 to-purple/5",
+      border: "border-purple-500/30",
+    },
+    {
       title: "Pending Feedback",
       value: stats.pendingFeedback,
       icon: MessageSquare,
       color: "red",
       gradient: "from-red/10 to-red/5",
       border: "border-red-500/30",
-    },
-    {
-      title: "Total Assignments",
-      value: stats.totalAssignments,
-      icon: CheckSquare,
-      color: "green",
-      gradient: "from-green/10 to-green/5",
-      border: "border-green-500/30",
     },
   ];
 
@@ -58,6 +59,7 @@ export function AdminStats({ stats }: AdminStatsProps) {
       orange: "border-2 border-orange-500/30",
       red: "border-2 border-red-500/30",
       green: "border-2 border-green-500/30",
+      purple: "border-2 border-purple-500/30",
     };
     return colors[color] || "border-2";
   };
@@ -68,6 +70,7 @@ export function AdminStats({ stats }: AdminStatsProps) {
       orange: "bg-linear-to-br from-orange-500/10 to-orange-500/5",
       red: "bg-linear-to-br from-red-500/10 to-red-500/5",
       green: "bg-linear-to-br from-green-500/10 to-green-500/5",
+      purple: "bg-linear-to-br from-purple-500/10 to-purple-500/5",
     };
     return gradients[color] || "bg-background";
   };

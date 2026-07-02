@@ -6,6 +6,7 @@ import { AdminStats } from "@/components/admin/admin-stats";
 import { UserManagement } from "@/components/admin/user-management";
 import { ResourceManagement } from "@/components/admin/resource-management";
 import { FeedbackManagement } from "@/components/admin/feedback-management";
+import { LostFoundManagement } from "@/components/admin/lost-found-management";
 import { AdminSkeleton } from "@/components/skeletons/admin-skeleton";
 import { Suspense } from "react";
 
@@ -30,7 +31,7 @@ async function AdminContent() {
   }
 
   // Fetch all admin data in parallel
-  const [usersResult, resourcesResult, feedbackResult, assignmentsResult] = await Promise.all([
+  const [usersResult, resourcesResult, feedbackResult, assignmentsResult, lostItemsResult] = await Promise.all([
     query(`
       SELECT * FROM profiles
       ORDER BY created_at DESC
@@ -51,29 +52,40 @@ async function AdminContent() {
       LIMIT 50
     `),
     query("SELECT * FROM assignments"),
+    query(`
+      SELECT li.*, p.name
+      FROM lost_items li
+      LEFT JOIN profiles p ON li.user_id = p.id
+      ORDER BY li.created_at DESC
+      LIMIT 50
+    `),
   ]);
 
   // Get total counts
-  const [usersCountResult, resourcesCountResult, feedbackCountResult] = await Promise.all([
+  const [usersCountResult, resourcesCountResult, feedbackCountResult, lostItemsCountResult] = await Promise.all([
     query("SELECT COUNT(*) as count FROM profiles"),
     query("SELECT COUNT(*) as count FROM resources"),
     query("SELECT COUNT(*) as count FROM feedback"),
+    query("SELECT COUNT(*) as count FROM lost_items"),
   ]);
 
   const users = usersResult.rows;
   const resources = resourcesResult.rows;
   const feedback = feedbackResult.rows;
   const assignments = assignmentsResult.rows;
+  const lostItems = lostItemsResult.rows;
 
   const stats = {
     totalUsers: parseInt(usersCountResult.rows[0]?.count || '0'),
     totalResources: parseInt(resourcesCountResult.rows[0]?.count || '0'),
     totalFeedback: parseInt(feedbackCountResult.rows[0]?.count || '0'),
+    totalLostItems: parseInt(lostItemsCountResult.rows[0]?.count || '0'),
     pendingFeedback: feedback.filter((f) => f.status === "open").length,
     totalAssignments: assignments.length,
     usersDisplayed: users.length,
     resourcesDisplayed: resources.length,
     feedbackDisplayed: feedback.length,
+    lostItemsDisplayed: lostItems.length,
   };
 
   return (
@@ -93,9 +105,10 @@ async function AdminContent() {
       <AdminStats stats={stats} />
 
       <Tabs defaultValue="users" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-3 lg:w-auto lg:inline-grid">
+        <TabsList className="grid w-full grid-cols-4 lg:w-auto lg:inline-grid">
           <TabsTrigger value="users">Users</TabsTrigger>
           <TabsTrigger value="resources">Resources</TabsTrigger>
+          <TabsTrigger value="lost-found">Lost & Found</TabsTrigger>
           <TabsTrigger value="feedback">Feedback</TabsTrigger>
         </TabsList>
 
@@ -117,6 +130,16 @@ async function AdminContent() {
             </h3>
           </div>
           <ResourceManagement resources={resources || []} />
+        </TabsContent>
+
+        <TabsContent value="lost-found" className="space-y-4">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="h-5 w-5 text-green-600" />
+            <h3 className="text-lg font-bold uppercase tracking-wide">
+              Lost & Found Management
+            </h3>
+          </div>
+          <LostFoundManagement items={lostItems || []} />
         </TabsContent>
 
         <TabsContent value="feedback" className="space-y-4">
