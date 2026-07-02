@@ -122,7 +122,7 @@ const handlePATCH = withCSRFProtection(
           values
         );
 
-        revalidateTag(CACHE_TAGS.LOST_ITEMS);
+        revalidateTag(CACHE_TAGS.LOST_ITEMS, {});
 
         return NextResponse.json({ success: true, data: result.rows[0] });
       } catch (error) {
@@ -192,7 +192,7 @@ const handleDELETE = withCSRFProtection(
           );
         }
 
-        revalidateTag(CACHE_TAGS.LOST_ITEMS);
+        revalidateTag(CACHE_TAGS.LOST_ITEMS, {});
 
         return NextResponse.json({ success: true });
       } catch (error) {
