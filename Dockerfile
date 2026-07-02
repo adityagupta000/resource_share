@@ -81,6 +81,11 @@ RUN chown -R nextjs:nodejs /app
 RUN mkdir -p .next/cache/fetch-cache .next/cache/images && \
     chown -R nextjs:nodejs .next/cache
 
+# Pre-create uploads directory with correct ownership for file uploads
+# This will be mounted as a volume but needs to exist with proper permissions
+RUN mkdir -p public/uploads && \
+    chown -R nextjs:nodejs public/uploads
+
 # Switch to non-root user
 USER nextjs
 
