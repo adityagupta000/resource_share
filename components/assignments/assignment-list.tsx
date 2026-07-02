@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { toast } from "sonner";
+import { fetchWithCSRF } from "@/lib/csrf";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -59,8 +60,6 @@ export function AssignmentList({ assignments }: AssignmentListProps) {
   const updateStatus = async (id: string, status: string) => {
     setLoadingId(id);
     try {
-      const supabase = createClient();
-
       const updates: Record<string, unknown> = { status };
       if (status === "completed") {
         updates.completed_at = new Date().toISOString();
@@ -68,10 +67,9 @@ export function AssignmentList({ assignments }: AssignmentListProps) {
         updates.completed_at = null;
       }
 
-      const response = await fetch(`/api/assignments/${id}`, {
+      const response = await fetchWithCSRF(`/api/assignments/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify(updates),
       });
 
@@ -79,9 +77,12 @@ export function AssignmentList({ assignments }: AssignmentListProps) {
         const result = await response.json();
         throw new Error(result.error || "Failed to update assignment");
       }
+
+      toast.success("Assignment updated successfully");
       router.refresh();
     } catch (error) {
       console.error("Failed to update assignment:", error);
+      toast.error("Failed to update assignment");
     } finally {
       setLoadingId(null);
     }
@@ -90,20 +91,23 @@ export function AssignmentList({ assignments }: AssignmentListProps) {
   const deleteAssignment = async (id: string) => {
     setLoadingId(id);
     try {
-      const response = await fetch(`/api/assignments/${id}`, {
+      const response = await fetchWithCSRF(`/api/assignments/${id}`, {
         method: "DELETE",
-        credentials: "include",
       });
 
       if (!response.ok) {
         const result = await response.json();
         throw new Error(result.error || "Failed to delete assignment");
       }
+
+      toast.success("Assignment deleted successfully");
       router.refresh();
     } catch (error) {
       console.error("Failed to delete assignment:", error);
+      toast.error("Failed to delete assignment");
     } finally {
       setLoadingId(null);
+      setDeleteDialogOpen(null);
     }
   };
 

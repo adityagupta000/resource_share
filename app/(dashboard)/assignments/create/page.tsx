@@ -4,6 +4,8 @@ import type React from "react"
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { toast } from "sonner"
+import { fetchWithCSRF } from "@/lib/csrf"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -35,13 +37,12 @@ export default function CreateAssignmentPage() {
       // Combine date and time
       const dueDateTime = new Date(`${formData.dueDate}T${formData.dueTime}:00`)
 
-      // Create assignment via API route (to be created)
-      const response = await fetch('/api/assignments', {
+      // Create assignment via API route
+      const response = await fetchWithCSRF('/api/assignments', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        credentials: 'include',
         body: JSON.stringify({
           title: formData.title,
           subject: formData.subject || null,
@@ -57,10 +58,13 @@ export default function CreateAssignmentPage() {
         throw new Error(data.error || "Failed to create assignment");
       }
 
+      toast.success("Assignment created successfully");
       router.push("/assignments")
       router.refresh()
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create assignment")
+      const errorMsg = err instanceof Error ? err.message : "Failed to create assignment";
+      setError(errorMsg);
+      toast.error(errorMsg);
     } finally {
       setIsLoading(false)
     }
