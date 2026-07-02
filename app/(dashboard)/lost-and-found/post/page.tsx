@@ -141,11 +141,11 @@ export default function PostItemPage() {
               </label>
               <div className="relative">
                 {imageUrl ? (
-                  <div className="relative w-full h-64 rounded-lg overflow-hidden border-2 border-sidebar-border">
+                  <div className="relative w-full h-64 rounded-lg overflow-hidden border-2 border-sidebar-border bg-muted flex items-center justify-center">
                     <img
-                      src={imageUrl || "/placeholder.svg"}
+                      src={imageUrl}
                       alt="Preview"
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-contain"
                     />
                     <button
                       type="button"
