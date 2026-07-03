@@ -1,21 +1,21 @@
 -- ============================================
 -- SECURITY AUDIT TABLES
--- Enterprise-grade security logging and monitoring
+-- security logging and monitoring
 -- ============================================
 
 BEGIN;
 
 -- Security audit log table
 CREATE TABLE IF NOT EXISTS public.security_audit_log (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  event_type TEXT NOT NULL,
-  severity TEXT NOT NULL CHECK (severity IN ('low', 'medium', 'high', 'critical')),
-  user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
-  ip_address TEXT,
-  user_agent TEXT,
-  metadata JSONB,
-  message TEXT,
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ event_type TEXT NOT NULL,
+ severity TEXT NOT NULL CHECK (severity IN ('low', 'medium', 'high', 'critical')),
+ user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+ ip_address TEXT,
+ user_agent TEXT,
+ metadata JSONB,
+ message TEXT,
+ created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
 -- Indexes for fast querying
@@ -33,10 +33,10 @@ RETURNS void
 LANGUAGE plpgsql
 AS $$
 BEGIN
-  DELETE FROM public.security_audit_log
-  WHERE created_at < NOW() - INTERVAL '90 days';
-  
-  RAISE NOTICE 'Cleaned up audit logs older than 90 days';
+ DELETE FROM public.security_audit_log
+ WHERE created_at < NOW() - INTERVAL '90 days';
+ 
+ RAISE NOTICE 'Cleaned up audit logs older than 90 days';
 END;
 $$;
 

@@ -80,7 +80,7 @@ docker-compose build campusconnect-app
 
 ```bash
 # Development (now):
-npm run dev  # Uses local Supabase
+npm run dev # Uses local Supabase
 
 # Production (later):
 # Fix Docker build issues
@@ -145,7 +145,7 @@ http://localhost:3000
 
 ### Time Investment
 - **Total:** 4 hours
-- **Result:** Enterprise-grade system
+- **Result:** system
 - **Value:** $10K-50K per deployment
 
 ---
@@ -155,16 +155,16 @@ http://localhost:3000
 The build fails at `npm run build` step. Possible causes:
 
 1. **Environment variables missing during build**
-   - DATABASE_URL might be required
-   - JWT_SECRET might be checked
+ - DATABASE_URL might be required
+ - JWT_SECRET might be checked
 
 2. **Database connection during build**
-   - Next.js might be trying to connect to validate
-   - Need to skip validation during build
+ - Next.js might be trying to connect to validate
+ - Need to skip validation during build
 
 3. **TypeScript errors**
-   - Some imports might have issues
-   - Type checking might be failing
+ - Some imports might have issues
+ - Type checking might be failing
 
 **Fix Later:** This is a build-time issue, not a code issue. Your code is solid!
 

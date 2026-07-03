@@ -1,22 +1,22 @@
 # Project Overview
 
-> Enterprise-grade college resource management platform serving 10,000+ concurrent users with <200ms response times
+> college resource management platform serving 10,000+ concurrent users with <200ms response times
 
 ## System Capabilities
 
-**CampusConnect** is a production-ready platform designed to centralize campus resource management and student collaboration. Built with modern technologies and enterprise-grade security, it's ready for institutional deployment at scale.
+**CampusConnect** is a production-ready platform designed to centralize campus resource management and student collaboration. Built with modern technologies and security, it's ready for institutional deployment at scale.
 
 ### Key Metrics
 
-| Metric              | Value              |
+| Metric | Value |
 | ------------------- | ------------------ |
-| Supported Users     | 10,000+ concurrent |
-| Response Latency    | <200ms (P95)       |
-| Database Tables     | 10 with RLS        |
-| API Endpoints       | 25+ endpoints      |
-| Cache Hit Rate      | 85%+               |
-| Uptime Target       | 99.9%              |
-| Image Size (Docker) | 150-200MB          |
+| Supported Users | 10,000+ concurrent |
+| Response Latency | <200ms (P95) |
+| Database Tables | 10 with RLS |
+| API Endpoints | 25+ endpoints |
+| Cache Hit Rate | 85%+ |
+| Uptime Target | 99.9% |
+| Image Size (Docker) | 150-200MB |
 
 ---
 
@@ -36,12 +36,12 @@ Students can upload and share various types of study materials including notes, 
 - Full-text search across all resources
 - Sort by date, downloads, or rating
 - **Enhanced rating system**:
-  - Rate resources 1-5 stars with comments
-  - Update existing ratings (PATCH endpoint)
-  - Automatic average rating calculation
-  - CSRF-protected submissions
-  - Toast notifications for feedback
-  - Real-time cache revalidation
+ - Rate resources 1-5 stars with comments
+ - Update existing ratings (PATCH endpoint)
+ - Automatic average rating calculation
+ - CSRF-protected submissions
+ - Toast notifications for feedback
+ - Real-time cache revalidation
 - Download tracking and analytics
 - Admin verification for quality control
 - PDF preview with custom viewer
@@ -71,10 +71,10 @@ Students can manage their assignments and academic tasks with priority tracking,
 - Priority filtering and sorting
 - Completion history tracking
 - **Enhanced security**:
-  - CSRF protection on all operations
-  - Toast notifications for all actions
-  - Proper error handling and feedback
-  - Cache revalidation on updates
+ - CSRF protection on all operations
+ - Toast notifications for all actions
+ - Proper error handling and feedback
+ - Cache revalidation on updates
 
 **Use Cases:**
 
@@ -96,8 +96,8 @@ A comprehensive system for posting lost items, claiming found items, and facilit
 - Describe location and details with category tagging
 - Set optional reward amounts
 - **Context-aware claim forms**:
-  - LOST items: "Have Information?" form for sightings
-  - FOUND items: "Claim This Item" form for ownership proof
+ - LOST items: "Have Information?" form for sightings
+ - FOUND items: "Claim This Item" form for ownership proof
 - Direct messaging with 2-message limit per participant
 - Real-time participant name display in conversations
 - Custom scrollbar with styled message interface
@@ -170,30 +170,30 @@ Manage user profiles with role-based access control and reputation tracking.
 
 ### Performance Optimizations
 
-**Aggressive Caching** - 85%+ cache hit rate with Next.js unstable_cache  
- **Database Indexing** - 15+ performance indexes on frequently queried columns  
- **Connection Pooling** - Supabase connection pooling for 10k+ concurrent users  
- **Code Splitting** - Automatic code splitting for faster page loads  
- **Lazy Loading** - Components loaded on demand  
+**Aggressive Caching** - 85%+ cache hit rate with Next.js unstable_cache 
+ **Database Indexing** - 15+ performance indexes on frequently queried columns 
+ **Connection Pooling** - Supabase connection pooling for 10k+ concurrent users 
+ **Code Splitting** - Automatic code splitting for faster page loads 
+ **Lazy Loading** - Components loaded on demand 
  **Static Generation** - Pre-rendered pages for instant loading
 
 ### Security Features
 
-**Row Level Security** - Database-level access control on all 10 tables  
- **Argon2id Hashing** - Industry-standard password hashing (64MB, 3 iterations)  
- **CSRF Protection** - Dual token approach for state-changing requests  
- **Rate Limiting** - Prevents abuse (100 req/min general, 5 req/15min auth)  
- **Input Validation** - Zod schema validation for all inputs  
- **XSS Prevention** - Output sanitization and HTML escaping  
+**Row Level Security** - Database-level access control on all 10 tables 
+ **Argon2id Hashing** - Industry-standard password hashing (64MB, 3 iterations) 
+ **CSRF Protection** - Dual token approach for state-changing requests 
+ **Rate Limiting** - Prevents abuse (100 req/min general, 5 req/15min auth) 
+ **Input Validation** - Zod schema validation for all inputs 
+ **XSS Prevention** - Output sanitization and HTML escaping 
  **File Upload Security** - Type checking, size limits, virus scanning
 
 ### Scalability Architecture
 
-**Stateless API Routes** - Horizontal scaling support  
- **Docker Containerization** - Easy deployment and scaling  
- **Resource Limits** - CPU and memory bounds in containers  
- **Health Monitoring** - Automatic health checks every 30s  
- **Graceful Shutdowns** - No dropped connections during restarts  
+**Stateless API Routes** - Horizontal scaling support 
+ **Docker Containerization** - Easy deployment and scaling 
+ **Resource Limits** - CPU and memory bounds in containers 
+ **Health Monitoring** - Automatic health checks every 30s 
+ **Graceful Shutdowns** - No dropped connections during restarts 
  **Load Balancing Ready** - Stateless design allows load distribution
 
 ---
@@ -237,26 +237,26 @@ Manage user profiles with role-based access control and reputation tracking.
 
 ### For Students
 
-**Access Quality Resources** - Study materials verified by peers and admins  
- **Never Miss Deadlines** - Assignment tracker with reminders  
- **Recover Lost Items** - Campus-wide lost & found platform  
- **Contribute & Earn Reputation** - Build reputation through helpful contributions  
+**Access Quality Resources** - Study materials verified by peers and admins 
+ **Never Miss Deadlines** - Assignment tracker with reminders 
+ **Recover Lost Items** - Campus-wide lost & found platform 
+ **Contribute & Earn Reputation** - Build reputation through helpful contributions 
  **Direct Communication** - Message system for lost item claims
 
 ### For Administrators
 
-**Content Moderation** - Review and verify resources  
- **User Management** - Role assignment and profile management  
- **Feedback Tracking** - Prioritize and manage user feedback  
- **Platform Analytics** - Track usage, downloads, and engagement  
+**Content Moderation** - Review and verify resources 
+ **User Management** - Role assignment and profile management 
+ **Feedback Tracking** - Prioritize and manage user feedback 
+ **Platform Analytics** - Track usage, downloads, and engagement 
  **Quality Control** - Verify resources before public access
 
 ### For Institutions
 
-**Centralized Platform** - Single platform for multiple use cases  
- **Scalable Solution** - Supports 10,000+ concurrent users  
- **Secure & Compliant** - Enterprise-grade security features  
- **Cost-Effective** - Self-hosted or cloud deployment options  
+**Centralized Platform** - Single platform for multiple use cases 
+ **Scalable Solution** - Supports 10,000+ concurrent users 
+ **Secure & Compliant** - security features 
+ **Cost-Effective** - Self-hosted or cloud deployment options 
  **Customizable** - Open-source, fully customizable
 
 ---
@@ -265,23 +265,23 @@ Manage user profiles with role-based access control and reputation tracking.
 
 ### vs. Traditional File Sharing
 
-| Feature            | CampusConnect                   | File Sharing Sites |
+| Feature | CampusConnect | File Sharing Sites |
 | ------------------ | ------------------------------- | ------------------ |
-| **Organization**   | Categorized by semester/branch  | Generic folders    |
-| **Search**         | Full-text, filtered search      | Filename only      |
-| **Verification**   | Admin-verified resources        | No verification    |
-| **Ratings**        | Peer review system              | No ratings         |
-| **Access** Control | Role-based, university-specific | Public/private     |
+| **Organization** | Categorized by semester/branch | Generic folders |
+| **Search** | Full-text, filtered search | Filename only |
+| **Verification** | Admin-verified resources | No verification |
+| **Ratings** | Peer review system | No ratings |
+| **Access** Control | Role-based, university-specific | Public/private |
 
 ### vs. Learning Management Systems (LMS)
 
-| Feature                | CampusConnect             | Traditional LMS |
+| Feature | CampusConnect | Traditional LMS |
 | ---------------------- | ------------------------- | --------------- |
-| **Peer Collaboration** | Student-driven content    | Teacher-driven  |
-| **Lost & Found**       | Built-in system           | Not available   |
-| **Feedback System**    | Direct platform feedback  | Limited         |
-| **Assignment Tracker** | Personal task management  | Course-specific |
-| **Deployment**         | Self-hosted, full control | Vendor lock-in  |
+| **Peer Collaboration** | Student-driven content | Teacher-driven |
+| **Lost & Found** | Built-in system | Not available |
+| **Feedback System** | Direct platform feedback | Limited |
+| **Assignment Tracker** | Personal task management | Course-specific |
+| **Deployment** | Self-hosted, full control | Vendor lock-in |
 
 ---
 
@@ -350,11 +350,11 @@ Manage user profiles with role-based access control and reputation tracking.
 
 ### Phase 1 (Current)
 
-Resource sharing  
- Assignment tracker  
- Lost & found  
- Feedback system  
- Docker deployment  
+Resource sharing 
+ Assignment tracker 
+ Lost & found 
+ Feedback system 
+ Docker deployment 
  Comprehensive testing (454 tests)
 
 ### Phase 2 (Planned)
@@ -385,5 +385,5 @@ Resource sharing
 
 ---
 
-**Last Updated:** February 19, 2026  
+**Last Updated:** February 19, 2026 
 **Version:** 2.0.0Human: Please continue creating comprehensive documentation files. I need all 9 documents created in the docs/ folder as specified earlier.

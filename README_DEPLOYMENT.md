@@ -1,6 +1,6 @@
 # CampusConnect - On-Premises Deployment Guide
 
-**Enterprise-grade, self-hosted college management system**
+**self-hosted college management system**
 
 [![Docker](https://img.shields.io/badge/Docker-Ready-blue)](https://www.docker.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-blue)](https://www.postgresql.org/)
@@ -17,7 +17,7 @@ CampusConnect is a complete college management platform designed for **on-premis
 
 - 📚 **Resource Library** - Study materials, notes, PYQs
 - 📝 **Assignment Tracker** - Personal task management
-- 🔍 **Lost & Found** - Campus-wide lost item marketplace  
+- 🔍 **Lost & Found** - Campus-wide lost item marketplace 
 - 💬 **Feedback System** - Bug reports and feature requests
 - ⭐ **Ratings & Reviews** - Community-driven quality control
 - 👥 **User Management** - Role-based access control
@@ -32,18 +32,18 @@ CampusConnect is a complete college management platform designed for **on-premis
 
 ```
 ┌─────────────────────────────────────────┐
-│         Nginx Reverse Proxy              │
-│         (SSL/TLS Termination)            │
+│ Nginx Reverse Proxy │
+│ (SSL/TLS Termination) │
 └────────────┬────────────────────────────┘
-             │
+ │
 ┌────────────▼────────────────────────────┐
-│     CampusConnect Application            │
-│       (Next.js + Node.js)                │
+│ CampusConnect Application │
+│ (Next.js + Node.js) │
 └────────────┬────────────────────────────┘
-             │
+ │
 ┌────────────▼────────────────────────────┐
-│      PostgreSQL Database                 │
-│    (Persistent Volume Storage)           │
+│ PostgreSQL Database │
+│ (Persistent Volume Storage) │
 └──────────────────────────────────────────┘
 
 Background Services:
@@ -150,7 +150,7 @@ sudo systemctl start docker
 ### Step 3: Create Configuration File
 ```bash
 cp .env.template .env
-nano .env  # Edit with your values
+nano .env # Edit with your values
 ```
 
 **Required Changes in .env:**
@@ -206,12 +206,12 @@ CampusConnect requires SMTP for:
 2. Go to https://myaccount.google.com/apppasswords
 3. Create an app password for "Mail"
 4. Use these settings in `.env`:
-   ```bash
-   SMTP_HOST=smtp.gmail.com
-   SMTP_PORT=587
-   SMTP_USER=your-email@gmail.com
-   SMTP_PASS=<16-character-app-password>
-   ```
+ ```bash
+ SMTP_HOST=smtp.gmail.com
+ SMTP_PORT=587
+ SMTP_USER=your-email@gmail.com
+ SMTP_PASS=<16-character-app-password>
+ ```
 
 ### Office 365 Setup
 ```bash
@@ -234,9 +234,9 @@ SMTP_PASS=<your-sendgrid-api-key>
 docker exec -it campusconnect-app node -e "
 const nodemailer = require('nodemailer');
 const transport = nodemailer.createTransport({
-  host: process.env.SMTP_HOST,
-  port: process.env.SMTP_PORT,
-  auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+ host: process.env.SMTP_HOST,
+ port: process.env.SMTP_PORT,
+ auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
 });
 transport.verify().then(() => console.log('✅ SMTP working')).catch(console.error);
 "
@@ -263,7 +263,7 @@ docker-compose restart
 # Ubuntu/Debian
 sudo ufw allow 80/tcp
 sudo ufw allow 443/tcp
-sudo ufw allow 22/tcp  # SSH only from trusted IPs
+sudo ufw allow 22/tcp # SSH only from trusted IPs
 sudo ufw enable
 
 # RHEL/CentOS
@@ -276,8 +276,8 @@ sudo firewall-cmd --reload
 Edit `docker-compose.yml`:
 ```yaml
 postgres:
-  ports:
-    # - "5432:5432"  # Comment this out - no external access
+ ports:
+ # - "5432:5432" # Comment this out - no external access
 ```
 
 ### 4. Regular Backups
@@ -310,16 +310,16 @@ git pull origin main
 
 **View Logs:**
 ```bash
-docker-compose logs -f               # All services
-docker logs campusconnect-app -f     # Application only
-docker logs campusconnect-db -f      # Database only
-docker logs campusconnect-backup -f  # Backup service
+docker-compose logs -f # All services
+docker logs campusconnect-app -f # Application only
+docker logs campusconnect-db -f # Database only
+docker logs campusconnect-backup -f # Backup service
 ```
 
 **Check Service Status:**
 ```bash
 docker-compose ps
-docker stats                         # Resource usage
+docker stats # Resource usage
 ```
 
 **Database Operations:**
@@ -452,18 +452,18 @@ curl https://your-domain.edu/api/health
 Expected output:
 ```json
 {
-  "status": "healthy",
-  "timestamp": "2026-07-01T12:00:00.000Z",
-  "services": {
-    "database": {
-      "status": "healthy",
-      "latency_ms": 5
-    },
-    "memory": {
-      "status": "healthy",
-      "usage_mb": 512
-    }
-  }
+ "status": "healthy",
+ "timestamp": "2026-07-01T12:00:00.000Z",
+ "services": {
+ "database": {
+ "status": "healthy",
+ "latency_ms": 5
+ },
+ "memory": {
+ "status": "healthy",
+ "usage_mb": 512
+ }
+ }
 }
 ```
 

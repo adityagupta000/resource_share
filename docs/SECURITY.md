@@ -1,6 +1,6 @@
 # CampusConnect Security Implementation
 
-## Enterprise-Grade Security - No Compromise
+## Security - No Compromise
 
 This document outlines the comprehensive security measures implemented in CampusConnect to ensure it meets enterprise standards for deployment in educational institutions.
 
@@ -26,10 +26,10 @@ This document outlines the comprehensive security measures implemented in Campus
 ### Password Security
 - **Hashing Algorithm**: bcrypt with 14 rounds (industry standard)
 - **Password Requirements**:
-  - Minimum 8 characters
-  - At least one uppercase letter
-  - At least one number
-  - At least one special character
+ - Minimum 8 characters
+ - At least one uppercase letter
+ - At least one number
+ - At least one special character
 
 ### JWT Tokens
 - **Algorithm**: HS256 (HMAC with SHA-256)
@@ -40,11 +40,11 @@ This document outlines the comprehensive security measures implemented in Campus
 ### Session Security
 ```typescript
 {
-  httpOnly: true,      // Prevents XSS theft
-  secure: true,        // HTTPS only in production
-  sameSite: 'lax',     // CSRF protection
-  path: '/',
-  maxAge: 30 days
+ httpOnly: true, // Prevents XSS theft
+ secure: true, // HTTPS only in production
+ sameSite: 'lax', // CSRF protection
+ path: '/',
+ maxAge: 30 days
 }
 ```
 
@@ -69,19 +69,19 @@ Each session records:
 ### Double Submit Cookie Pattern
 
 1. **Token Generation**:
-   - Cryptographically secure 256-bit random token
-   - Generated on every authenticated request
-   - 24-hour expiry
+ - Cryptographically secure 256-bit random token
+ - Generated on every authenticated request
+ - 24-hour expiry
 
 2. **Token Storage**:
-   - `csrf_token` (httpOnly) - Server validates this
-   - `csrf_token_value` (readable) - Client sends this in header
+ - `csrf_token` (httpOnly) - Server validates this
+ - `csrf_token_value` (readable) - Client sends this in header
 
 3. **Validation**:
-   - Client reads `csrf_token_value` from cookie
-   - Client sends token in `x-csrf-token` header
-   - Server compares header token with `csrf_token` cookie
-   - Uses timing-safe comparison to prevent timing attacks
+ - Client reads `csrf_token_value` from cookie
+ - Client sends token in `x-csrf-token` header
+ - Server compares header token with `csrf_token` cookie
+ - Uses timing-safe comparison to prevent timing attacks
 
 ### Protected Methods
 - POST
@@ -101,7 +101,7 @@ GET/HEAD/OPTIONS requests don't require CSRF tokens.
 
 **Protected Endpoints:**
 - `/api/auth/signin` - Login
-- `/api/auth/signup` - Registration  
+- `/api/auth/signup` - Registration 
 - `/api/auth/logout` - Logout
 - `/api/auth/reset-password/confirm` - Password reset
 - `/api/resources/[id]/ratings` - POST/PATCH rating submissions
@@ -121,9 +121,9 @@ import { fetchWithCSRF } from '@/lib/csrf';
 
 // Automatic CSRF token inclusion
 const response = await fetchWithCSRF('/api/resources/:id/ratings', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ rating: 5, comment: 'Great resource!' })
+ method: 'POST',
+ headers: { 'Content-Type': 'application/json' },
+ body: JSON.stringify({ rating: 5, comment: 'Great resource!' })
 });
 ```
 
@@ -145,7 +145,7 @@ const response = await fetchWithCSRF('/api/resources/:id/ratings', {
 import { withCSRFProtection } from '@/lib/security/csrf-middleware';
 
 async function handleRequest(request: NextRequest) {
-  // Your handler logic
+ // Your handler logic
 }
 
 export const POST = withCSRFProtection(handleRequest);
@@ -332,15 +332,15 @@ Prevents prototype pollution by blocking:
 ### Log Format
 ```sql
 {
-  id: UUID,
-  event_type: TEXT,
-  severity: 'low' | 'medium' | 'high' | 'critical',
-  user_id: UUID,
-  ip_address: TEXT,
-  user_agent: TEXT,
-  metadata: JSONB,
-  message: TEXT,
-  created_at: TIMESTAMP
+ id: UUID,
+ event_type: TEXT,
+ severity: 'low' | 'medium' | 'high' | 'critical',
+ user_id: UUID,
+ ip_address: TEXT,
+ user_agent: TEXT,
+ metadata: JSONB,
+ message: TEXT,
+ created_at: TIMESTAMP
 }
 ```
 
@@ -461,88 +461,88 @@ ssl_session_timeout 10m;
 ### For Developers
 
 1. **Never Trust User Input**
-   - Validate all inputs
-   - Sanitize before storage
-   - Escape before display
+ - Validate all inputs
+ - Sanitize before storage
+ - Escape before display
 
 2. **Use Parameterized Queries**
-   ```typescript
-   // ✅ GOOD
-   await query('SELECT * FROM users WHERE id = $1', [userId]);
-   
-   // ❌ BAD
-   await query(`SELECT * FROM users WHERE id = '${userId}'`);
-   ```
+ ```typescript
+ // ✅ GOOD
+ await query('SELECT * FROM users WHERE id = $1', [userId]);
+ 
+ // ❌ BAD
+ await query(`SELECT * FROM users WHERE id = '${userId}'`);
+ ```
 
 3. **Protect Sensitive Data**
-   - Never log passwords or tokens
-   - Redact sensitive data in logs
-   - Use environment variables for secrets
+ - Never log passwords or tokens
+ - Redact sensitive data in logs
+ - Use environment variables for secrets
 
 4. **Keep Dependencies Updated**
-   ```bash
-   npm audit
-   npm audit fix
-   ```
+ ```bash
+ npm audit
+ npm audit fix
+ ```
 
 5. **Use Security Wrappers**
-   ```typescript
-   // Rate limiting
-   export const POST = withRateLimit(RATE_LIMITS.LOGIN, handleLogin);
-   
-   // CSRF protection
-   export const POST = withCSRFProtection(handleUpdate);
-   ```
+ ```typescript
+ // Rate limiting
+ export const POST = withRateLimit(RATE_LIMITS.LOGIN, handleLogin);
+ 
+ // CSRF protection
+ export const POST = withCSRFProtection(handleUpdate);
+ ```
 
 ### For Administrators
 
 1. **Change Default Credentials**
-   - Run `scripts/generate-secrets.sh`
-   - Update `.env` file
-   - Never commit `.env` to version control
+ - Run `scripts/generate-secrets.sh`
+ - Update `.env` file
+ - Never commit `.env` to version control
 
 2. **Enable HTTPS**
-   - Use Let's Encrypt for free certificates
-   - Enforce HTTPS redirect
-   - Enable HSTS
+ - Use Let's Encrypt for free certificates
+ - Enforce HTTPS redirect
+ - Enable HSTS
 
 3. **Monitor Logs**
-   - Review `security_audit_log` daily
-   - Set up alerts for critical events
-   - Monitor rate limit violations
+ - Review `security_audit_log` daily
+ - Set up alerts for critical events
+ - Monitor rate limit violations
 
 4. **Regular Backups**
-   - Verify automated backups running
-   - Test restore procedure quarterly
-   - Store backups securely off-site
+ - Verify automated backups running
+ - Test restore procedure quarterly
+ - Store backups securely off-site
 
 5. **Keep System Updated**
-   ```bash
-   docker-compose pull
-   docker-compose up -d --build
-   ```
+ ```bash
+ docker-compose pull
+ docker-compose up -d --build
+ ```
 
 ### For College IT Teams
 
 1. **Network Security**
-   - Firewall allows only ports 80, 443
-   - Block direct access to port 5432 (PostgreSQL)
-   - Use internal network for database
+ - Firewall allows only ports 80, 443
+ - Block direct access to port 5432 (PostgreSQL)
+ - Use internal network for database
 
 2. **Access Control**
-   - Limit admin access to authorized personnel
-   - Use strong passwords for admin accounts
-   - Enable MFA for admin accounts (future feature)
+ - Limit admin access to authorized personnel
+ - Use strong passwords for admin accounts
+ - Enable MFA for admin accounts (future feature)
 
 3. **Compliance**
-   - Review audit logs for compliance requirements
-   - Export logs for long-term storage
-   - Follow FERPA/GDPR requirements for student data
+ - Review audit logs for compliance requirements
+ - Export logs for long-term storage
+ - Follow FERPA/GDPR requirements for student data
 
 4. **Incident Response**
-   - Document security incidents
-   - Review logs for compromise indicators
-   - Have rollback plan ready
+ - Document security incidents
+ - Review logs for compromise indicators
+ - Have rollback plan ready
 
 ---
 
@@ -585,10 +585,10 @@ If you discover a security vulnerability:
 1. **Do NOT** open a public issue
 2. Email: [security contact - to be configured]
 3. Include:
-   - Description of vulnerability
-   - Steps to reproduce
-   - Potential impact
-   - Suggested fix (if any)
+ - Description of vulnerability
+ - Steps to reproduce
+ - Potential impact
+ - Suggested fix (if any)
 
 We take security seriously and will respond within 48 hours.
 
@@ -610,45 +610,45 @@ CampusConnect implements security controls to help colleges meet:
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                         Internet                             │
+│ Internet │
 └────────────────────┬────────────────────────────────────────┘
-                     │
-                     │ HTTPS (443)
-                     │
+ │
+ │ HTTPS (443)
+ │
 ┌────────────────────▼────────────────────────────────────────┐
-│                    Nginx (Reverse Proxy)                     │
-│  - SSL/TLS Termination                                       │
-│  - Rate Limiting (IP-based)                                  │
-│  - Security Headers                                          │
-│  - Request Filtering                                         │
+│ Nginx (Reverse Proxy) │
+│ - SSL/TLS Termination │
+│ - Rate Limiting (IP-based) │
+│ - Security Headers │
+│ - Request Filtering │
 └────────────────────┬────────────────────────────────────────┘
-                     │
-                     │ HTTP (3000)
-                     │
+ │
+ │ HTTP (3000)
+ │
 ┌────────────────────▼────────────────────────────────────────┐
-│               Next.js Middleware                             │
-│  - JWT Validation                                            │
-│  - CSRF Token Generation                                     │
-│  - Security Headers                                          │
-│  - Route Protection                                          │
+│ Next.js Middleware │
+│ - JWT Validation │
+│ - CSRF Token Generation │
+│ - Security Headers │
+│ - Route Protection │
 └────────────────────┬────────────────────────────────────────┘
-                     │
+ │
 ┌────────────────────▼────────────────────────────────────────┐
-│                  API Routes                                  │
-│  - Rate Limiting (per endpoint)                              │
-│  - CSRF Validation                                           │
-│  - Input Validation (Zod)                                    │
-│  - Input Sanitization                                        │
-│  - Security Audit Logging                                    │
+│ API Routes │
+│ - Rate Limiting (per endpoint) │
+│ - CSRF Validation │
+│ - Input Validation (Zod) │
+│ - Input Sanitization │
+│ - Security Audit Logging │
 └───────────┬────────────────────┬────────────────────────────┘
-            │                    │
-            │                    │
+ │ │
+ │ │
 ┌───────────▼──────────┐ ┌──────▼─────────────────────────────┐
-│  PostgreSQL          │ │  Security Audit Log                 │
-│  - Parameterized     │ │  - All auth events                  │
-│  - RLS Policies      │ │  - Security violations              │
-│  - Connection Pool   │ │  - Admin actions                    │
-│  - Encrypted Backups │ │  - 90-day retention                 │
+│ PostgreSQL │ │ Security Audit Log │
+│ - Parameterized │ │ - All auth events │
+│ - RLS Policies │ │ - Security violations │
+│ - Connection Pool │ │ - Admin actions │
+│ - Encrypted Backups │ │ - 90-day retention │
 └──────────────────────┘ └────────────────────────────────────┘
 ```
 
@@ -657,14 +657,14 @@ CampusConnect implements security controls to help colleges meet:
 ## Version History
 
 - **v1.0.0** (2026-07-01) - Initial enterprise security implementation
-  - bcrypt password hashing (14 rounds)
-  - JWT authentication with httpOnly cookies
-  - CSRF protection (Double Submit Cookie)
-  - Rate limiting on all auth endpoints
-  - Security headers (CSP, HSTS, X-Frame-Options, etc.)
-  - Input sanitization
-  - Security audit logging
-  - Database connection pooling with parameterized queries
+ - bcrypt password hashing (14 rounds)
+ - JWT authentication with httpOnly cookies
+ - CSRF protection (Double Submit Cookie)
+ - Rate limiting on all auth endpoints
+ - Security headers (CSP, HSTS, X-Frame-Options, etc.)
+ - Input sanitization
+ - Security audit logging
+ - Database connection pooling with parameterized queries
 
 ---
 
