@@ -369,7 +369,7 @@ We welcome contributions! Please follow these steps:
 - TypeScript compiles (`npx tsc --noEmit`)
 - New features have tests
 - Documentation updated (if applicable)
-
+ 
 ---
 
 ## Acknowledgments
