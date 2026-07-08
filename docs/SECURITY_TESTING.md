@@ -9,6 +9,7 @@ This guide helps verify that all security measures are working correctly.
 ### 1. CSRF Protection Test
 
 **Test CSRF token is generated:**
+
 ```bash
 curl -v http://localhost:3000/auth/login 2>&1 | grep -i csrf_token
 ```
@@ -16,6 +17,7 @@ curl -v http://localhost:3000/auth/login 2>&1 | grep -i csrf_token
 Expected: Two cookies `csrf_token` and `csrf_token_value`
 
 **Test CSRF enforcement:**
+
 ```bash
 # Missing CSRF token - should fail
 curl -X POST http://localhost:3000/api/profile \
@@ -29,6 +31,7 @@ Expected: `403 Forbidden` with "Invalid CSRF token" message
 ### 2. Rate Limiting Test
 
 **Test login rate limiting:**
+
 ```bash
 # Make 6 login attempts rapidly
 for i in {1..6}; do
@@ -40,10 +43,12 @@ done
 ```
 
 Expected:
+
 - First 5 requests: `401 Unauthorized`
 - 6th request: `429 Too Many Requests` with `Retry-After` header
 
 **Test signup rate limiting:**
+
 ```bash
 # Try 4 signups rapidly
 for i in {1..4}; do
@@ -54,17 +59,20 @@ done
 ```
 
 Expected:
+
 - First 3: `201 Created` or `409 Conflict`
 - 4th: `429 Too Many Requests`
 
 ### 3. Security Headers Test
 
 **Check all security headers:**
+
 ```bash
 curl -I https://localhost/dashboard
 ```
 
 Expected headers:
+
 ```
 Content-Security-Policy: default-src 'self'; ...
 Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
@@ -82,6 +90,7 @@ Target: A+ rating
 ### 4. Input Sanitization Test
 
 **Test XSS prevention:**
+
 ```bash
 curl -X POST http://localhost:3000/api/auth/signup \
   -H "Content-Type: application/json" \
@@ -93,6 +102,7 @@ curl -X POST http://localhost:3000/api/auth/signup \
 Expected: Name saved as escaped HTML entities, not executable script
 
 **Test SQL injection prevention:**
+
 ```bash
 curl -X POST http://localhost:3000/api/auth/signin \
   -H "Content-Type: application/json" \
@@ -105,14 +115,16 @@ Expected: `401 Unauthorized` (not SQL error)
 
 **Test httpOnly cookie:**
 Open browser console on https://localhost:
+
 ```javascript
-document.cookie
+document.cookie;
 ```
 
 Expected: Should NOT see `campusconnect_session` (it's httpOnly)
 Should see: `csrf_token_value`
 
 **Test Secure flag:**
+
 ```bash
 curl -v http://localhost:3000/api/auth/signin \
   -H "Content-Type: application/json" \
@@ -122,6 +134,7 @@ curl -v http://localhost:3000/api/auth/signin \
 Expected: `Set-Cookie` header includes `Secure` flag in production
 
 **Test SameSite attribute:**
+
 ```bash
 curl -I http://localhost:3000/api/auth/signin
 ```
@@ -131,6 +144,7 @@ Expected: `Set-Cookie` includes `SameSite=Lax`
 ### 6. Security Audit Log Test
 
 **Create security event:**
+
 ```bash
 # Failed login attempt
 curl -X POST http://localhost:3000/api/auth/signin \
@@ -139,10 +153,11 @@ curl -X POST http://localhost:3000/api/auth/signin \
 ```
 
 **Check audit log:**
+
 ```bash
 docker exec campusconnect-db psql -U campusconnect -d campusconnect -c \
-  "SELECT event_type, severity, message, created_at 
-   FROM security_audit_log 
+  "SELECT event_type, severity, message, created_at
+   FROM security_audit_log
    ORDER BY created_at DESC LIMIT 10;"
 ```
 
@@ -233,7 +248,7 @@ for i in {1..6}; do
   STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST $BASE_URL/api/auth/signin \
     -H "Content-Type: application/json" \
     -d '{"email":"test@test.com","password":"wrong"}')
-  
+
   if [ "$STATUS" == "429" ]; then
     RATE_LIMIT_HIT=true
     break
@@ -304,6 +319,7 @@ fi
 ```
 
 **Run tests:**
+
 ```bash
 chmod +x test-security.sh
 ./test-security.sh http://localhost:3000
@@ -347,9 +363,11 @@ chmod +x test-security.sh
 ### 5. Clickjacking Prevention
 
 1. Create test HTML file:
+
 ```html
 <iframe src="http://localhost:3000/dashboard"></iframe>
 ```
+
 2. Open in browser
 3. ✅ Should see error or blank iframe (X-Frame-Options: DENY)
 
@@ -361,7 +379,7 @@ chmod +x test-security.sh
 
 ```sql
 -- Recent security events
-SELECT 
+SELECT
   event_type,
   severity,
   user_id,
@@ -373,7 +391,7 @@ ORDER BY created_at DESC
 LIMIT 20;
 
 -- Failed login attempts
-SELECT 
+SELECT
   ip_address,
   COUNT(*) as attempts,
   MAX(created_at) as last_attempt
@@ -384,7 +402,7 @@ HAVING COUNT(*) > 5
 ORDER BY attempts DESC;
 
 -- Rate limit violations
-SELECT 
+SELECT
   ip_address,
   metadata->>'endpoint' as endpoint,
   COUNT(*) as violations,
@@ -395,7 +413,7 @@ GROUP BY ip_address, metadata->>'endpoint'
 ORDER BY violations DESC;
 
 -- CSRF violations
-SELECT 
+SELECT
   ip_address,
   user_id,
   metadata->>'endpoint' as endpoint,
@@ -406,7 +424,7 @@ ORDER BY created_at DESC
 LIMIT 20;
 
 -- Admin actions
-SELECT 
+SELECT
   user_id,
   metadata->>'action' as action,
   metadata->>'target' as target,
@@ -421,7 +439,7 @@ LIMIT 20;
 
 ```sql
 -- Active sessions
-SELECT 
+SELECT
   u.email,
   s.ip_address,
   s.user_agent,
@@ -433,7 +451,7 @@ WHERE s.expires_at > NOW()
 ORDER BY s.created_at DESC;
 
 -- Suspicious: Multiple sessions from different IPs
-SELECT 
+SELECT
   u.email,
   COUNT(DISTINCT s.ip_address) as unique_ips,
   COUNT(*) as session_count
@@ -451,17 +469,20 @@ HAVING COUNT(DISTINCT s.ip_address) > 3;
 ### Recommended Tools
 
 1. **OWASP ZAP** - Automated security scanner
+
    ```bash
    docker run -t zaproxy/zap-stable zap-baseline.py \
      -t http://localhost:3000
    ```
 
 2. **Nikto** - Web server scanner
+
    ```bash
    nikto -h http://localhost:3000
    ```
 
 3. **SQLMap** - SQL injection testing
+
    ```bash
    sqlmap -u "http://localhost:3000/api/auth/signin" \
      --data='{"email":"test@test.com","password":"test"}' \
@@ -561,6 +582,7 @@ HAVING COUNT(DISTINCT s.ip_address) > 3;
 Before deploying to production:
 
 ### Pre-Deployment
+
 - [ ] All default passwords changed (run `scripts/generate-secrets.sh`)
 - [ ] JWT_SECRET is 256-bit random (not default)
 - [ ] DB_PASSWORD is strong and unique
@@ -571,6 +593,7 @@ Before deploying to production:
 - [ ] Database not exposed to internet
 
 ### Post-Deployment
+
 - [ ] Run security test suite
 - [ ] Check all security headers present
 - [ ] Verify rate limiting works
@@ -580,6 +603,7 @@ Before deploying to production:
 - [ ] Review first 48 hours of logs
 
 ### Ongoing
+
 - [ ] Monitor security audit log daily
 - [ ] Review rate limit violations weekly
 - [ ] Update dependencies monthly
@@ -594,24 +618,28 @@ Before deploying to production:
 If a security incident is detected:
 
 ### Immediate Actions (0-1 hour)
+
 1. Document the incident
 2. Stop ongoing attack (block IP, disable account)
 3. Preserve logs and evidence
 4. Notify security team
 
 ### Investigation (1-24 hours)
+
 1. Review security audit logs
 2. Identify attack vector
 3. Assess damage and data exposure
 4. Identify affected users
 
 ### Remediation (24-72 hours)
+
 1. Patch vulnerability
 2. Invalidate all sessions if needed
 3. Force password reset if compromised
 4. Update security measures
 
 ### Post-Incident (1-2 weeks)
+
 1. Write incident report
 2. Update security policies
 3. Notify affected users if required
@@ -622,6 +650,7 @@ If a security incident is detected:
 ## Contact
 
 For security concerns:
+
 - Email: [to be configured]
 - Response time: Within 48 hours
 

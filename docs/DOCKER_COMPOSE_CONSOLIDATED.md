@@ -3,6 +3,7 @@
 ## ✅ What Changed
 
 ### Before (2 separate files)
+
 ```
 docker-compose.yml          ← Main app
 docker-compose.cron.yml     ← Cron service (separate)
@@ -10,6 +11,7 @@ docker-compose.override.yml ← Override file
 ```
 
 ### After (1 unified file)
+
 ```
 docker-compose.yml          ← Everything (App + Cron)
 ```
@@ -28,16 +30,17 @@ docker-compose.yml          ← Everything (App + Cron)
 ## How It Works Now
 
 ### Structure
+
 ```yaml
 docker-compose.yml:
   services:
-    campusconnect-app:      # Main Next.js app
+    campusconnect-app: # Main Next.js app
       dockerfile: Dockerfile
-      target: runner        # default target
-      
-    cron:                   # Cron service
+      target: runner # default target
+
+    cron: # Cron service
       dockerfile: Dockerfile
-      target: cron          # cron target
+      target: cron # cron target
 ```
 
 Two services, one multi-stage Dockerfile with different targets, **one compose file**!
@@ -47,6 +50,7 @@ Two services, one multi-stage Dockerfile with different targets, **one compose f
 ## Commands
 
 ### Start Everything
+
 ```bash
 docker-compose up -d
 # or
@@ -54,10 +58,12 @@ npm run docker:up
 ```
 
 This starts:
+
 - ✅ Next.js App (port 3000)
 - ✅ Cron Service (background)
 
 ### Start Only Cron
+
 ```bash
 docker-compose up -d cron
 # or
@@ -65,11 +71,13 @@ npm run cron:start
 ```
 
 ### Start Only App
+
 ```bash
 docker-compose up -d campusconnect-app
 ```
 
 ### Stop Everything
+
 ```bash
 docker-compose down
 # or
@@ -77,6 +85,7 @@ npm run docker:down
 ```
 
 ### View Logs
+
 ```bash
 # All services
 docker-compose logs -f
@@ -89,6 +98,7 @@ docker logs campusconnect-app -f
 ```
 
 ### Check Status
+
 ```bash
 docker-compose ps
 # or
@@ -100,6 +110,7 @@ docker ps
 ## Complete Workflow
 
 ### Daily Development
+
 ```bash
 # 1. Start Supabase
 npx supabase start
@@ -114,12 +125,14 @@ docker-compose ps
 ```
 
 ### Stop Everything
+
 ```bash
 npm run docker:down
 npx supabase stop
 ```
 
 ### Or Use Helper Scripts
+
 ```bash
 # Start everything
 bash start-all.sh
@@ -159,6 +172,7 @@ Dockerfile         ← Multi-stage build with two targets:
 ```
 
 **Why multi-stage in one Dockerfile?**
+
 - Shared base dependencies (both use Node.js)
 - Consistent dependency versions
 - Single file to maintain
@@ -188,12 +202,14 @@ docker-compose.yml
 ## Migration Guide
 
 ### Old Way (Don't use anymore)
+
 ```bash
 docker-compose up -d                          # App
 docker-compose -f docker-compose.cron.yml up -d  # Cron
 ```
 
 ### New Way (Use this)
+
 ```bash
 docker-compose up -d                          # Everything!
 ```
@@ -241,6 +257,7 @@ curl http://localhost:3000/api/health
 ## Troubleshooting
 
 ### Services won't start?
+
 ```bash
 # Rebuild everything
 docker-compose build
@@ -248,12 +265,14 @@ docker-compose up -d
 ```
 
 ### Only want to rebuild cron?
+
 ```bash
 docker-compose build cron
 docker-compose up -d cron
 ```
 
 ### Check configuration
+
 ```bash
 # Validate compose file
 docker-compose config
@@ -266,14 +285,14 @@ docker-compose ps --services
 
 ## Summary
 
-| Aspect | Before | After |
-|--------|--------|-------|
-| Compose files | 3 | 1 |
-| Dockerfiles | 2 | 1 (multi-stage) |
-| Commands | Complex | Simple |
-| Startup | 2 commands | 1 command |
-| Maintenance | Confusing | Clear |
-| Standard | No | Yes ✅ |
+| Aspect        | Before     | After           |
+| ------------- | ---------- | --------------- |
+| Compose files | 3          | 1               |
+| Dockerfiles   | 2          | 1 (multi-stage) |
+| Commands      | Complex    | Simple          |
+| Startup       | 2 commands | 1 command       |
+| Maintenance   | Confusing  | Clear           |
+| Standard      | No         | Yes             |
 
 ---
 
@@ -282,10 +301,11 @@ docker-compose ps --services
 ✅ **One `docker-compose.yml` with multiple services using one multi-stage Dockerfile is the cleanest approach!**
 
 This is exactly how Docker Compose and multi-stage builds are designed to work:
+
 - One compose file
 - One Dockerfile with multiple build targets
 - Multiple services selecting different targets
 - Start/stop everything with one command
 - Shared dependencies, consistent versions
 
-**Much cleaner!** 🎉
+**Much cleaner!**

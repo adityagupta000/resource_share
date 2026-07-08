@@ -121,7 +121,7 @@ CRON_SECRET=your-cron-secret-here
   - Production: `https://your-domain.com`
 - **JWT_SECRET**: Generate with `openssl rand -base64 32`
 - **CSRF_SECRET**: Generate with `openssl rand -base64 32`
-- **SMTP_***: Required for password reset emails to work
+- **SMTP\_\***: Required for password reset emails to work
 
 **Where to get Supabase credentials:**
 

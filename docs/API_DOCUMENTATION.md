@@ -153,6 +153,7 @@ Request password reset email.
 ```
 
 **Email Contains:**
+
 - Reset link: `http://localhost:3000/api/auth/reset-password/confirm?token=<token>`
 - Token expires in 1 hour
 - Link redirects to reset password form
@@ -177,6 +178,7 @@ Complete password reset with token from email.
 ```
 
 **Validation:**
+
 - Token must be valid and not expired
 - Password must meet requirements (8+ chars, uppercase, number, special char)
 
@@ -190,6 +192,7 @@ Complete password reset with token from email.
 ```
 
 **Features:**
+
 - Uses APP_URL environment variable for proper redirects
 - Token validation on client-side before form display
 - No session check required (works via token only)
@@ -445,6 +448,7 @@ Submit or update rating for a resource.
 ```
 
 **Features:**
+
 - CSRF protection required
 - Toast notifications on success/error
 - Average rating recalculated automatically

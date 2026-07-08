@@ -17,7 +17,7 @@ CampusConnect is a complete college management platform designed for **on-premis
 
 - 📚 **Resource Library** - Study materials, notes, PYQs
 - 📝 **Assignment Tracker** - Personal task management
-- 🔍 **Lost & Found** - Campus-wide lost item marketplace 
+- 🔍 **Lost & Found** - Campus-wide lost item marketplace
 - 💬 **Feedback System** - Bug reports and feature requests
 - ⭐ **Ratings & Reviews** - Community-driven quality control
 - 👥 **User Management** - Role-based access control
@@ -57,6 +57,7 @@ Background Services:
 ## 📋 System Requirements
 
 ### Minimum Requirements (Small College < 1000 users)
+
 - **CPU**: 2 cores
 - **RAM**: 4 GB
 - **Disk**: 50 GB SSD
@@ -64,6 +65,7 @@ Background Services:
 - **Network**: Static IP or domain name
 
 ### Recommended Requirements (Medium College 1000-5000 users)
+
 - **CPU**: 4 cores
 - **RAM**: 8 GB
 - **Disk**: 100 GB SSD
@@ -71,6 +73,7 @@ Background Services:
 - **Network**: Static IP with dedicated domain
 
 ### Large Deployment (5000+ users)
+
 - **CPU**: 8+ cores
 - **RAM**: 16+ GB
 - **Disk**: 200+ GB NVMe SSD
@@ -78,6 +81,7 @@ Background Services:
 - **Network**: Load balancer + multiple app instances
 
 ### Software Dependencies
+
 - Docker Engine 20.10+
 - Docker Compose 2.0+
 - Git (for updates)
@@ -88,17 +92,20 @@ Background Services:
 ## 🚀 Quick Start (One-Command Installation)
 
 ### 1. Clone the Repository
+
 ```bash
 git clone https://github.com/yourorg/campusconnect.git
 cd campusconnect
 ```
 
 ### 2. Run the Installer
+
 ```bash
 ./install.sh
 ```
 
 The installer will:
+
 - ✅ Check prerequisites (Docker, Docker Compose)
 - ✅ Generate secure random secrets
 - ✅ Prompt for college information
@@ -108,6 +115,7 @@ The installer will:
 - ✅ Create admin user
 
 ### 3. Access the Application
+
 ```
 https://your-college-domain.edu
 
@@ -127,6 +135,7 @@ If the automated installer doesn't work, follow these steps:
 ### Step 1: Install Docker & Docker Compose
 
 **Ubuntu/Debian:**
+
 ```bash
 curl -fsSL https://get.docker.com -o get-docker.sh
 sudo sh get-docker.sh
@@ -134,6 +143,7 @@ sudo apt-get install docker-compose-plugin
 ```
 
 **RHEL/CentOS:**
+
 ```bash
 sudo yum install -y yum-utils
 sudo yum-config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
@@ -142,18 +152,21 @@ sudo systemctl start docker
 ```
 
 ### Step 2: Generate Secrets
+
 ```bash
 ./scripts/generate-secrets.sh
 # Copy the output to a secure location
 ```
 
 ### Step 3: Create Configuration File
+
 ```bash
 cp .env.template .env
 nano .env # Edit with your values
 ```
 
 **Required Changes in .env:**
+
 - `DB_PASSWORD` - Database password (from generate-secrets.sh)
 - `JWT_SECRET` - JWT signing secret (from generate-secrets.sh)
 - `ADMIN_PASSWORD` - Initial admin password
@@ -165,22 +178,26 @@ nano .env # Edit with your values
 ### Step 4: Set Up SSL Certificate
 
 **Option A: Let's Encrypt (Recommended for production)**
+
 ```bash
 ./scripts/setup-ssl.sh your-domain.edu admin@college.edu
 ```
 
 **Option B: Self-Signed (For testing only)**
+
 ```bash
 ./scripts/setup-ssl.sh localhost
 ```
 
 ### Step 5: Build and Start Services
+
 ```bash
 docker-compose build
 docker-compose up -d
 ```
 
 ### Step 6: Verify Installation
+
 ```bash
 # Check services are running
 docker-compose ps
@@ -197,23 +214,27 @@ docker exec -it campusconnect-db psql -U campusconnect -d campusconnect -c "SELE
 ## 📧 SMTP Configuration
 
 CampusConnect requires SMTP for:
+
 - Email confirmation during signup
 - Password reset emails
 - Admin notifications
 
 ### Gmail Setup (Easiest)
+
 1. Enable 2-Factor Authentication on your Google account
 2. Go to https://myaccount.google.com/apppasswords
 3. Create an app password for "Mail"
 4. Use these settings in `.env`:
- ```bash
- SMTP_HOST=smtp.gmail.com
- SMTP_PORT=587
- SMTP_USER=your-email@gmail.com
- SMTP_PASS=<16-character-app-password>
- ```
+
+```bash
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=your-email@gmail.com
+SMTP_PASS=<16-character-app-password>
+```
 
 ### Office 365 Setup
+
 ```bash
 SMTP_HOST=smtp.office365.com
 SMTP_PORT=587
@@ -222,6 +243,7 @@ SMTP_PASS=<your-password>
 ```
 
 ### SendGrid Setup (Recommended for high volume)
+
 ```bash
 SMTP_HOST=smtp.sendgrid.net
 SMTP_PORT=587
@@ -230,6 +252,7 @@ SMTP_PASS=<your-sendgrid-api-key>
 ```
 
 ### Test SMTP Configuration
+
 ```bash
 docker exec -it campusconnect-app node -e "
 const nodemailer = require('nodemailer');
@@ -247,6 +270,7 @@ transport.verify().then(() => console.log('✅ SMTP working')).catch(console.err
 ## 🔐 Security Best Practices
 
 ### 1. Change Default Passwords
+
 ```bash
 # Generate new secure passwords
 ./scripts/generate-secrets.sh
@@ -259,6 +283,7 @@ docker-compose restart
 ```
 
 ### 2. Enable Firewall
+
 ```bash
 # Ubuntu/Debian
 sudo ufw allow 80/tcp
@@ -273,15 +298,19 @@ sudo firewall-cmd --reload
 ```
 
 ### 3. Restrict Database Access
+
 Edit `docker-compose.yml`:
+
 ```yaml
 postgres:
- ports:
- # - "5432:5432" # Comment this out - no external access
+  ports:
+  # - "5432:5432" # Comment this out - no external access
 ```
 
 ### 4. Regular Backups
+
 Backups run automatically at 3 AM daily. To verify:
+
 ```bash
 # Check backup service logs
 docker logs campusconnect-backup -f
@@ -294,6 +323,7 @@ ls -lh database/backups/
 ```
 
 ### 5. Keep Updated
+
 ```bash
 # Pull latest changes
 git pull origin main
@@ -309,6 +339,7 @@ git pull origin main
 ### Daily Operations
 
 **View Logs:**
+
 ```bash
 docker-compose logs -f # All services
 docker logs campusconnect-app -f # Application only
@@ -317,12 +348,14 @@ docker logs campusconnect-backup -f # Backup service
 ```
 
 **Check Service Status:**
+
 ```bash
 docker-compose ps
 docker stats # Resource usage
 ```
 
 **Database Operations:**
+
 ```bash
 # Connect to database
 docker exec -it campusconnect-db psql -U campusconnect -d campusconnect
@@ -337,11 +370,13 @@ docker exec -it campusconnect-db psql -U campusconnect -d campusconnect -c "SELE
 ### Backup & Restore
 
 **Manual Backup:**
+
 ```bash
 ./scripts/manual-backup.sh
 ```
 
 **Restore from Backup:**
+
 ```bash
 # List available backups
 ls -lh database/backups/
@@ -351,6 +386,7 @@ ls -lh database/backups/
 ```
 
 **Copy Backup to Remote Server:**
+
 ```bash
 # Using SCP
 scp database/backups/backup_latest.sql.gz user@backup-server:/backups/
@@ -445,32 +481,36 @@ docker-compose up -d
 ## 📊 Monitoring
 
 ### Built-in Health Check
+
 ```bash
 curl https://your-domain.edu/api/health
 ```
 
 Expected output:
+
 ```json
 {
- "status": "healthy",
- "timestamp": "2026-07-01T12:00:00.000Z",
- "services": {
- "database": {
- "status": "healthy",
- "latency_ms": 5
- },
- "memory": {
- "status": "healthy",
- "usage_mb": 512
- }
- }
+  "status": "healthy",
+  "timestamp": "2026-07-01T12:00:00.000Z",
+  "services": {
+    "database": {
+      "status": "healthy",
+      "latency_ms": 5
+    },
+    "memory": {
+      "status": "healthy",
+      "usage_mb": 512
+    }
+  }
 }
 ```
 
 ### Admin Dashboard
+
 Access at: `https://your-domain.edu/admin/monitoring`
 
 Features:
+
 - Real-time service status
 - Resource usage graphs
 - Active user count
@@ -483,11 +523,13 @@ Features:
 ## 🔄 Updating
 
 ### Minor Updates (Security patches, bug fixes)
+
 ```bash
 ./update.sh
 ```
 
 ### Major Updates (New features, breaking changes)
+
 1. **Backup first:** `./scripts/manual-backup.sh`
 2. **Read changelog:** `cat CHANGELOG.md`
 3. **Pull changes:** `git pull origin main`
@@ -500,12 +542,15 @@ Features:
 ## 📞 Support
 
 ### Getting Help
+
 - **Documentation:** See `docs/` folder
 - **GitHub Issues:** https://github.com/yourorg/campusconnect/issues
 - **Email Support:** support@campusconnect.com
 
 ### Reporting Bugs
+
 Include:
+
 1. Docker and OS versions
 2. Relevant logs (`docker-compose logs`)
 3. Steps to reproduce
@@ -524,6 +569,7 @@ This software is licensed for on-premises deployment at educational institutions
 ## 🎓 For College IT Teams
 
 Need help with deployment? We offer:
+
 - ✅ **Installation Support** - We'll help you get started
 - ✅ **Training** - Training sessions for IT staff
 - ✅ **Custom Configuration** - Tailored to your needs

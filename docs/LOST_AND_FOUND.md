@@ -127,7 +127,6 @@ ORDER BY start_time DESC LIMIT 5;
 
 ---
 
-
 ### Option 3: API Endpoint (External Cron)
 
 **Best for managed platforms (Vercel, Railway, etc.)**
@@ -259,6 +258,7 @@ WHERE expires_at < NOW();
 ### Claiming an Item
 
 **For FOUND items (someone found your lost item):**
+
 1. Browse items or search
 2. Click on an item to view details
 3. Form shows "Claim This Item"
@@ -266,6 +266,7 @@ WHERE expires_at < NOW();
 5. Submit claim (only once per item)
 
 **For LOST items (you have information about someone's lost item):**
+
 1. Browse items or search
 2. Click on an item to view details
 3. Form shows "Have Information?"

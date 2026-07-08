@@ -8,7 +8,7 @@
 [![Tests](https://img.shields.io/badge/Tests-454%2F454-brightgreen)](docs/TESTING_FRAMEWORK.md)
 [![Coverage](https://img.shields.io/badge/Coverage-70%25-green)](docs/TESTING_FRAMEWORK.md)
 
-CampusConnect is a comprehensive platform for college students to share study materials, track assignments, manage lost & found items, and submit feedback. Built for **10,000+ concurrent users** with **sub-200ms response times**.
+CampusConnect is a comprehensive platform for college students to share study materials, track assignments, manage lost & found items, and submit feedback.
 
 ---
 
@@ -369,7 +369,7 @@ We welcome contributions! Please follow these steps:
 - TypeScript compiles (`npx tsc --noEmit`)
 - New features have tests
 - Documentation updated (if applicable)
- 
+
 ---
 
 ## Acknowledgments
