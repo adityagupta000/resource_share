@@ -1,14 +1,15 @@
 # CampusConnect
 
-> A modern college resource management platform built with Next.js 16, React 19, and Supabase
+> A self-hosted college resource management platform built with Next.js 16, React 19, and PostgreSQL 17
 
 [![Next.js](https://img.shields.io/badge/Next.js-16-black)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19-blue)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue)](https://www.typescriptlang.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-blue)](https://www.postgresql.org/)
 [![Tests](https://img.shields.io/badge/Tests-454%2F454-brightgreen)](docs/TESTING_FRAMEWORK.md)
 [![Coverage](https://img.shields.io/badge/Coverage-70%25-green)](docs/TESTING_FRAMEWORK.md)
 
-CampusConnect is a comprehensive platform for college students to share study materials, track assignments, manage lost & found items, and submit feedback.
+CampusConnect is a production-ready, on-premises platform for educational institutions to manage study materials, assignments, lost & found items, and student feedback. Fully self-hosted with no cloud dependencies.
 
 ---
 
@@ -20,9 +21,10 @@ CampusConnect is a comprehensive platform for college students to share study ma
 - **Feedback System** - Bug reports, feature requests, general feedback
 - **Profile Management** - User profiles with role-based access (student, admin, moderator)
 - **Resource Ratings** - 1-5 star ratings and reviews
-- **Enterprise Security** - Argon2id hashing, RLS, CSRF protection, input sanitization
+- **Self-Hosted Security** - bcrypt hashing (14 rounds), JWT auth, CSRF protection, input sanitization
 - **Dark Mode** - System-aware theme with manual toggle
 - **High Performance** - Aggressive caching, database indexing, code splitting
+- **Automated Backups** - Daily PostgreSQL backups with 30-day retention
 
 ---
 
@@ -32,9 +34,10 @@ CampusConnect is a comprehensive platform for college students to share study ma
 
 - **Node.js 20 LTS** or higher
 - **npm 10+**
-- **Supabase account** ([Create free account](https://supabase.com))
+- **Docker & Docker Compose** (for production deployment)
+- **SMTP server credentials** (Gmail, Office 365, SendGrid, or self-hosted)
 
-### Installation (3 minutes)
+### Installation (5 minutes)
 
 ```bash
 # 1. Clone repository
@@ -44,16 +47,26 @@ cd campus-connect
 # 2. Install dependencies
 npm install
 
-# 3. Setup environment
-cp .env.example .env.local
-# Edit .env.local with your Supabase credentials
+# 3. Generate secrets
+bash scripts/generate-secrets.sh
 
-# 4. Run database migrations (see Getting Started guide)
+# 4. Setup environment
+cp .env.template .env
+# Edit .env with your database and SMTP credentials
 
-# 5. Start development server
+# 5. Start PostgreSQL database
+docker-compose up -d postgres
+
+# 6. Start development server
 npm run dev
 
-# 6. Open http://localhost:3000
+# 7. Open http://localhost:3000
+```
+
+For production deployment with all services:
+
+```bash
+docker-compose up -d
 ```
 
 **For detailed setup instructions, see [Getting Started Guide](docs/GETTING_STARTED.md)**
@@ -94,13 +107,16 @@ npm run dev
 **Backend:**
 
 - Next.js API Routes (Server Components)
-- Supabase (PostgreSQL 15 + Storage + Auth)
-- Argon2id password hashing
+- PostgreSQL 17 (self-hosted with connection pooling)
+- bcrypt password hashing (14 rounds)
+- JWT authentication (jose library)
+- Nodemailer (SMTP email service)
 
 **Infrastructure:**
 
-- Docker + Docker Compose
+- Docker + Docker Compose (4 services)
 - Node.js 20 Alpine (production)
+- Automated backups (pg_dump daily)
 - 15+ PostgreSQL indexes
 
 **Testing:**
@@ -112,11 +128,12 @@ npm run dev
 
 **Security:**
 
-- Row Level Security (RLS)
+- bcrypt password hashing (14 rounds)
+- JWT tokens (httpOnly cookies)
 - CSRF protection (dual token)
 - XSS sanitization
-- IDOR protection (UUID validation)
-- Rate limiting (in-memory → Redis for production)
+- SQL injection prevention (parameterized queries)
+- Rate limiting (in-memory, Redis-ready for production)
 
 ---
 
@@ -216,7 +233,15 @@ campus-connect/
 │   ├── dashboard/                # Dashboard components
 │   └── [feature]/                # Feature-specific components
 ├── lib/                          # Utilities & helpers
-│   ├── supabase/                 # Supabase clients
+│   ├── database/
+│   │   └── client.ts             # PostgreSQL pool (pg library)
+│   ├── auth/
+│   │   ├── self-hosted.ts        # bcrypt + JWT authentication
+│   │   ├── middleware.ts         # Session management
+│   │   ├── server.ts             # Server-side auth helpers
+│   │   └── client.ts             # Client-side auth helpers
+│   ├── email/
+│   │   └── service.ts            # SMTP email (nodemailer)
 │   ├── cache.ts                  # Caching (unstable_cache)
 │   ├── authorization.ts          # RBAC + ownership checks
 │   ├── validation.ts             # Zod schemas
@@ -228,7 +253,15 @@ campus-connect/
 │   ├── e2e/                      # Playwright tests
 │   ├── security/                 # Security tests (critical)
 │   └── [category]/               # Other test categories
-├── scripts/                      # SQL migration scripts
+├── database/
+│   ├── init/                     # SQL initialization scripts (7 files)
+│   └── backups/                  # Automated backup storage
+├── scripts/                      # Automation scripts
+│   ├── backup-service.js         # Automated daily backups
+│   ├── manual-backup.sh          # Manual backup trigger
+│   ├── restore-backup.sh         # Restore from backup
+│   ├── generate-secrets.sh       # Generate secure secrets
+│   └── cron-service.js           # Scheduled tasks
 ├── docs/                         # Documentation
 │   ├── PROJECT_OVERVIEW.md
 │   ├── ARCHITECTURE.md
@@ -249,15 +282,15 @@ campus-connect/
 
 ## Security Highlights
 
-- **Argon2id password hashing** (64MB memory, 3 iterations)
-- **Row Level Security (RLS)** on all 10 database tables
+- **bcrypt password hashing** (14 rounds)
+- **JWT authentication** (httpOnly cookies, 30-day expiry)
+- **Session tracking** (IP address + user agent)
 - **CSRF protection** with dual token system
 - **XSS sanitization** for all user inputs (10 attack vectors tested)
-- **IDOR protection** via UUID validation + ownership checks
+- **SQL injection prevention** via parameterized queries
 - **Rate limiting** (100 req/min general, 5 req/15min auth)
 - **File upload validation** (type whitelist, 50MB limit)
 - **Security headers** (X-Frame-Options, CSP, etc.)
-- **HTTP-only cookies** for JWT tokens
 - **Input validation** with Zod schemas
 
 [Read Full Security Guide →](docs/SECURITY_FEATURES.md)
@@ -334,19 +367,40 @@ campus-connect/
 
 ## Environment Variables
 
-Create `.env.local` with your Supabase credentials:
+Create `.env` from template and configure:
 
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://yourproject.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key-here
-NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL=http://localhost:3000
+```bash
+cp .env.template .env
+bash scripts/generate-secrets.sh
 ```
 
-**Optional (Production):**
+Required variables:
 
 ```env
-SENTRY_DSN=https://xxx@sentry.io/xxx
-REDIS_URL=redis://localhost:6379
+# Application
+APP_URL=https://campus.example.edu
+
+# Database
+DB_HOST=postgres
+DB_PORT=5432
+DB_NAME=campusconnect
+DB_USER=campusconnect
+DB_PASSWORD=<generated>
+
+# Authentication
+JWT_SECRET=<generated>
+JWT_EXPIRY=30d
+
+# Email/SMTP
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=notifications@example.edu
+SMTP_PASS=<your-app-password>
+SMTP_FROM="CampusConnect <notifications@example.edu>"
+
+# Security
+CRON_SECRET=<generated>
+EMAIL_CONFIRMATION_REQUIRED=true
 ```
 
 ---
@@ -375,15 +429,10 @@ We welcome contributions! Please follow these steps:
 ## Acknowledgments
 
 - [Next.js](https://nextjs.org/) - React framework
-- [Supabase](https://supabase.com/) - Backend-as-a-Service
+- [PostgreSQL](https://www.postgresql.org/) - Database
 - [shadcn/ui](https://ui.shadcn.com/) - UI components
 - [Tailwind CSS](https://tailwindcss.com/) - CSS framework
+- [Nodemailer](https://nodemailer.com/) - Email service
+- [bcrypt](https://www.npmjs.com/package/bcrypt) - Password hashing
 
-<div align="center">
-
-**Built by the CampusConnect**
-
-[![GitHub stars](https://img.shields.io/github/stars/yourusername/campus-connect?style=social)](https://github.com/adityagupta000/resorce_share)
-[![GitHub forks](https://img.shields.io/github/forks/yourusername/campus-connect?style=social)](https://github.com/adityagupta000/campus-connect/fork)
-
-</div>
+Built for educational institutions with data sovereignty and cost-effectiveness in mind.
