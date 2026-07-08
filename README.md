@@ -13,7 +13,7 @@ CampusConnect is a production-ready, on-premises platform for educational instit
 
 ---
 
-## Key Features
+## Key Features 
 
 - **Resource Sharing** - Upload/browse study materials (notes, past papers, assignments, books)
 - **Assignment Tracker** - Personal task management with priorities and due dates
