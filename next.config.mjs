@@ -39,7 +39,6 @@ const nextConfig = {
       "lucide-react",
       "@radix-ui/react-slot",
       "@radix-ui/react-dialog",
-      "@supabase/supabase-js",
     ],
   },
 };

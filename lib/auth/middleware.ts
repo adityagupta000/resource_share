@@ -1,10 +1,5 @@
-/**
- * Authentication Middleware for Next.js
- * Validates JWT tokens and manages sessions
- */
-
 import { NextRequest, NextResponse } from 'next/server';
-import { getUserFromToken, extendSession } from './self-hosted';
+import { getUserFromToken } from './self-hosted';
 
 const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || 'campusconnect_session';
 
@@ -33,84 +28,6 @@ export function setSessionCookie(response: NextResponse, token: string, maxAge: 
  */
 export function deleteSessionCookie(response: NextResponse): void {
   response.cookies.delete(SESSION_COOKIE_NAME);
-}
-
-/**
- * Middleware to check authentication
- *
- * Usage in middleware.ts:
- * export async function middleware(request: NextRequest) {
- *   return await authMiddleware(request);
- * }
- */
-export async function authMiddleware(request: NextRequest): Promise<NextResponse> {
-  const { pathname } = request.nextUrl;
-
-  // Public routes that don't require authentication
-  const publicRoutes = [
-    '/auth/signin',
-    '/auth/signup',
-    '/auth/confirm',
-    '/auth/reset-password',
-    '/api/auth/signin',
-    '/api/auth/signup',
-    '/api/auth/confirm',
-    '/api/auth/reset-password',
-    '/api/health',
-    '/_next',
-    '/favicon.ico',
-  ];
-
-  // Check if route is public
-  const isPublicRoute = publicRoutes.some((route) => pathname.startsWith(route));
-
-  if (isPublicRoute) {
-    return NextResponse.next();
-  }
-
-  // Get session token from cookie
-  const token = getSessionToken(request);
-
-  // No token - redirect to signin
-  if (!token) {
-    const url = new URL('/auth/signin', request.url);
-    url.searchParams.set('redirect', pathname);
-    return NextResponse.redirect(url);
-  }
-
-  try {
-    // Verify token and get user
-    const user = await getUserFromToken(token);
-
-    if (!user) {
-      // Invalid or expired session - redirect to signin
-      const response = NextResponse.redirect(new URL('/auth/signin', request.url));
-      deleteSessionCookie(response);
-      return response;
-    }
-
-    // Extend session expiry (sliding window)
-    await extendSession(token);
-
-    // Add user to request headers for easy access in API routes
-    const requestHeaders = new Headers(request.headers);
-    requestHeaders.set('x-user-id', user.id);
-    requestHeaders.set('x-user-email', user.email);
-
-    // Continue to the requested page
-    return NextResponse.next({
-      request: {
-        headers: requestHeaders,
-      },
-    });
-  } catch (error) {
-    console.error('Auth middleware error:', error);
-
-    // On error, redirect to signin
-    const response = NextResponse.redirect(new URL('/auth/signin', request.url));
-    deleteSessionCookie(response);
-    return response;
-  }
 }
 
 /**
