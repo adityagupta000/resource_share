@@ -18,7 +18,6 @@ TRUNCATE TABLE
   public.assignments,
   public.resources,
   public.profiles,
-  auth.refresh_tokens,
   auth.sessions,
   auth.users,
   public.security_audit_log

@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS auth.users (
 
 COMMENT ON TABLE auth.users IS 'Self-hosted authentication users table';
 COMMENT ON COLUMN auth.users.email IS 'User email address (unique, case-insensitive)';
-COMMENT ON COLUMN auth.users.encrypted_password IS 'bcrypt hashed password (14 rounds)';
+COMMENT ON COLUMN auth.users.encrypted_password IS 'Argon2id hashed password (m=64MiB, t=3, p=4)';
 COMMENT ON COLUMN auth.users.raw_user_meta_data IS 'Signup metadata (name, roll_number, branch, semester)';
 
 -- ============================================
@@ -55,27 +55,6 @@ COMMENT ON COLUMN auth.sessions.token IS 'JWT session token (stored in httpOnly 
 COMMENT ON COLUMN auth.sessions.expires_at IS '30-day sliding window expiry';
 
 -- ============================================
--- AUTH REFRESH TOKENS TABLE
--- ============================================
-CREATE TABLE IF NOT EXISTS auth.refresh_tokens (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  token TEXT UNIQUE NOT NULL,
-  parent TEXT,
-  revoked BOOLEAN DEFAULT FALSE,
-  expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-
-  -- Constraints
-  CONSTRAINT token_length CHECK (length(token) >= 64),
-  CONSTRAINT expires_future CHECK (expires_at > created_at)
-);
-
-COMMENT ON TABLE auth.refresh_tokens IS 'Refresh tokens for session renewal';
-COMMENT ON COLUMN auth.refresh_tokens.parent IS 'Parent token for token rotation';
-COMMENT ON COLUMN auth.refresh_tokens.revoked IS 'Revoked tokens cannot be used';
-
--- ============================================
 -- INDEXES FOR PERFORMANCE
 -- ============================================
 CREATE INDEX IF NOT EXISTS idx_auth_users_email ON auth.users(LOWER(email));
@@ -84,9 +63,6 @@ CREATE INDEX IF NOT EXISTS idx_auth_users_recovery_token ON auth.users(recovery_
 CREATE INDEX IF NOT EXISTS idx_auth_sessions_token ON auth.sessions(token);
 CREATE INDEX IF NOT EXISTS idx_auth_sessions_user_expires ON auth.sessions(user_id, expires_at);
 CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires ON auth.sessions(expires_at);
-CREATE INDEX IF NOT EXISTS idx_auth_refresh_tokens_token ON auth.refresh_tokens(token) WHERE revoked = FALSE;
-CREATE INDEX IF NOT EXISTS idx_auth_refresh_tokens_user ON auth.refresh_tokens(user_id) WHERE revoked = FALSE;
-
 -- ============================================
 -- AUTOMATIC TIMESTAMP UPDATES
 -- ============================================
@@ -114,13 +90,11 @@ BEGIN
   DELETE FROM auth.sessions WHERE expires_at < NOW();
   GET DIAGNOSTICS deleted_count = ROW_COUNT;
 
-  DELETE FROM auth.refresh_tokens WHERE expires_at < NOW() OR revoked = TRUE;
-
   RETURN deleted_count;
 END;
 $$ LANGUAGE plpgsql;
 
-COMMENT ON FUNCTION auth.cleanup_expired_sessions() IS 'Removes expired sessions and revoked refresh tokens';
+COMMENT ON FUNCTION auth.cleanup_expired_sessions() IS 'Removes expired sessions';
 
 -- ============================================
 -- CREATE STUB auth.uid() FUNCTION

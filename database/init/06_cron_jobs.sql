@@ -76,8 +76,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
--- Grant execute permission to authenticated users (you may want to restrict this)
-GRANT EXECUTE ON FUNCTION public.cleanup_expired_items() TO authenticated;
 
 COMMENT ON FUNCTION public.cleanup_expired_items() IS
   'Archives expired lost and found items. Can be called via API for external cron jobs.';
