@@ -1,72 +1,54 @@
 # API Documentation
 
-> Complete RESTful API reference for CampusConnect - 25+ endpoints with authentication and rate limiting
+> RESTful API reference for CampusConnect
 
-## API Overview
+**Base URL:** `http://localhost:3000/api` (development) / `https://your-domain.edu/api` (production)
 
-**Base URL:** `http://localhost:3000/api` (Development)  
-**Production URL:** `https://your domain.com/api`
+**Authentication:** JWT stored in `httpOnly` cookie (`campusconnect_session`)
 
-**Protocol:** HTTP/HTTPS  
-**Authentication:** JWT tokens (HTTP-only cookies)  
-**Response Format:** JSON  
-**Content-Type:** `application/json`
+**CSRF:** All POST/PUT/PATCH/DELETE endpoints require an `x-csrf-token` header matching the `csrf_token` cookie value
 
-**Total Endpoints:** 25+  
-**API Version:** 2.0.0  
-**Last Updated:** February 19, 2026
+**Response format:** JSON — `{ success: true, data: ... }` or `{ error: "message" }`
 
 ---
 
-## Authentication
+## Authentication Endpoints
 
-All state-changing operations require authentication via JWT tokens stored in HTTP-only cookies.
+### POST /api/auth/signup
 
-### Sign Up
+Create a new user account. Rate limited: 3 per hour per IP.
 
-Create a new user account and profile.
-
-**Endpoint:** `POST /api/auth/signup`
-
-**Request Body:**
+**Request:**
 
 ```json
 {
   "email": "student@example.com",
   "password": "SecurePassword123!",
-  "name": "John Doe",
+  "name": "Jane Doe",
   "roll_number": "CSE2024001",
   "semester": 3,
   "branch": "CSE"
 }
 ```
 
-**Response:** 201 Created
+**Response 201:**
 
 ```json
 {
-  "user": {
-    "id": "550e8400-e29b-41d4-a716-446655440000",
-    "email": "student@example.com",
-    "user_metadata": {
-      "name": "John Doe"
-    }
-  },
-  "session": {
-    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-    "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-    "expires_in": 3600
-  }
+  "success": true,
+  "message": "Account created. Check your email to confirm your address."
 }
 ```
 
-### Login
+**Notes:** Email confirmation required before login (`EMAIL_CONFIRMATION_REQUIRED=true`).
 
-Authenticate existing user.
+---
 
-**Endpoint:** `POST /api/auth/login`
+### POST /api/auth/signin
 
-**Request Body:**
+Authenticate and create a session. Rate limited: 5 per 15 minutes per IP.
+
+**Request:**
 
 ```json
 {
@@ -75,891 +57,328 @@ Authenticate existing user.
 }
 ```
 
-**Response:** 200 OK
-
-```json
-{
-  "user": {
-    "id": "550e8400-e29b-41d4-a716-446655440000",
-    "email": "student@example.com"
-  },
-  "session": {
-    "access_token": "...",
-    "refresh_token": "...",
-    "expires_in": 3600
-  }
-}
-```
-
-### Logout
-
-Terminate user session.
-
-**Endpoint:** `POST /api/auth/logout`
-
-**Headers:** `X-CSRF-Token: <token>`
-
-**Response:** 200 OK
-
-```json
-{
-  "message": "Logged out successfully"
-}
-```
-
-### Get Current User
-
-Retrieve authenticated user details.
-
-**Endpoint:** `GET /api/auth/me`
-
-**Response:** 200 OK
-
-```json
-{
-  "user": {
-    "id": "550e8400-e29b-41d4-a716-446655440000",
-    "email": "student@example.com",
-    "user_metadata": {
-      "name": "John Doe",
-      "roll_number": "CSE2024001",
-      "semester": 3,
-      "branch": "CSE"
-    }
-  }
-}
-```
-
-### Password Reset
-
-Request password reset email.
-
-**Endpoint:** `POST /api/auth/reset-password`
-
-**Request Body:**
-
-```json
-{
-  "email": "student@example.com"
-}
-```
-
-**Response:** 200 OK
-
-```json
-{
-  "message": "Password reset email sent"
-}
-```
-
-**Email Contains:**
-
-- Reset link: `http://localhost:3000/api/auth/reset-password/confirm?token=<token>`
-- Token expires in 1 hour
-- Link redirects to reset password form
-
-### Confirm Password Reset
-
-Complete password reset with token from email.
-
-**Endpoint:** `GET /api/auth/reset-password/confirm?token=<token>`
-
-**Description:** Redirects to password reset form with token
-
-**Frontend Form:** `POST /api/auth/reset-password/confirm`
-
-**Request Body:**
-
-```json
-{
-  "token": "380796ab26a7270e3e10142cec4675b194451d5fecf09bacbea1b48f17e5e232",
-  "password": "NewSecurePass123!"
-}
-```
-
-**Validation:**
-
-- Token must be valid and not expired
-- Password must meet requirements (8+ chars, uppercase, number, special char)
-
-**Response:** 200 OK
+**Response 200:** Sets `campusconnect_session` httpOnly cookie.
 
 ```json
 {
   "success": true,
-  "message": "Password reset successful. You can now sign in with your new password."
-}
-```
-
-**Features:**
-
-- Uses APP_URL environment variable for proper redirects
-- Token validation on client-side before form display
-- No session check required (works via token only)
-- Automatic redirect to login after 3 seconds
-
----
-
-## Rate Limiting
-
-All endpoints are rate-limited to prevent abuse.
-
-### Rate Limit Configuration
-
-| Endpoint Type       | Limit        | Window     | Identifier |
-| ------------------- | ------------ | ---------- | ---------- |
-| General API         | 100 requests | 1 minute   | IP address |
-| Authentication      | 5 requests   | 15 minutes | IP address |
-| Resource Upload     | 10 requests  | 1 minute   | User ID    |
-| Feedback Submission | 20 requests  | 1 hour     | User ID    |
-
-### Rate Limit Headers
-
-Every response includes rate limit information:
-
-```
-X-RateLimit-Limit: 100
-X-RateLimit-Remaining: 95
-X-RateLimit-Reset: 1672531200
-```
-
-### Rate Limit Exceeded Response
-
-**Status:**429 Too Many Requests
-
-```json
-{
-  "error": "rate_limit_exceeded",
-  "message": "Too many requests. Try again in 60 seconds.",
-  "retryAfter": 60
+  "user": {
+    "id": "uuid",
+    "email": "student@example.com",
+    "role": "student"
+  }
 }
 ```
 
 ---
 
-## Resources API
+### POST /api/auth/signout
 
-Manage study materials (notes, past papers, assignments, books).
+Destroy session. Deletes the `auth.sessions` row and clears the cookie.
 
-### List Resources
+**Response 200:** `{ "success": true }`
 
-Retrieve paginated list of resources with filtering.
+---
 
-**Endpoint:** `GET /api/resources`
+### GET /api/auth/session
 
-**Query Parameters:**
+Returns current session user. Does not refresh the session.
 
-| Parameter  | Type   | Description                              | Example          |
-| ---------- | ------ | ---------------------------------------- | ---------------- |
-| `category` | string | Filter: notes, pyq, assignment, books    | `category=notes` |
-| `semester` | number | Filter by semester (1-8)                 | `semester=3`     |
-| `branch`   | string | Filter by branch (CSE, ECE, ME, etc.)    | `branch=CSE`     |
-| `search`   | string | Full-text search in title/description    | `search=react`   |
-| `sort`     | string | Sort by: date, downloads, rating         | `sort=downloads` |
-| `page`     | number | Page number (default: 1)                 | `page=2`         |
-| `limit`    | number | Results per page (default: 10, max: 100) | `limit=20`       |
-
-**Example Request:**
-
-```bash
-curl "http://localhost:3000/api/resources?category=notes&semester=3&branch=CSE&sort=rating&page=1&limit=10"
-```
-
-**Response:** 200 OK
+**Response 200:**
 
 ```json
 {
-  "data": [
-    {
-      "id": "550e8400-e29b-41d4-a716-446655440000",
-      "title": "Advanced React Patterns",
-      "description": "Comprehensive guide to React 19 hooks and patterns",
-      "category": "notes",
-      "semester": 3,
-      "branch": "CSE",
-      "subject": "Web Development",
-      "file_url": "https://storage.supabase.co/bucket/resource.pdf",
-      "file_size": 2048000,
-      "average_rating": 4.5,
-      "downloads": 156,
-      "view_count": 320,
-      "verified": true,
-      "uploaded_by": "user-uuid",
-      "created_at": "2024-01-15T10:30:00Z",
-      "updated_at": "2024-01-15T10:30:00Z"
-    }
-  ],
-  "pagination": {
-    "total": 245,
-    "page": 1,
-    "limit": 10,
-    "totalPages": 25
-  }
+  "user": { "id": "uuid", "email": "...", "role": "student" }
 }
 ```
 
-### Get Single Resource
+**Response 401:** `{ "error": "No active session" }`
 
-Retrieve detailed information about specific resource.
+---
 
-**Endpoint:** `GET /api/resources/:id`
+### POST /api/auth/reset-password
 
-**Response:** 200 OK
+Request a password reset email. Rate limited: 3 per hour per IP.
+
+**Request:** `{ "email": "student@example.com" }`
+
+**Response 200:** Always returns success (prevents email enumeration).
+
+---
+
+### POST /api/auth/reset-password/confirm
+
+Confirm password reset with token.
+
+**Request:** `{ "token": "64-char-hex", "password": "NewSecurePass123!" }`
+
+**Response 200:** `{ "success": true }` — also revokes all existing sessions.
+
+---
+
+## Resources Endpoints
+
+All write operations require auth + CSRF token.
+
+### GET /api/resources
+
+List resources with optional filters.
+
+**Query params:** `category`, `semester`, `branch`, `search`, `sort` (`date`|`downloads`|`rating`), `page`, `limit`
+
+**Response 200:**
 
 ```json
 {
-  "id": "550e8400-e29b-41d4-a716-446655440000",
-  "title": "Advanced React Patterns",
-  "description": "...",
-  "category": "notes",
-  "average_rating": 4.5,
-  "ratings": [
-    {
-      "id": "rating-uuid",
-      "user_id": "user-uuid",
-      "rating": 5,
-      "review": "Excellent resource! Very helpful.",
-      "created_at": "2024-01-16T10:00:00Z"
-    }
-  ],
-  "uploaded_by_profile": {
-    "name": "Jane Doe",
-    "semester": 3,
-    "branch": "CSE"
-  }
+  "resources": [...],
+  "total": 42,
+  "page": 1,
+  "limit": 20
 }
 ```
 
-### Create Resource
+---
 
-Upload new study material.
+### POST /api/resources
 
-**Endpoint:** `POST /api/resources`
+Create a resource record after uploading the file.
 
-**Headers:**
-
-- `X-CSRF-Token: <token>` (required)
-- `Content-Type: application/json`
-
-**Request Body:**
+**Request:**
 
 ```json
 {
-  "title": "React Best Practices 2026",
-  "description": "Comprehensive guide covering React 19 features",
+  "title": "Data Structures Notes",
+  "description": "Comprehensive notes for DS",
   "category": "notes",
-  "subject": "Web Development",
+  "subject": "Data Structures",
   "semester": 3,
   "branch": "CSE",
-  "file_url": "https://storage.supabase.co/bucket/file.pdf",
-  "tags": ["react", "javascript", "hooks"]
-}
-```
-
-**Validation:**
-
-- Title: 3-200 characters
-- Category: notes | pyq | assignment | books
-- Semester: 1-8
-- Branch: Valid branch code
-- File URL: Valid HTTPS URL
-
-**Response:** 201 Created
-
-```json
-{
-  "id": "new-resource-uuid",
-  "title": "React Best Practices 2026",
-  "created_at": "2024-01-19T10:30:00Z"
-}
-```
-
-### Update Resource
-
-Modify existing resource (owner or admin only).
-
-**Endpoint:** `PUT /api/resources/:id`
-
-**Headers:** `X-CSRF-Token: <token>`
-
-**Request Body:**
-
-```json
-{
-  "title": "Updated Title",
-  "description": "Updated description",
-  "verified": true
-}
-```
-
-**Authorization:** User must be resource owner OR admin
-
-**Response:** 200 OK
-
-### Delete Resource
-
-Remove resource (owner or admin only).
-
-**Endpoint:** `DELETE /api/resources/:id`
-
-**Headers:** `X-CSRF-Token: <token>`
-
-**Response:** 204 No Content
-
-### Rate Resource
-
-Submit or update rating for a resource.
-
-**Endpoint:** `POST /api/resources/:id/ratings` (new rating)  
-**Endpoint:** `PATCH /api/resources/:id/ratings` (update existing)
-
-**Headers:** `X-CSRF-Token: <token>`
-
-**Request Body:**
-
-```json
-{
-  "rating": 5,
-  "comment": "Excellent resource! Covered all topics thoroughly.",
-  "ratingId": "existing-rating-id" // For PATCH only
-}
-```
-
-**Validation:**
-
-- Rating: 1-5 (integer, required)
-- Comment: Optional, max 500 characters
-- One rating per user per resource (enforced by database)
-- RatingId required for PATCH requests
-
-**Response:** 200 OK
-
-```json
-{
-  "success": true,
-  "rating": {
-    "id": "rating-uuid",
-    "rating": 5,
-    "comment": "Excellent resource!",
-    "created_at": "2026-07-02T10:30:00Z"
-  },
-  "average_rating": 4.65
-}
-```
-
-**Features:**
-
-- CSRF protection required
-- Toast notifications on success/error
-- Average rating recalculated automatically
-- Cache revalidation triggered
-
-### Download Resource
-
-Get signed download URL with view count increment.
-
-**Endpoint:** `POST /api/resources/:id/download`
-
-**Headers:** `X-CSRF-Token: <token>`
-
-**Response:** 200 OK
-
-```json
-{
-  "download_url": "https://storage.supabase.co/bucket/signed-url?token=...",
-  "expires_in": 3600,
-  "file_name": "advanced-react-patterns.pdf",
-  "file_size": 2048000
+  "file_url": "https://storage.supabase.co/..."
 }
 ```
 
 ---
 
-## Assignments API
+### GET /api/resources/[id]
 
-Personal task and assignment tracker.
+Get a single resource by ID.
 
-### List Assignments
+---
 
-Get user's assignments with filtering.
+### PUT /api/resources/[id]
 
-**Endpoint:** `GET /api/assignments`
+Update resource (owner or admin only).
 
-**Query Parameters:**
+---
 
-| Parameter  | Type   | Description                     |
-| ---------- | ------ | ------------------------------- |
-| `status`   | string | pending, in-progress, completed |
-| `priority` | string | low, medium, high               |
-| `sort`     | string | date, priority                  |
-| `page`     | number | Page number                     |
-| `limit`    | number | Results per page                |
+### DELETE /api/resources/[id]
 
-**Response:** 200 OK
+Delete resource and its storage file (owner or admin only).
 
-```json
-{
-  "data": [
-    {
-      "id": "assignment-uuid",
-      "title": "Database Design Project",
-      "description": "Design a normalized database schema",
-      "due_date": "2026-02-20",
-      "priority": "high",
-      "status": "in-progress",
-      "subject": "Database Systems",
-      "created_at": "2026-01-10T10:00:00Z"
-    }
-  ],
-  "pagination": {
-    "total": 12,
-    "page": 1,
-    "limit": 10
-  }
-}
-```
+---
 
-### Get Single Assignment
+### POST /api/resources/[id]/ratings
 
-**Endpoint:** `GET /api/assignments/:id`
+Submit or update a star rating.
 
-**Response:** 200 OK
+**Request:** `{ "rating": 4, "comment": "Very helpful!" }`
 
-### Create Assignment
+**Notes:** UNIQUE constraint prevents duplicates; `PATCH` updates an existing rating.
 
-**Endpoint:** `POST /api/assignments`
+---
 
-**Headers:** `X-CSRF-Token: <token>`
+### POST /api/resources/[id]/download
 
-**Request Body:**
+Increment download count and return the file URL.
+
+---
+
+### GET /api/resources/[id]/preview
+
+Get a presigned URL for PDF preview.
+
+---
+
+## Assignments Endpoints
+
+All operations scoped to the authenticated user.
+
+### GET /api/assignments
+
+List assignments. Query params: `status`, `priority`, `sort`.
+
+### POST /api/assignments
+
+Create assignment.
+
+**Request:**
 
 ```json
 {
-  "title": "Complete Project Proposal",
-  "description": "Write and submit final year project proposal",
-  "due_date": "2026-02-25",
+  "title": "Lab Report 3",
+  "description": "Write up experiment results",
+  "due_date": "2026-08-01T23:59:00Z",
   "priority": "high",
-  "subject": "Final Year Project"
+  "subject": "Physics Lab"
 }
 ```
 
-**Response:** 201 Created
+### GET/PUT/DELETE /api/assignments/[id]
 
-### Update Assignment
-
-**Endpoint:** `PUT /api/assignments/:id`
-
-**Headers:** `X-CSRF-Token: <token>`
-
-**Request Body:**
-
-```json
-{
-  "status": "completed",
-  "title": "Updated title"
-}
-```
-
-**Response:** 200 OK
-
-### Delete Assignment
-
-**Endpoint:** `DELETE /api/assignments/:id`
-
-**Headers:** `X-CSRF-Token: <token>`
-
-**Response:** 204 No Content
+Read, update, or delete an assignment (owner only).
 
 ---
 
-## Lost & Found API
+## Lost Items Endpoints
 
-Manage lost and found items with claims and messaging.
+### GET /api/lost-items
 
-### List Lost Items
+List active items. Query params: `status` (`lost`|`found`), `category`, `search`, `page`.
 
-**Endpoint:** `GET /api/lost-items`
+### POST /api/lost-items
 
-**Query Parameters:**
+Post a new lost or found item.
 
-| Parameter  | Type   | Description                  |
-| ---------- | ------ | ---------------------------- |
-| `status`   | string | lost, found, claimed         |
-| `search`   | string | Search item name/description |
-| `location` | string | Filter by location           |
-
-**Response:** 200 OK
+**Request:**
 
 ```json
 {
-  "data": [
-    {
-      "id": "item-uuid",
-      "item_name": "Blue Backpack",
-      "description": "North Face backpack with laptop compartment",
-      "location": "Cafeteria, 2nd Floor",
-      "status": "lost",
-      "image_url": "https://storage.url/image.jpg",
-      "reward_offered": true,
-      "reward_amount": 2000,
-      "posted_date": "2026-01-12T10:00:00Z",
-      "user_id": "user-uuid"
-    }
-  ]
+  "title": "Blue Backpack",
+  "description": "Left in library room 204",
+  "category": "accessories",
+  "status": "lost",
+  "location": "Library",
+  "reward": 100
 }
 ```
 
-### Get Lost Item Details
+### GET/PUT/DELETE /api/lost-items/[id]
 
-**Endpoint:** `GET /api/lost-items/:id`
+Read, update (owner only), or delete (owner/admin only).
 
-**Response:** 200 OK (includes claims and messages)
+### GET /api/lost-items/messages
 
-### Create Lost Item Post
+Get messages for an item. Requires auth + item participation.
 
-**Endpoint:** `POST /api/lost-items`
+### POST /api/lost-items/messages
 
-**Headers:** `X-CSRF-Token: <token>`
+Send a message. Max 2 per participant (DB trigger enforced).
 
-**Request Body:**
-
-```json
-{
-  "item_name": "Gold Watch",
-  "description": "Rolex watch with gold band",
-  "location": "Library, 3rd Floor",
-  "image_url": "https://storage.url/image.jpg",
-  "reward_offered": true,
-  "reward_amount": 5000
-}
-```
-
-**Response:** 201 Created
-
-### Submit Claim
-
-**Endpoint:** `POST /api/claims`
-
-**Headers:** `X-CSRF-Token: <token>`
-
-**Request Body:**
-
-```json
-{
-  "item_id": "item-uuid",
-  "message": "I found it in the lost and found office"
-}
-```
-
-**Response:** 201 Created
-
-### Get Item Claims
-
-**Endpoint:** `GET /api/lost-items/:id/claims`
-
-**Authorization:** Item owner only
-
-**Response:** 200 OK
-
-### Approve/Reject Claim
-
-**Endpoint:** `PUT /api/claims/:id`
-
-**Headers:** `X-CSRF-Token: <token>`
-
-**Request Body:**
-
-```json
-{
-  "claim_status": "approved"
-}
-```
-
-**Enum:** `pending | approved | rejected`
-
-**Response:** 200 OK
-
-### Send Direct Message
-
-**Endpoint:** `POST /api/lost-items/:id/messages`
-
-**Headers:** `X-CSRF-Token: <token>`
-
-**Request Body:**
-
-```json
-{
-  "message": "Can you provide more details about the item?"
-}
-```
-
-**Response:** 201 Created
+**Request:** `{ "item_id": "uuid", "receiver_id": "uuid", "message": "I found it!" }`
 
 ---
 
-## Feedback API
+## Claims Endpoints
 
-Bug reports and feature requests.
+### GET /api/claims
 
-### Submit Feedback
+List claims. Item owners see all claims on their items; claimers see their own.
 
-**Endpoint:** `POST /api/feedback`
+### POST /api/claims
 
-**Headers:** `X-CSRF-Token: <token>`
+Submit a claim on an item.
 
-**Request Body:**
+**Request:** `{ "item_id": "uuid", "message": "This is my wallet, it has initials JD." }`
 
-```json
-{
-  "type": "bug",
-  "title": "Search functionality not working",
-  "description": "Search returns 500 error when filtering by semester",
-  "priority": "high"
-}
-```
+### PUT /api/claims/[id]
 
-**Validation:**
+Update claim status (item owner only).
 
-- Type: bug | feature | report | other
-- Priority: low | medium | high | critical
-- Title: 5-200 characters
-- Description: 10-2000 characters
+**Request:** `{ "status": "approved" }`
 
-**Response:** 201 Created
+---
 
-### List Feedback
+## Feedback Endpoints
 
-**Endpoint:** `GET /api/feedback`
+### GET /api/feedback
 
-**Query Parameters:**
+List feedback. Students see own; admins see all.
 
-| Parameter  | Type   | Description                         |
-| ---------- | ------ | ----------------------------------- |
-| `status`   | string | open, in-progress, resolved, closed |
-| `type`     | string | bug, feature, report, other         |
-| `priority` | string | low, medium, high, critical         |
+### POST /api/feedback
 
-**Response:** 200 OK
+Submit feedback.
 
-### Get Single Feedback
-
-**Endpoint:** `GET /api/feedback/:id`
-
-**Response:** 200 OK
-
-### Update Feedback Status (Admin Only)
-
-**Endpoint:** `PUT /api/feedback/:id`
-
-**Headers:** `X-CSRF-Token: <token>`
-
-**Authorization:** Admin or Moderator role required
-
-**Request Body:**
+**Request:**
 
 ```json
 {
-  "status": "in-progress",
-  "admin_notes": "We're investigating this issue"
+  "title": "Search not working on mobile",
+  "description": "...",
+  "category": "bug"
 }
 ```
 
-**Response:** 200 OK
+### GET/PUT/DELETE /api/feedback/[id]
+
+Read, update, or delete feedback (owner or admin).
+
+---
+
+## Upload Endpoint
+
+### POST /api/upload
+
+Upload a file to Supabase Storage. Returns the storage URL.
+
+**Form data:** `file` (multipart), `bucket` (optional)
+
+**Limits:** 50 MB max, allowed types: PDF, DOC, DOCX, JPG, PNG, ZIP
+
+**Response:**
+
+```json
+{ "url": "https://storage.supabase.co/..." }
+```
+
+---
+
+## Admin Endpoints
+
+All require `role = 'admin'`.
+
+### GET/PUT /api/admin/resources/[id]
+
+Review and verify/reject resource uploads.
+
+### GET/PUT /api/admin/users/[id]
+
+List users and update roles.
+
+### GET/PUT /api/admin/feedback/[id]
+
+Review feedback and add admin notes.
+
+---
+
+## Cron Endpoint
+
+### POST /api/cron/cleanup-expired-items
+
+Trigger automated cleanup. Protected by `Authorization: Bearer <CRON_SECRET>` header.
+
+Runs: archive expired lost items, clean old sessions, purge old audit logs.
+
+---
+
+## Health Endpoint
+
+### GET /api/health
+
+No auth required.
+
+**Response 200:** `{ "status": "ok" }`
 
 ---
 
 ## Error Responses
 
-### Standard Error Format
+| Status | Meaning                                                           |
+| ------ | ----------------------------------------------------------------- |
+| 400    | Invalid request body (Zod validation failed)                      |
+| 401    | Not authenticated                                                 |
+| 403    | CSRF validation failed, or forbidden                              |
+| 404    | Resource not found (also used for IDOR — "not yours" returns 404) |
+| 429    | Rate limit exceeded                                               |
+| 500    | Internal server error (details logged, not exposed)               |
 
-```json
-{
-  "error": "error_code",
-  "message": "Human-readable error message",
-  "details": {
-    "field_name": "Specific field error"
-  }
-}
-```
-
-### HTTP Status Codes
-
-| Code | Name                  | Description                    |
-| ---- | --------------------- | ------------------------------ |
-| 200  | OK                    | Successful GET, PUT            |
-| 201  | Created               | Successful POST                |
-| 204  | No Content            | Successful DELETE              |
-| 400  | Bad Request           | Invalid input/validation error |
-| 401  | Unauthorized          | Not authenticated              |
-| 403  | Forbidden             | No permission for resource     |
-| 404  | Not Found             | Resource doesn't exist         |
-| 409  | Conflict              | Resource already exists        |
-| 429  | Too Many Requests     | Rate limit exceeded            |
-| 500  | Internal Server Error | Unexpected server error        |
-
-### Example Error Responses
-
-**400 Validation Error:**
-
-```json
-{
-  "error": "validation_error",
-  "message": "Invalid input data",
-  "details": {
-    "title": "Title must be between 3 and 200 characters",
-    "semester": "Semester must be between 1 and 8"
-  }
-}
-```
-
-**401 Unauthorized:**
-
-```json
-{
-  "error": "unauthorized",
-  "message": "You must be logged in to perform this action"
-}
-```
-
-**403 Forbidden:**
-
-```json
-{
-  "error": "permission_denied",
-  "message": "You don't have permission to modify this resource"
-}
-```
-
-**404 Not Found:**
-
-```json
-{
-  "error": "not_found",
-  "message": "Resource not found"
-}
-```
-
----
-
-## CSRF Protection
-
-All state-changing operations (POST, PUT, DELETE) require CSRF tokens.
-
-### Getting CSRF Token
-
-Tokens are automatically set in cookies after login:
-
-- `csrf_token` (HTTP-only) - Server validation
-- `csrf_token_value` (readable) - Client sends in header
-
-### Using CSRF Token
-
-**Include in request headers:**
-
-```bash
-curl -X POST http://localhost:3000/api/resources \
-  -H "X-CSRF-Token: <token-from-csrf_token_value-cookie>" \
-  -H "Content-Type: application/json" \
-  -d '{"title": "..."}'
-```
-
-**CSRF Error Response:**
-
-```json
-{
-  "error": "csrf_token_mismatch",
-  "message": "Invalid or missing CSRF token"
-}
-```
-
----
-
-## SDK Examples
-
-### JavaScript/TypeScript
-
-```typescript
-// Fetch resources with filtering
-const response = await fetch("/api/resources?category=notes&semester=3", {
-  method: "GET",
-  credentials: "include", // Include cookies
-});
-
-const { data } = await response.json();
-```
-
-```typescript
-// Create resource with CSRF token
-const csrfToken = document.cookie
-  .split("; ")
-  .find((row) => row.startsWith("csrf_token_value="))
-  ?.split("=")[1];
-
-const response = await fetch("/api/resources", {
-  method: "POST",
-  headers: {
-    "Content-Type": "application/json",
-    "X-CSRF-Token": csrfToken,
-  },
-  credentials: "include",
-  body: JSON.stringify({
-    title: "Advanced JavaScript",
-    category: "notes",
-    semester: 3,
-    branch: "CSE",
-    file_url: "https://...",
-  }),
-});
-```
-
-### Python
-
-```python
-import requests
-
-# Login
-response = requests.post(
-    "http://localhost:3000/api/auth/login",
-    json={"email": "user@example.com", "password": "password"}
-)
-
-session = requests.Session()
-
-# Get resources
-resources = session.get(
-    "http://localhost:3000/api/resources",
-    params={"category": "notes", "semester": 3}
-).json()
-```
-
----
-
-## Postman Collection
-
-Import the Postman collection for easy API testing:
-
-**Collection includes:**
-
-- All 25+ endpoints
-- Pre-configured environment variables
-- Automatic CSRF token handling
-- Example requests and responses
-- Test scripts for validation
-
-[Download Postman Collection](#) (Future: Provide download link)
-
----
-
-## Related Documentation
-
-- [Project Overview](PROJECT_OVERVIEW.md) - Platform features
-- [Architecture](ARCHITECTURE.md) - System design
-- [Security Features](SECURITY_FEATURES.md) - Security implementation
-- [Testing Framework](TESTING_FRAMEWORK.md) - API testing
-- [Getting Started](GETTING_STARTED.md) - Setup guide
-
----
-
-**Last Updated:** February 19, 2026  
-**API Version:** 2.0.0  
-**Total Endpoints:** 25+
+Error body: `{ "error": "human-readable message" }`

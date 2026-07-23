@@ -1,455 +1,222 @@
-# Docker Guide - Complete Reference
+# Docker Guide
 
-## Overview
-
-One `docker-compose.yml` manages everything:
-
-- **campusconnect-app**: Next.js application (port 3000)
-- **cron**: Automatic cleanup service (background)
-
----
-
-## Quick Start
-
-### Start Everything
-
-```bash
-# Start all services (App + Cron)
-npm run docker:up
-
-# Or use docker-compose directly
-docker-compose up -d
-```
-
-### Check Status
-
-```bash
-# List all services
-npm run docker:ps
-
-# Check individual containers
-docker ps
-```
-
-### View Logs
-
-```bash
-# All services
-npm run docker:logs
-
-# Just cron
-npm run cron:logs
-```
-
-### Stop Everything
-
-```bash
-npm run docker:down
-```
-
----
-
-## Available Commands
-
-| Command               | Description         |
-| --------------------- | ------------------- |
-| `npm run docker:up`   | Start all services  |
-| `npm run docker:down` | Stop all services   |
-| `npm run docker:logs` | View all logs       |
-| `npm run docker:ps`   | Show service status |
-| `npm run cron:logs`   | View cron logs only |
+> Complete reference for building, running, and managing CampusConnect with Docker
 
 ---
 
 ## Services
 
-### 1. campusconnect-app (Next.js App)
+CampusConnect runs four Docker services defined in `docker-compose.yml`:
 
-**Dockerfile:** `Dockerfile`
-
-**Port:** 3000
-
-**Purpose:** Main application server
-
-**Commands:**
-
-```bash
-# Start only app
-docker-compose up -d campusconnect-app
-
-# View logs
-docker logs campusconnect-app -f
-
-# Restart
-docker-compose restart campusconnect-app
-```
-
-### 2. cron (Automatic Cleanup)
-
-**Dockerfile:** `Dockerfile` (target: `cron`)
-
-**Purpose:** Cleans up expired Lost & Found items daily at 2 AM UTC
-
-**Commands:**
-
-```bash
-# Start only cron
-docker-compose up -d cron
-
-# View logs
-npm run cron:logs
-
-# Restart
-docker-compose restart cron
-```
-
-**What it does:**
-
-- ✅ Runs at 2 AM UTC daily
-- ✅ Runs on startup
-- ✅ Auto-expires items after 7 days
-- ✅ Auto-expires claimed items after 24 hours
-- ✅ Archives to `lost_items_archive` table
+| Service     | Container name         | Image                                  | Port            | Purpose           |
+| ----------- | ---------------------- | -------------------------------------- | --------------- | ----------------- |
+| Database    | `campusconnect-db`     | `postgres:17-alpine`                   | 5432 (internal) | PostgreSQL 17     |
+| Application | `campusconnect-app`    | `node:22-alpine` (multi-stage)         | 3000            | Next.js web app   |
+| Cron        | `campus_cron`          | `node:22-alpine`                       | —               | Cleanup scheduler |
+| Backup      | `campusconnect-backup` | `node:22-alpine` + `postgresql-client` | —               | Daily `pg_dump`   |
 
 ---
 
-## Complete Workflow
-
-### Daily Development
+## Quick Start
 
 ```bash
-# 1. Start Supabase
-npx supabase start
+# Build images and start all services
+docker compose up -d --build
 
-# 2. Start Docker services
-npm run docker:up
-
-# 3. Start dev server (if not using Docker app)
-npm run dev
-
-# Access: http://localhost:3000
-```
-
-### Check Everything is Working
-
-```bash
-# Check services
-npm run docker:ps
+# Check status
+docker compose ps
 
 # View logs
-npm run docker:logs
-
-# Test cron
-docker logs campus_cron --tail 10
-```
-
-### Stop Everything
-
-```bash
-# Stop Docker services
-npm run docker:down
-
-# Stop Supabase
-npx supabase stop
+docker compose logs -f campusconnect-app
 ```
 
 ---
 
-## Dockerfile Structure
+## Build Details
 
-### Unified Multi-Stage Dockerfile
+The application uses a **multi-stage Dockerfile**:
 
-The project uses a single `Dockerfile` with multiple build targets:
+### Stage: builder (`node:22-alpine`)
 
-**Main App (target: runner - default)**
+Compiles the Next.js application and the `argon2` native addon.
 
 ```dockerfile
-FROM node:20-alpine AS runner
-# Next.js application
-# Port 3000
+FROM node:22-alpine AS builder
+RUN apk add --no-cache libc6-compat python3 make g++ && apk upgrade --no-cache
+WORKDIR /app
+ENV npm_config_nodedir=/usr/local
+COPY package.json package-lock.json* ./
+RUN npm ci && npm cache clean --force
+COPY . .
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV NODE_ENV=production
+RUN npm run build
 ```
 
-**Cron Service (target: cron)**
+`python3 make g++` are required for `node-gyp` to compile the argon2 native C++ addon. `node:22-alpine` is required (not 20) because Node.js 22 bundles official headers that `node-gyp` needs — node:20 falls back to `unofficial-builds.nodejs.org` which times out in Docker build environments.
 
-```dockerfile
-FROM node:20-alpine AS cron
-# Node.js cron script
-# Runs scripts/cron-service.js
-```
+### Stage: runner (`node:22-alpine`)
 
-Both services are built from the same Dockerfile using different targets, keeping the codebase cleaner and dependencies more consistent.
+Lean production image. Next.js standalone output + the compiled argon2 `.node` binary are copied in automatically by the Next.js file tracer. No build tools installed.
+
+### Stages: cron and backup
+
+Use `npm ci --omit=dev --ignore-scripts` — `--ignore-scripts` skips argon2 native compilation since these services don't use password hashing.
 
 ---
 
-## Automatic Cleanup Details
+## Common Commands
 
-### How It Works
-
-```
-1. Item Created
-   └─> expires_at = created_at + 7 days
-
-2. Item Claimed
-   └─> expires_at = NOW() + 24 hours
-
-3. Daily at 2 AM UTC
-   └─> cron-service.js runs
-       └─> archive_expired_items()
-           └─> Moves to lost_items_archive
-```
-
-### Verification
+### Start and stop
 
 ```bash
-# Check cron is running
-docker ps | grep campus_cron
+# Start all services (detached)
+docker compose up -d
 
-# View recent logs
-docker logs campus_cron --tail 20
+# Stop (preserve data volumes)
+docker compose down
 
-# Manually trigger cleanup (testing)
-docker exec -i supabase_db_campus psql -U postgres -d postgres -c "SELECT archive_expired_items();"
+# Full wipe (deletes all data)
+docker compose down -v
 ```
 
-### Expected Logs
+### Build
 
+```bash
+# Build all images
+docker compose build
+
+# Force clean rebuild (no cache)
+docker compose build --no-cache
+
+# Build a single service
+docker compose build campusconnect-app
 ```
-[timestamp] Cron service starting...
-[timestamp] Cron service running. Scheduled for 2 AM UTC daily.
-[timestamp] Cleanup completed successfully
-[timestamp] Result: {"archived_count": 0}
+
+### Logs
+
+```bash
+# Follow all logs
+docker compose logs -f
+
+# Single service
+docker compose logs -f campusconnect-app
+docker compose logs -f campusconnect-db
+
+# Last 100 lines
+docker logs campusconnect-app --tail 100
 ```
+
+### Status
+
+```bash
+docker compose ps
+```
+
+Expected healthy state:
+
+```text
+campusconnect-db     Up (healthy)
+campusconnect-app    Up (healthy)
+campus_cron          Up
+campusconnect-backup Up
+```
+
+---
+
+## Database
+
+### Connect to PostgreSQL
+
+```bash
+docker exec -it campusconnect-db psql -U campusconnect -d campusconnect
+```
+
+### Run a SQL file
+
+```bash
+docker exec -i campusconnect-db psql -U campusconnect -d campusconnect < scripts/verify-db.sql
+```
+
+### Clear all data (keep schema)
+
+```bash
+docker exec -i campusconnect-db psql -U campusconnect -d campusconnect < scripts/delete-all-data.sql
+```
+
+### Healthcheck
+
+The `campusconnect-db` service has a Docker healthcheck using `pg_isready`. The app container waits for `service_healthy` before starting.
+
+On the very first boot (fresh volume), Postgres runs all 7 init scripts before becoming healthy. If the app container fails on first `docker compose up -d`, run it again — the DB will be ready the second time.
+
+---
+
+## Backups
+
+The `campusconnect-backup` service runs `pg_dump` daily at 03:00 and stores files in `./database/backups/` as compressed `.sql.gz`. The last 30 backups are kept.
+
+Manual backup:
+
+```bash
+docker compose exec backup node scripts/backup-service.js --now
+```
+
+Restore:
+
+```bash
+gunzip -c database/backups/campusconnect_2026-07-23.sql.gz | \
+  docker compose exec -T postgres psql -U campusconnect -d campusconnect
+```
+
+---
+
+## Environment Variables
+
+All configuration comes from `.env`. Copy the template first:
+
+```bash
+cp .env.template .env
+```
+
+Key variables:
+
+```env
+DB_HOST=postgres           # Docker service name — NOT localhost
+DB_PORT=5432
+DB_NAME=campusconnect
+DB_USER=campusconnect
+DB_PASSWORD=<change-me>
+
+JWT_SECRET=<64-char-random>
+SESSION_COOKIE_SECURE=true
+
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+
+CRON_SECRET=<random>
+NODE_ENV=production
+```
+
+---
+
+## Updating
+
+```bash
+git pull
+docker compose build --no-cache
+docker compose up -d
+```
+
+The Postgres container only runs init scripts on a **fresh** data volume. Existing data is preserved across rebuilds.
 
 ---
 
 ## Troubleshooting
 
-### Services won't start?
-
-```bash
-# Rebuild images
-docker-compose build
-
-# Start fresh
-docker-compose up -d --force-recreate
-```
-
-### App not accessible?
-
-```bash
-# Check port binding
-docker-compose ps
-
-# Check logs for errors
-docker logs campusconnect-app --tail 50
-```
-
-### Cron not working?
-
-```bash
-# Check it's running
-docker ps | grep campus_cron
-
-# View logs for errors
-npm run cron:logs
-
-# Manually test cleanup
-docker exec -i supabase_db_campus psql -U postgres -d postgres -c "SELECT archive_expired_items();"
-```
-
-### Network issues?
-
-```bash
-# Check networks
-docker network ls
-
-# Verify Supabase network
-docker network inspect supabase_network_campus
-```
-
-### Clean rebuild everything
-
-```bash
-# Stop and remove everything
-docker-compose down -v
-
-# Rebuild from scratch
-docker-compose build --no-cache
-
-# Start fresh
-docker-compose up -d
-```
-
----
-
-## Production Deployment
-
-### Environment Variables
-
-Required in `.env` or `.env.local`:
-
-```bash
-NEXT_PUBLIC_SUPABASE_URL=your-supabase-url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
-SUPABASE_INTERNAL_URL=http://supabase_kong_campus:8000
-```
-
-### Resource Limits
-
-The app service has resource limits configured:
-
-```yaml
-deploy:
-  resources:
-    limits:
-      cpus: "2"
-      memory: 2G
-```
-
-Adjust based on your needs.
-
-### Health Checks
-
-The app has automatic health checks:
-
-```yaml
-healthcheck:
-  test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
-  interval: 30s
-```
-
----
-
-## Monitoring
-
-### View All Logs
-
-```bash
-# Real-time all services
-docker-compose logs -f
-
-# Last 100 lines
-docker-compose logs --tail=100
-
-# Specific service
-docker logs campusconnect-app -f
-docker logs campus_cron -f
-```
-
-### Resource Usage
-
-```bash
-# CPU and memory usage
-docker stats
-
-# Disk usage
-docker system df
-```
-
-### Service Health
-
-```bash
-# Check status
-docker-compose ps
-
-# Check app health
-curl http://localhost:3000/api/health
-
-# Check cron health
-docker inspect campus_cron --format='{{.State.Health.Status}}'
-```
-
----
-
-## File Structure
-
-```
-campus/
-├── docker-compose.yml          ← Main config (all services)
-├── Dockerfile                  ← Multi-stage: app + cron targets
-├── Dockerfile.dev              ← Development (optional)
-├── .dockerignore              ← Ignore patterns
-├── scripts/
-│   └── cron-service.js        ← Cron logic
-└── docs/
-    ├── DOCKER_GUIDE.md        ← This file
-    └── LOST_AND_FOUND.md      ← System details
-```
-
----
-
-## Advanced Usage
-
-### Build specific service
-
-```bash
-docker-compose build campusconnect-app
-docker-compose build cron
-```
-
-### Scale services (if needed)
-
-```bash
-# Not typically needed for this app
-docker-compose up -d --scale campusconnect-app=2
-```
-
-### Execute commands in containers
-
-```bash
-# Shell into app
-docker-compose exec campusconnect-app sh
-
-# Shell into cron
-docker-compose exec cron sh
-
-# Run one-off command
-docker-compose exec campusconnect-app npm run build
-```
-
-### View container details
-
-```bash
-# Inspect configuration
-docker-compose config
-
-# Inspect running container
-docker inspect campusconnect-app
-docker inspect campus_cron
-```
-
----
-
-## Summary
-
-✅ **One docker-compose.yml for everything**
-✅ **Simple commands: `npm run docker:up` / `docker:down`**
-✅ **Automatic cleanup runs daily at 2 AM UTC**
-✅ **Two services, one Dockerfile (multi-stage), one compose file**
-
-**For more details on the Lost & Found system, see [LOST_AND_FOUND.md](LOST_AND_FOUND.md)**
-
----
-
-## Quick Reference
-
-```bash
-# Start
-npm run docker:up
-
-# Stop
-npm run docker:down
-
-# Logs
-npm run docker:logs
-npm run cron:logs
-
-# Status
-npm run docker:ps
-
-# Rebuild
-docker-compose build
-docker-compose up -d
-```
-
-**That's it!** Everything is managed through one docker-compose.yml file. 🎉
+See [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) for common issues including:
+
+- argon2 build failures (`python3 make g++` missing, or using `node:20`)
+- DB healthcheck race condition on first boot
+- Port conflicts
+- `role "authenticated" does not exist` (fixed in `database/init/06_cron_jobs.sql`)
