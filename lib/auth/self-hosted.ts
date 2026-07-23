@@ -3,13 +3,18 @@
  * Replaces Supabase Auth with PostgreSQL-based authentication
  */
 
-import bcrypt from 'bcrypt';
+import argon2 from 'argon2';
 import { SignJWT, jwtVerify } from 'jose';
 import { query, transaction } from '@/lib/database/client';
 import { randomBytes } from 'crypto';
 
-// Constants
-const BCRYPT_ROUNDS = 14; // High security: 2^14 iterations
+// Argon2id parameters (OWASP recommended minimums; t=3,m=64MiB,p=4 is well above them)
+const ARGON2_OPTIONS = {
+  type: argon2.argon2id,
+  memoryCost: 65536, // 64 MiB
+  timeCost: 3,       // 3 iterations
+  parallelism: 4,
+} as const;
 const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET || 'change-me-in-production');
 const JWT_EXPIRY = process.env.JWT_EXPIRY || '30d';
 const SESSION_EXPIRY_DAYS = 30;
@@ -31,7 +36,7 @@ export interface User {
   };
 }
 
-export interface Session {
+interface Session {
   id: string;
   user_id: string;
   token: string;
@@ -41,25 +46,19 @@ export interface Session {
   user_agent: string | null;
 }
 
-export interface AuthResult {
+interface AuthResult {
   user: User;
   session: Session;
   token: string;
 }
 
-/**
- * Hash a password using bcrypt
- */
 export async function hashPassword(password: string): Promise<string> {
-  return await bcrypt.hash(password, BCRYPT_ROUNDS);
+  return await argon2.hash(password, ARGON2_OPTIONS);
 }
 
-/**
- * Verify a password against a hash
- */
 export async function verifyPassword(password: string, hash: string): Promise<boolean> {
   try {
-    return await bcrypt.compare(password, hash);
+    return await argon2.verify(hash, password);
   } catch (error) {
     console.error('Password verification error:', error);
     return false;
