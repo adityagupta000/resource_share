@@ -10,7 +10,6 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Upload, ArrowLeft, Loader2 } from "lucide-react";
 import { getUser } from "@/lib/auth/client";
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { fetchWithCSRF } from "@/lib/csrf";
 import { toast } from "sonner";
 import {

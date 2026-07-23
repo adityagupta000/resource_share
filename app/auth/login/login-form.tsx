@@ -23,7 +23,6 @@ export function LoginForm() {
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isBlocked, setIsBlocked] = useState(false);
-  const [retryAfter, setRetryAfter] = useState<number>(0);
   const [countdown, setCountdown] = useState<number>(0);
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -35,7 +34,6 @@ export function LoginForm() {
       return () => clearTimeout(timer);
     } else if (isBlocked && countdown === 0) {
       setIsBlocked(false);
-      setRetryAfter(0);
     }
   }, [countdown, isBlocked]);
 

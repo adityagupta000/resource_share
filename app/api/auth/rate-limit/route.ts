@@ -50,10 +50,7 @@ function getRateLimitKey(request: NextRequest, action: string): string {
   return `auth:${action}:${ip}`;
 }
 
-/**
- * Check rate limit for authentication action
- */
-export async function checkAuthRateLimit(
+async function checkAuthRateLimit(
   request: NextRequest,
   action: "LOGIN" | "SIGNUP" | "PASSWORD_RESET"
 ): Promise<{ allowed: boolean; retryAfter?: number }> {
@@ -106,10 +103,7 @@ export async function checkAuthRateLimit(
   return { allowed: true };
 }
 
-/**
- * Record successful authentication (reset counter)
- */
-export function recordAuthSuccess(request: NextRequest, action: string): void {
+function recordAuthSuccess(request: NextRequest, action: string): void {
   const key = getRateLimitKey(request, action);
   rateLimitStore.delete(key);
 }

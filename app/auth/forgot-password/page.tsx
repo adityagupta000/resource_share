@@ -1,7 +1,6 @@
 "use client";
 
 import type React from "react";
-import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -36,8 +35,6 @@ export default function ForgotPasswordPage() {
     setSuccess(false);
 
     try {
-      const supabase = createClient();
-
       // Validate email format
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(email)) {

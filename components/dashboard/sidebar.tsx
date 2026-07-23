@@ -12,8 +12,6 @@ import {
   CheckSquare,
   User,
   LogOut,
-  Menu,
-  X,
   ShieldCheck,
   MessageSquare,
   Search,
@@ -45,29 +43,14 @@ interface SidebarProps {
 export function Sidebar({ profile }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { resolvedTheme } = useTheme(); // ✅ FIX: Use resolvedTheme to track actual theme
+  useTheme();
   const [mounted, setMounted] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [isCollapsed, setIsCollapsed] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
 
-  // ✅ FIX: Set mounted state to prevent hydration issues
   useEffect(() => {
     setMounted(true);
   }, []);
-
-  useEffect(() => {
-    const saved = localStorage.getItem("sidebar-collapsed");
-    if (saved) {
-      setIsCollapsed(saved === "true");
-    }
-  }, []);
-
-  const toggleCollapsed = () => {
-    const newState = !isCollapsed;
-    setIsCollapsed(newState);
-    localStorage.setItem("sidebar-collapsed", String(newState));
-  };
 
   const handleSignOut = async () => {
     const supabase = createClient();

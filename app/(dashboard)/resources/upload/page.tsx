@@ -4,8 +4,7 @@ import type React from "react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { getUser } from "@/lib/auth/client";
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
-import { fetchWithCSRF } from "@/lib/csrf"; // <-- ADDED: same helper claim-form.tsx and profile-form.tsx already use
+import { fetchWithCSRF } from "@/lib/csrf";
 import {
   Card,
   CardContent,

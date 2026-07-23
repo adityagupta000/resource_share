@@ -8,7 +8,7 @@ import { signUp } from "@/lib/auth/self-hosted";
 import { sendConfirmationEmail } from "@/lib/email/service";
 import { z } from "zod";
 import { withRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
-import { SecurityLog, SecurityEventType, SecuritySeverity, logSecurityEvent } from "@/lib/security/audit-log";
+import { SecurityEventType, SecuritySeverity, logSecurityEvent } from "@/lib/security/audit-log";
 import { sanitizeEmail, sanitizeUserInput } from "@/lib/security/sanitize";
 
 // Signup validation schema
