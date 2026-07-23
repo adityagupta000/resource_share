@@ -1,12 +1,22 @@
 import { getUser } from "@/lib/auth/server";
 import { query } from "@/lib/database/client";
 import { redirect } from "next/navigation";
+import {
+  ShieldAlert,
+  ShieldCheck,
+  Archive,
+  Users,
+  BookOpen,
+  MessageSquare,
+} from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AdminStats } from "@/components/admin/admin-stats";
 import { UserManagement } from "@/components/admin/user-management";
 import { ResourceManagement } from "@/components/admin/resource-management";
 import { FeedbackManagement } from "@/components/admin/feedback-management";
 import { LostFoundManagement } from "@/components/admin/lost-found-management";
+import { SecurityAuditLog } from "@/components/admin/security-audit-log";
+import { ArchivedItems } from "@/components/admin/archived-items";
 import { AdminSkeleton } from "@/components/skeletons/admin-skeleton";
 import { Suspense } from "react";
 
@@ -19,10 +29,9 @@ async function AdminContent() {
   }
 
   // Get user profile
-  const profileResult = await query(
-    "SELECT * FROM profiles WHERE id = $1",
-    [user.id]
-  );
+  const profileResult = await query("SELECT * FROM profiles WHERE id = $1", [
+    user.id,
+  ]);
   const profile = profileResult.rows[0];
 
   // Check if user is admin or moderator
@@ -31,7 +40,15 @@ async function AdminContent() {
   }
 
   // Fetch all admin data in parallel
-  const [usersResult, resourcesResult, feedbackResult, assignmentsResult, lostItemsResult] = await Promise.all([
+  const [
+    usersResult,
+    resourcesResult,
+    feedbackResult,
+    assignmentsResult,
+    lostItemsResult,
+    auditLogsResult,
+    archivedItemsResult,
+  ] = await Promise.all([
     query(`
       SELECT * FROM profiles
       ORDER BY created_at DESC
@@ -59,10 +76,37 @@ async function AdminContent() {
       ORDER BY li.created_at DESC
       LIMIT 50
     `),
+    query(`
+      SELECT
+        sal.*,
+        p.name  AS user_name,
+        u.email AS user_email
+      FROM security_audit_log sal
+      LEFT JOIN auth.users u  ON u.id  = sal.user_id
+      LEFT JOIN profiles    p ON p.id  = sal.user_id
+      ORDER BY sal.created_at DESC
+      LIMIT 200
+    `),
+    query(`
+      SELECT
+        lia.*,
+        p.name  AS user_name,
+        u.email AS user_email
+      FROM lost_items_archive lia
+      LEFT JOIN auth.users u  ON u.id  = lia.user_id
+      LEFT JOIN profiles    p ON p.id  = lia.user_id
+      ORDER BY lia.archived_at DESC
+      LIMIT 100
+    `),
   ]);
 
   // Get total counts
-  const [usersCountResult, resourcesCountResult, feedbackCountResult, lostItemsCountResult] = await Promise.all([
+  const [
+    usersCountResult,
+    resourcesCountResult,
+    feedbackCountResult,
+    lostItemsCountResult,
+  ] = await Promise.all([
     query("SELECT COUNT(*) as count FROM profiles"),
     query("SELECT COUNT(*) as count FROM resources"),
     query("SELECT COUNT(*) as count FROM feedback"),
@@ -74,12 +118,14 @@ async function AdminContent() {
   const feedback = feedbackResult.rows;
   const assignments = assignmentsResult.rows;
   const lostItems = lostItemsResult.rows;
+  const auditLogs = auditLogsResult.rows;
+  const archivedItems = archivedItemsResult.rows;
 
   const stats = {
-    totalUsers: parseInt(usersCountResult.rows[0]?.count || '0'),
-    totalResources: parseInt(resourcesCountResult.rows[0]?.count || '0'),
-    totalFeedback: parseInt(feedbackCountResult.rows[0]?.count || '0'),
-    totalLostItems: parseInt(lostItemsCountResult.rows[0]?.count || '0'),
+    totalUsers: parseInt(usersCountResult.rows[0]?.count || "0"),
+    totalResources: parseInt(resourcesCountResult.rows[0]?.count || "0"),
+    totalFeedback: parseInt(feedbackCountResult.rows[0]?.count || "0"),
+    totalLostItems: parseInt(lostItemsCountResult.rows[0]?.count || "0"),
     pendingFeedback: feedback.filter((f) => f.status === "open").length,
     totalAssignments: assignments.length,
     usersDisplayed: users.length,
@@ -105,11 +151,13 @@ async function AdminContent() {
       <AdminStats stats={stats} />
 
       <Tabs defaultValue="users" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-4 lg:w-auto lg:inline-grid">
+        <TabsList className="grid w-full grid-cols-3 sm:grid-cols-6 lg:w-auto lg:inline-grid">
           <TabsTrigger value="users">Users</TabsTrigger>
           <TabsTrigger value="resources">Resources</TabsTrigger>
           <TabsTrigger value="lost-found">Lost & Found</TabsTrigger>
           <TabsTrigger value="feedback">Feedback</TabsTrigger>
+          <TabsTrigger value="audit-log">Audit Log</TabsTrigger>
+          <TabsTrigger value="archive">Archive</TabsTrigger>
         </TabsList>
 
         <TabsContent value="users" className="space-y-4">
@@ -151,12 +199,30 @@ async function AdminContent() {
           </div>
           <FeedbackManagement feedback={feedback || []} />
         </TabsContent>
+
+        <TabsContent value="audit-log" className="space-y-4">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5 text-purple-600" />
+            <h3 className="text-lg font-bold uppercase tracking-wide">
+              Security Audit Log
+            </h3>
+          </div>
+          <SecurityAuditLog logs={auditLogs || []} />
+        </TabsContent>
+
+        <TabsContent value="archive" className="space-y-4">
+          <div className="flex items-center gap-2">
+            <Archive className="h-5 w-5 text-gray-600" />
+            <h3 className="text-lg font-bold uppercase tracking-wide">
+              Archived Items
+            </h3>
+          </div>
+          <ArchivedItems items={archivedItems || []} />
+        </TabsContent>
       </Tabs>
     </div>
   );
 }
-
-import { ShieldAlert, Users, BookOpen, MessageSquare } from "lucide-react";
 
 export default function AdminPage() {
   return (
