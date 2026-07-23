@@ -9,7 +9,7 @@
 [![Node.js](https://img.shields.io/badge/Node.js-22-green)](https://nodejs.org/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-blue)](https://www.docker.com/)
 
-CampusConnect is a production-ready, on-premises platform for educational institutions to manage study materials, assignments, lost & found items, and student feedback. Fully self-hosted with no cloud auth dependencies.
+CampusConnect is a on-premises platform for educational institutions to manage study materials, assignments, lost & found items, and student feedback. Fully self-hosted with no cloud auth dependencies.
 
 ---
 
@@ -64,11 +64,11 @@ npm run dev
 │                Docker Compose Stack              │
 │                                                  │
 │  ┌──────────────────┐   ┌──────────────────────┐ │
-│  │  Next.js App     │   │   PostgreSQL 17       │ │
+│  │  Next.js App     │   │   PostgreSQL 17      │ │
 │  │  (port 3000)     │◄─►│   (port 5432)        │ │
 │  └──────────────────┘   └──────────────────────┘ │
 │  ┌──────────────────┐   ┌──────────────────────┐ │
-│  │  Cron Service    │   │   Backup Service      │ │
+│  │  Cron Service    │   │   Backup Service     │ │
 │  │  (cleanup tasks) │   │   (daily pg_dump)    │ │
 │  └──────────────────┘   └──────────────────────┘ │
 └──────────────────────────────────────────────────┘
@@ -176,4 +176,3 @@ See `.env.template` for the full production reference.
 | [Docker Guide](docs/DOCKER_GUIDE.md)           | Docker setup and management     |
 | [Deployment](README_DEPLOYMENT.md)             | Production deployment guide     |
 | [Troubleshooting](TROUBLESHOOTING.md)          | Common issues and fixes         |
-
