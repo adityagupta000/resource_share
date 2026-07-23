@@ -169,8 +169,6 @@ services:
 volumes:
   postgres_data:
     name: campusconnect_postgres_data
-  certbot_data:
-    name: campusconnect_certbot_data
   uploads_data:
     name: campusconnect_uploads_data
 

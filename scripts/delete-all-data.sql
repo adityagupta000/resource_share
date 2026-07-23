@@ -13,14 +13,15 @@ TRUNCATE TABLE
   public.item_messages,
   public.claims,
   public.lost_items,
+  public.lost_items_archive,
   public.ratings,
   public.feedback,
   public.assignments,
   public.resources,
   public.profiles,
+  public.security_audit_log,
   auth.sessions,
-  auth.users,
-  public.security_audit_log
+  auth.users
 CASCADE;
 
 -- Re-enable triggers

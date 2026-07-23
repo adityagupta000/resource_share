@@ -131,7 +131,7 @@ BEGIN
     created_at, updated_at, claimed_at, expires_at, message_count,
     CASE
       WHEN status = 'claimed' THEN 'claimed_expired'
-      ELSE 'time_expired'
+      ELSE 'expired'
     END
   FROM expired_items;
 
