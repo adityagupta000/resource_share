@@ -99,11 +99,14 @@ Fully self-hosted — no Supabase Auth.
 
 ## 7. Admin Panel
 
-Role-gated (`/admin/*`) — admin role required.
+Role-gated (`/admin/*`) — admin and moderator roles only.
 
-- Resource verification (approve/reject uploaded materials)
-- User management (role changes, account actions)
-- Feedback management (review, add admin notes, change status)
+- **User management** — view all accounts, change roles
+- **Resource management** — verify or remove uploaded materials
+- **Lost & Found management** — view and moderate all posts
+- **Feedback management** — review submissions, add admin notes, change status
+- **Security Audit Log** — view the last 200 auth/CSRF events from `security_audit_log`; filter by severity (low / medium / high / critical) and event type; search by IP, user, or message
+- **Archived Items** — view the last 100 entries from `lost_items_archive`; filter by status and archive reason (expired / claimed & expired / manual)
 
 ---
 

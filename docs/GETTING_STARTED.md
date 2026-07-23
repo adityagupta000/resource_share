@@ -44,6 +44,11 @@ DB_PASSWORD=<generate: openssl rand -base64 32>
 JWT_SECRET=<generate: openssl rand -base64 64>
 CRON_SECRET=<generate: openssl rand -base64 32>
 
+# First-boot admin account (created automatically on first start)
+ADMIN_EMAIL=admin@your-college.edu
+ADMIN_PASSWORD=<strong-password>
+ADMIN_NAME=Administrator
+
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 SMTP_USER=your@email.com
@@ -119,12 +124,27 @@ App runs at `http://localhost:3000`.
 
 ## First Login
 
-On first boot, `database/init/05_seed_admin.sql` creates a default admin account. Check that file for the seeded credentials and change the password immediately after logging in.
+On first boot, if the database has zero users, the app automatically creates an admin account using `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env`. This happens in `instrumentation.ts` before the first request is served — no manual SQL needed.
 
-To promote an existing account to admin:
+The admin account is created with:
+
+- Argon2id-hashed password
+- Email pre-confirmed (no email verification step)
+- `role = 'admin'`
+
+You will see this in the app logs on first start:
+
+```text
+[seed] Admin account created: admin@your-college.edu
+[seed] Change ADMIN_PASSWORD in .env after first login.
+```
+
+On every subsequent boot the check runs in ~1ms and is skipped (user count > 0).
+
+**If you skipped setting `ADMIN_EMAIL`/`ADMIN_PASSWORD`**, sign up normally at `/auth/signup` and then promote via SQL:
 
 ```bash
-docker compose exec postgres psql -U campusconnect -d campusconnect \
+docker compose exec campusconnect-db psql -U campusconnect -d campusconnect \
   -c "UPDATE profiles SET role = 'admin' WHERE email = 'your@email.com';"
 ```
 
@@ -174,6 +194,9 @@ docker compose exec postgres psql -U campusconnect -d campusconnect \
 | `NEXT_PUBLIC_SUPABASE_URL`      | Yes      | Supabase project URL (storage only)       |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes      | Supabase anon key (storage only)          |
 | `APP_URL`                       | Yes      | Full URL of your deployment               |
+| `ADMIN_EMAIL`                   | No       | Admin email for first-boot seed           |
+| `ADMIN_PASSWORD`                | No       | Admin password for first-boot seed        |
+| `ADMIN_NAME`                    | No       | Admin display name for seed account       |
 | `CRON_SECRET`                   | Yes      | Random secret for cron endpoint           |
 | `NODE_ENV`                      | Yes      | `production`                              |
 

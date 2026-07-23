@@ -64,8 +64,8 @@ CampusConnect is a production-ready, on-premises platform for educational instit
 | `public.item_messages`      | Messages per lost item thread                  |
 | `public.feedback`           | User feedback submissions                      |
 | `public.ratings`            | Resource star ratings                          |
-| `public.security_audit_log` | Auth and CSRF event log (write-only)           |
-| `public.lost_items_archive` | Expired item archive (write-only)              |
+| `public.security_audit_log` | Auth and CSRF event log (viewable in admin)    |
+| `public.lost_items_archive` | Expired item archive (viewable in admin)       |
 
 `auth.refresh_tokens` was dropped — it was never used by the application.
 
