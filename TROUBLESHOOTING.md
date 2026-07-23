@@ -1,248 +1,195 @@
-# 🔧 Troubleshooting Guide
+# Troubleshooting Guide
 
 ## Common Issues and Solutions
 
-### 1. ❌ "POST /auth/login 405 Method Not Allowed"
+### 1. "POST /auth/login 405 Method Not Allowed"
 
-**Symptom:** Browser console shows `POST http://localhost:3000/auth/login 405`
-
-**Cause:** Cached JavaScript bundle from before route fixes
+**Cause:** Cached JavaScript bundle from before route fixes.
 
 **Solution:**
+
 ```bash
-# Option 1: Hard refresh browser
-Windows: Ctrl + Shift + R
-Mac: Cmd + Shift + R
+# Hard refresh browser
+# Windows: Ctrl + Shift + R
+# Mac: Cmd + Shift + R
 
-# Option 2: Clear browser cache
-Chrome: Settings → Privacy → Clear browsing data → Cached images and files
-
-# Option 3: Open incognito/private window
-Chrome: Ctrl + Shift + N
-Firefox: Ctrl + Shift + P
-
-# Option 4: Rebuild Docker image (if above don't work)
-docker-compose down
-docker-compose build --no-cache campusconnect-app
-docker-compose up -d
-```
-
-**Verify it's fixed:**
-```bash
-# The API should work:
-curl -X POST http://localhost:3000/api/auth/signin \
-  -H "Content-Type: application/json" \
-  -d '{"email":"test@example.com","password":"Test123!@#"}'
-
-# Should return: {"success":true, ...}
+# Or rebuild the Docker image
+docker compose down
+docker compose build --no-cache campusconnect-app
+docker compose up -d
 ```
 
 ---
 
-### 2. ❌ "relation 'public.profiles' does not exist"
+### 2. "relation 'public.profiles' does not exist"
 
-**Symptom:** Signup fails with database table not found error
-
-**Cause:** Database init scripts didn't run (volume wasn't empty)
+**Cause:** Database init scripts didn't run (volume wasn't empty on first start).
 
 **Solution:**
+
 ```bash
-# Quick fix: Manually run init scripts
-docker exec campusconnect-db psql -U campusconnect -d campusconnect -c \
-  "CREATE OR REPLACE FUNCTION auth.uid() RETURNS UUID AS \$\$ BEGIN RETURN NULL; END; \$\$ LANGUAGE plpgsql SECURITY DEFINER;"
-
-docker exec -i campusconnect-db psql -U campusconnect -d campusconnect < database/init/03_initial_schema.sql
-
-# OR use the automated setup script:
-.\setup.bat  # Windows
-./setup.sh   # Linux/Mac
+# Wipe volume and let init scripts run fresh
+docker compose down -v
+docker compose up -d
 ```
 
-**Verify tables exist:**
+Verify tables exist after restart:
+
 ```bash
 docker exec campusconnect-db psql -U campusconnect -d campusconnect -c "\dt"
-
-# Should show 8 tables:
-# - profiles
-# - resources  
-# - assignments
-# - feedback
-# - lost_items
-# - claims
-# - ratings
-# - item_messages
 ```
 
 ---
 
-### 3. ❌ "404 Not Found" on /auth/signin
+### 3. Email not sending
 
-**Symptom:** Browser shows 404 when navigating to `/auth/signin`
-
-**Cause:** The route is `/auth/login` not `/auth/signin`
-
-**Solution:** Use the correct URL:
-- ✅ http://localhost:3000/auth/login (correct)
-- ❌ http://localhost:3000/auth/signin (doesn't exist)
-
-All redirects have been fixed to use `/auth/login`
-
----
-
-### 4. ❌ Email not sending
-
-**Symptom:** No confirmation emails received
-
-**Cause:** SMTP not configured in `.env`
+**Cause:** SMTP not configured or wrong credentials in `.env`.
 
 **Solution:**
-```bash
-# Edit .env file and add SMTP settings:
+
+```env
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 SMTP_USER=your_email@gmail.com
-SMTP_PASS=your_app_password  # NOT your regular password!
+SMTP_PASS=your_app_password   # Gmail App Password, not your regular password
 SMTP_FROM="CampusConnect <your_email@gmail.com>"
-
-# For Gmail, generate an App Password:
-# 1. Go to Google Account → Security
-# 2. Enable 2-Step Verification
-# 3. Generate App Password for "Mail"
-# 4. Use that 16-character password in SMTP_PASS
-
-# Restart the app
-docker-compose restart campusconnect-app
 ```
 
-**Test email:**
-```bash
-# Check logs for email sending
-docker logs campusconnect-app --tail 50 | grep -i email
+For Gmail: Account → Security → 2-Step Verification → App Passwords → generate one for "Mail".
 
-# Should see: "✅ Email sent to: user@example.com"
+```bash
+docker compose restart campusconnect-app
+docker logs campusconnect-app --tail 50 | grep -i email
 ```
 
 ---
 
-### 5. ❌ Database connection failed
+### 4. Database connection failed
 
-**Symptom:** App can't connect to database
+**Cause:** DB not ready yet, or wrong credentials in `.env`.
 
-**Cause:** Database not ready or wrong credentials
-
-**Solution:**
 ```bash
-# Check database status
-docker-compose ps
+# Check DB health
+docker compose ps
 
-# Should show campusconnect-db as "healthy"
-
-# Check database logs
+# DB logs
 docker logs campusconnect-db --tail 20
 
-# Test connection manually
+# Test connection
 docker exec campusconnect-db pg_isready -U campusconnect
+```
 
-# Verify credentials in .env match docker-compose.yml
-DB_HOST=postgres  # NOT localhost!
-DB_PORT=5432
-DB_NAME=campusconnect
-DB_USER=campusconnect
-DB_PASSWORD=changeme_in_production  # Match docker-compose.yml
+Make sure `.env` uses `DB_HOST=postgres` (the Docker service name), not `localhost`.
+
+**First-boot race condition:** On a fresh volume Postgres runs all 7 init scripts before it is ready. If `campusconnect-app` fails immediately on first `docker compose up -d`, run it again — the DB will be healthy the second time.
+
+```bash
+docker compose up -d   # run a second time if first fails
 ```
 
 ---
 
-### 6. ❌ "SMTP_FROM variable not set" warning
+### 5. Docker build fails — argon2 compilation error
 
-**Symptom:** Warning in docker logs: `The "SMTP_FROM" variable is not set`
+**Symptom:** Build output contains `node-gyp` errors, missing Python, or ETIMEDOUT downloading Node.js headers.
 
-**Cause:** Missing SMTP_FROM in `.env`
+**Cause:** The `argon2` package is a native C++ addon and needs build tools. All Docker stages must use `node:22-alpine`.
 
-**Solution:**
-```bash
-# Add to .env file:
-SMTP_FROM="CampusConnect <notifications@example.com>"
+**Check [Dockerfile](Dockerfile) builder stage:**
 
-# Restart services
-docker-compose restart
+```dockerfile
+FROM node:22-alpine AS builder
+RUN apk add --no-cache libc6-compat python3 make g++ && apk upgrade --no-cache
+WORKDIR /app
+ENV npm_config_nodedir=/usr/local
+```
+
+- `python3 make g++` — required for `node-gyp` to compile the native addon
+- `node:22-alpine` — bundles official Node.js headers; `node:20-alpine` falls back to `unofficial-builds.nodejs.org` which times out
+- `ENV npm_config_nodedir=/usr/local` — tells `node-gyp` where the headers are
+
+The `cron` and `backup` stages use `--ignore-scripts` to skip argon2 compilation (they don't need it):
+
+```dockerfile
+RUN npm ci --omit=dev --ignore-scripts
 ```
 
 ---
 
-### 7. ❌ Port 3000 already in use
+### 6. Port 3000 already in use
 
-**Symptom:** `Error: bind: address already in use`
-
-**Cause:** Another service using port 3000
-
-**Solution:**
 ```bash
-# Option 1: Stop the other service
-# Windows: 
+# Windows
 netstat -ano | findstr :3000
 taskkill /PID <PID> /F
 
-# Linux/Mac:
+# Linux/Mac
 lsof -ti:3000 | xargs kill -9
+```
 
-# Option 2: Change port in docker-compose.yml
-# Change "3000:3000" to "3001:3000"
-# Then access at http://localhost:3001
+Or change the port in `docker-compose.yml`: `"3001:3000"` then access at `http://localhost:3001`.
+
+---
+
+### 7. "role 'authenticated' does not exist" on DB init
+
+**Cause:** Old SQL scripts that referenced a Supabase-specific role. This was fixed in [database/init/06_cron_jobs.sql](database/init/06_cron_jobs.sql) — the `GRANT EXECUTE ... TO authenticated` line was removed.
+
+If you see this error with an existing volume, wipe and reinit:
+
+```bash
+docker compose down -v
+docker compose up -d
 ```
 
 ---
 
-### 8. ❌ Docker build fails
+### 8. Container keeps restarting / unhealthy
 
-**Symptom:** Build errors during `docker-compose build`
-
-**Cause:** Various (network issues, cache corruption, etc.)
-
-**Solution:**
 ```bash
-# Clean build (removes all cache)
-docker-compose build --no-cache
+# Check status
+docker compose ps
 
-# If still fails, clean everything:
-docker system prune -a -f
-docker-compose build --no-cache
+# View detailed logs
+docker compose logs -f campusconnect-app
+docker compose logs -f campusconnect-db
 
-# Check Docker disk space:
-docker system df
+# Health check endpoint
+curl http://localhost:3000/api/health
+# Expected: {"status":"ok"}
 ```
 
 ---
 
 ## Debugging Commands
 
-### Check Service Status
+### Service status
+
 ```bash
-docker-compose ps
-docker-compose logs -f  # Follow logs
-docker logs campusconnect-app --tail 50
+docker compose ps
+docker compose logs -f
+docker logs campusconnect-app --tail 100
 docker logs campusconnect-db --tail 50
 ```
 
-### Database Inspection
+### Database inspection
+
 ```bash
-# Connect to database
+# Connect
 docker exec -it campusconnect-db psql -U campusconnect -d campusconnect
 
 # List tables
 \dt
 
-# Check table contents
-SELECT * FROM profiles LIMIT 5;
-
-# Check indexes
-\di
+# Check auth tables
+\dt auth.*
 
 # Exit
 \q
 ```
 
-### API Testing
+### API testing
+
 ```bash
 # Health check
 curl http://localhost:3000/api/health
@@ -258,40 +205,21 @@ curl -X POST http://localhost:3000/api/auth/signin \
   -d '{"email":"test@test.com","password":"Test123!@#"}'
 ```
 
-### Fresh Start
+### Full reset (deletes all data)
+
 ```bash
-# Complete reset (deletes all data!)
-docker-compose down -v
-docker rmi -f campusconnect:latest campus-cron:latest campus-backup:latest
-docker-compose build --no-cache
-docker-compose up -d
+docker compose down -v
+docker compose build --no-cache
+docker compose up -d
 ```
 
 ---
 
-## Still Having Issues?
+## Still having issues?
 
-1. **Check logs first:**
-   ```bash
-   docker-compose logs -f
-   ```
-
-2. **Verify environment:**
-   ```bash
-   docker-compose config  # Shows resolved config
-   ```
-
-3. **Test components individually:**
-   - Database: `docker exec campusconnect-db pg_isready -U campusconnect`
+1. Check logs: `docker compose logs -f`
+2. Verify environment: `docker compose config`
+3. Test components individually:
+   - DB: `docker exec campusconnect-db pg_isready -U campusconnect`
    - App: `curl http://localhost:3000/api/health`
-   - SMTP: Check logs after signup for email sending
-
-4. **Report issue on GitHub** with:
-   - Error message (full stack trace)
-   - Docker logs
-   - Steps to reproduce
-   - Your environment (OS, Docker version)
-
----
-
-**Made with ❤️ by CampusConnect Team**
+4. Report on GitHub with the full error, Docker logs, steps to reproduce, and your OS/Docker version.

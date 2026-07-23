@@ -1,30 +1,30 @@
 # CampusConnect
 
-> A self-hosted college resource management platform built with Next.js 16, React 19, and PostgreSQL 17
+> A self-hosted college resource management platform built with Next.js 16, React 18, and PostgreSQL 17
 
 [![Next.js](https://img.shields.io/badge/Next.js-16-black)](https://nextjs.org/)
-[![React](https://img.shields.io/badge/React-19-blue)](https://react.dev/)
+[![React](https://img.shields.io/badge/React-18-blue)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue)](https://www.typescriptlang.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-blue)](https://www.postgresql.org/)
-[![Tests](https://img.shields.io/badge/Tests-454%2F454-brightgreen)](docs/TESTING_FRAMEWORK.md)
-[![Coverage](https://img.shields.io/badge/Coverage-70%25-green)](docs/TESTING_FRAMEWORK.md)
+[![Node.js](https://img.shields.io/badge/Node.js-22-green)](https://nodejs.org/)
+[![Docker](https://img.shields.io/badge/Docker-Ready-blue)](https://www.docker.com/)
 
-CampusConnect is a production-ready, on-premises platform for educational institutions to manage study materials, assignments, lost & found items, and student feedback. Fully self-hosted with no cloud dependencies.
+CampusConnect is a production-ready, on-premises platform for educational institutions to manage study materials, assignments, lost & found items, and student feedback. Fully self-hosted with no cloud auth dependencies.
 
 ---
 
-## Key Features 
+## Key Features
 
-- **Resource Sharing** - Upload/browse study materials (notes, past papers, assignments, books)
-- **Assignment Tracker** - Personal task management with priorities and due dates
-- **Lost & Found** - Post lost/found items with claims and messaging
-- **Feedback System** - Bug reports, feature requests, general feedback
-- **Profile Management** - User profiles with role-based access (student, admin, moderator)
-- **Resource Ratings** - 1-5 star ratings and reviews
-- **Self-Hosted Security** - bcrypt hashing (14 rounds), JWT auth, CSRF protection, input sanitization
-- **Dark Mode** - System-aware theme with manual toggle
-- **High Performance** - Aggressive caching, database indexing, code splitting
-- **Automated Backups** - Daily PostgreSQL backups with 30-day retention
+- **Resource Sharing** — Upload and browse study materials (notes, past papers, assignments, books)
+- **Assignment Tracker** — Personal task management with priorities and due dates
+- **Lost & Found** — Post lost/found items with claims and messaging thread
+- **Feedback System** — Bug reports, feature requests, general feedback
+- **Profile Management** — User profiles with role-based access (student, moderator, admin)
+- **Resource Ratings** — 1-5 star ratings with duplicate prevention
+- **Self-Hosted Auth** — Argon2id password hashing, JWT sessions, CSRF protection, input sanitization
+- **Dark Mode** — System-aware theme with manual toggle
+- **High Performance** — Aggressive caching, 35+ database indexes, GIN full-text search
+- **Automated Backups** — Daily PostgreSQL backups with 30-day retention
 
 ---
 
@@ -32,407 +32,148 @@ CampusConnect is a production-ready, on-premises platform for educational instit
 
 ### Prerequisites
 
-- **Node.js 20 LTS** or higher
-- **npm 10+**
-- **Docker & Docker Compose** (for production deployment)
-- **SMTP server credentials** (Gmail, Office 365, SendGrid, or self-hosted)
+- **Docker** and **Docker Compose** (recommended)
+- Or: **Node.js 22+**, **npm 10+**, **PostgreSQL 17**
 
-### Installation (5 minutes)
+### Run with Docker (recommended)
 
 ```bash
-# 1. Clone repository
-git clone https://github.com/yourusername/campus-connect.git
-cd campus-connect
+git clone <repo-url>
+cd campus
+cp .env.example .env
+# Edit .env with your values
+docker compose up -d
+```
 
-# 2. Install dependencies
+App is live at http://localhost:3000
+
+### Run locally (development)
+
+```bash
 npm install
-
-# 3. Generate secrets
-bash scripts/generate-secrets.sh
-
-# 4. Setup environment
-cp .env.template .env
-# Edit .env with your database and SMTP credentials
-
-# 5. Start PostgreSQL database
-docker-compose up -d postgres
-
-# 6. Start development server
+# Ensure PostgreSQL is running and run database/init/ scripts 01–07 in order
 npm run dev
-
-# 7. Open http://localhost:3000
-```
-
-For production deployment with all services:
-
-```bash
-docker-compose up -d
-```
-
-**For detailed setup instructions, see [Getting Started Guide](docs/GETTING_STARTED.md)**
-
----
-
-## Documentation
-
-### Core Documentation
-
-| Document                                     | Description                                    |
-| -------------------------------------------- | ---------------------------------------------- |
-| [Project Overview](docs/PROJECT_OVERVIEW.md) | Platform features, capabilities, and use cases |
-| [Architecture](docs/ARCHITECTURE.md)         | System design, components, data flow           |
-| [Technology Stack](docs/TECHNOLOGY_STACK.md) | All technologies, frameworks, and tools        |
-| [Getting Started](docs/GETTING_STARTED.md)   | Installation, setup, and first steps           |
-
-### Technical Guides
-
-| Document                                                       | Description                                  |
-| -------------------------------------------------------------- | -------------------------------------------- |
-| [Docker Setup](docs/DOCKER_SETUP.md)                           | Container deployment and orchestration       |
-| [Testing Framework](docs/TESTING_FRAMEWORK.md)                 | 454 tests across 10 categories               |
-| [Load Testing & Performance](docs/LOAD_TESTING_PERFORMANCE.md) | Benchmarks, optimization, Core Web Vitals    |
-| [API Documentation](docs/API_DOCUMENTATION.md)                 | 25+ endpoints, authentication, rate limiting |
-| [Security Features](docs/SECURITY_FEATURES.md)                 | Security implementation and best practices   |
-
----
-
-## Tech Stack
-
-**Frontend:**
-
-- Next.js 16 (App Router) + React 19 + TypeScript 5
-- Tailwind CSS v4 + shadcn/ui components
-- Zod validation + Lucide icons
-
-**Backend:**
-
-- Next.js API Routes (Server Components)
-- PostgreSQL 17 (self-hosted with connection pooling)
-- bcrypt password hashing (14 rounds)
-- JWT authentication (jose library)
-- Nodemailer (SMTP email service)
-
-**Infrastructure:**
-
-- Docker + Docker Compose (4 services)
-- Node.js 20 Alpine (production)
-- Automated backups (pg_dump daily)
-- 15+ PostgreSQL indexes
-
-**Testing:**
-
-- Jest 29 (unit/integration)
-- Playwright (E2E)
-- Testing Library (components)
-- 454 tests, 99.7% pass rate
-
-**Security:**
-
-- bcrypt password hashing (14 rounds)
-- JWT tokens (httpOnly cookies)
-- CSRF protection (dual token)
-- XSS sanitization
-- SQL injection prevention (parameterized queries)
-- Rate limiting (in-memory, Redis-ready for production)
-
----
-
-## Project Stats
-
-```
- Total Test Suites: 17
- Passing Tests: 453/454 (99.7%)
- Code Coverage: 70%+
- API Response Time: ~120ms (average)
- Database Tables: 10 (all with RLS)
- Security Tests: 29 (critical)
- Total Lines of Code: ~25,000+
- Docker Image Size: ~150MB (production)
 ```
 
 ---
 
-## Testing
-
-CampusConnect has **100% test coverage** across all categories:
-
-```bash
-# Run all tests (454 tests)
-npm test
-
-# Run with coverage report
-npm run test:coverage
-
-# Run E2E tests (7 specs)
-npm run test:e2e
-
-# Run specific category
-npm test -- tests/security     # Security tests
-npm test -- tests/api          # API tests
-npm test -- tests/smoke        # Smoke tests
-```
-
-**Test Categories:**
-
-- Unit Testing (120+ tests)
-- Integration Testing (12 tests)
-- API Testing (17 tests)
-- E2E Testing (7 specs)
-- Performance Testing (20 tests)
-- Security Testing (29 tests)
-- Regression Testing (40+ tests)
-- UAT Testing (53 tests)
-- Smoke Testing (29 tests)
-- Database Testing (29 tests)
-
-[Read Full Testing Guide →](docs/TESTING_FRAMEWORK.md)
-
----
-
-## Docker Deployment
-
-### Quick Deploy (1 minute)
-
-**Windows (PowerShell):**
-
-```powershell
-.\docker.ps1 build
-.\docker.ps1 start
-.\docker.ps1 health
-```
-
-**Linux/macOS:**
-
-```bash
-docker-compose up -d
-docker-compose logs -f
-curl http://localhost:3000/api/health
-```
-
-[Read Full Docker Guide →](docs/DOCKER_SETUP.md)
-
----
-
-## Project Structure
+## Architecture
 
 ```
-campus-connect/
-├── app/                          # Next.js App Router
-│   ├── (dashboard)/              # Authenticated routes
-│   │   ├── dashboard/            # Main dashboard
-│   │   ├── resources/            # Study materials
-│   │   ├── assignments/          # Task tracker
-│   │   ├── lost-and-found/       # Lost items
-│   │   ├── feedback/             # Bug reports
-│   │   ├── admin/                # Admin panel (role-protected)
-│   │   └── profile/              # User profile
-│   ├── api/                      # API routes (25+ endpoints)
-│   └── auth/                     # Auth pages (login, signup)
-├── components/                   # React components
-│   ├── ui/                       # shadcn/ui primitives
-│   ├── dashboard/                # Dashboard components
-│   └── [feature]/                # Feature-specific components
-├── lib/                          # Utilities & helpers
-│   ├── database/
-│   │   └── client.ts             # PostgreSQL pool (pg library)
-│   ├── auth/
-│   │   ├── self-hosted.ts        # bcrypt + JWT authentication
-│   │   ├── middleware.ts         # Session management
-│   │   ├── server.ts             # Server-side auth helpers
-│   │   └── client.ts             # Client-side auth helpers
-│   ├── email/
-│   │   └── service.ts            # SMTP email (nodemailer)
-│   ├── cache.ts                  # Caching (unstable_cache)
-│   ├── authorization.ts          # RBAC + ownership checks
-│   ├── validation.ts             # Zod schemas
-│   ├── sanitize.ts               # XSS protection
-│   └── rate-limit.ts             # Rate limiting
-├── tests/                        # 454 tests
-│   ├── api/                      # API tests
-│   ├── components/               # Component tests
-│   ├── e2e/                      # Playwright tests
-│   ├── security/                 # Security tests (critical)
-│   └── [category]/               # Other test categories
-├── database/
-│   ├── init/                     # SQL initialization scripts (7 files)
-│   └── backups/                  # Automated backup storage
-├── scripts/                      # Automation scripts
-│   ├── backup-service.js         # Automated daily backups
-│   ├── manual-backup.sh          # Manual backup trigger
-│   ├── restore-backup.sh         # Restore from backup
-│   ├── generate-secrets.sh       # Generate secure secrets
-│   └── cron-service.js           # Scheduled tasks
-├── docs/                         # Documentation
-│   ├── PROJECT_OVERVIEW.md
-│   ├── ARCHITECTURE.md
-│   ├── TECHNOLOGY_STACK.md
-│   ├── GETTING_STARTED.md
-│   ├── DOCKER_SETUP.md
-│   ├── TESTING_FRAMEWORK.md
-│   ├── LOAD_TESTING_PERFORMANCE.md
-│   ├── API_DOCUMENTATION.md
-│   └── SECURITY_FEATURES.md
-├── .env.local                    # Environment variables (create this)
-├── docker-compose.yml            # Production deployment
-├── Dockerfile                    # Production image
-└── package.json                  # Dependencies
+┌──────────────────────────────────────────────────┐
+│                Docker Compose Stack              │
+│                                                  │
+│  ┌──────────────────┐   ┌──────────────────────┐ │
+│  │  Next.js App     │   │   PostgreSQL 17       │ │
+│  │  (port 3000)     │◄─►│   (port 5432)        │ │
+│  └──────────────────┘   └──────────────────────┘ │
+│  ┌──────────────────┐   ┌──────────────────────┐ │
+│  │  Cron Service    │   │   Backup Service      │ │
+│  │  (cleanup tasks) │   │   (daily pg_dump)    │ │
+│  └──────────────────┘   └──────────────────────┘ │
+└──────────────────────────────────────────────────┘
 ```
 
----
-
-## Security Highlights
-
-- **bcrypt password hashing** (14 rounds)
-- **JWT authentication** (httpOnly cookies, 30-day expiry)
-- **Session tracking** (IP address + user agent)
-- **CSRF protection** with dual token system
-- **XSS sanitization** for all user inputs (10 attack vectors tested)
-- **SQL injection prevention** via parameterized queries
-- **Rate limiting** (100 req/min general, 5 req/15min auth)
-- **File upload validation** (type whitelist, 50MB limit)
-- **Security headers** (X-Frame-Options, CSP, etc.)
-- **Input validation** with Zod schemas
-
-[Read Full Security Guide →](docs/SECURITY_FEATURES.md)
-
----
-
-## Performance Metrics
-
-| Metric                   | Target | Actual | Status |
-| ------------------------ | ------ | ------ | ------ |
-| Time to Interactive      | <3s    | ~2.5s  | PASS   |
-| First Contentful Paint   | <1.5s  | ~1.2s  | PASS   |
-| Largest Contentful Paint | <2.5s  | ~2.0s  | PASS   |
-| Cumulative Layout Shift  | <0.1   | ~0.05  | PASS   |
-| API Response Time        | <200ms | ~120ms | PASS   |
-| Database Query Time      | <50ms  | ~30ms  | PASS   |
-
-**Optimizations:**
-
-- 15+ database indexes
-- Aggressive caching (60s - 600s)
-- Code splitting
-- Image optimization
-- Server Components
-
-[Read Performance Guide →](docs/LOAD_TESTING_PERFORMANCE.md)
+- **Frontend**: Next.js 16 App Router, React 18, Tailwind CSS v4, shadcn/ui
+- **Backend**: Next.js API Routes, PostgreSQL 17 via `pg` driver (direct queries, no ORM)
+- **Auth**: Self-hosted JWT sessions + Argon2id password hashing — no Supabase Auth
+- **Storage**: Supabase Storage for file uploads
+- **Database**: PostgreSQL 17 with RLS policies, 35+ indexes, GIN full-text search
 
 ---
 
 ## Database Schema
 
-**10 Tables with Row Level Security:**
-
-| Table           | Purpose                                    | RLS Enabled |
-| --------------- | ------------------------------------------ | ----------- |
-| `profiles`      | User metadata (extends auth.users)         | YES         |
-| `resources`     | Study materials (notes, past papers, etc.) | YES         |
-| `ratings`       | Resource reviews (1-5 stars)               | YES         |
-| `assignments`   | Personal task tracker                      | YES         |
-| `feedback`      | Bug reports & feature requests             | YES         |
-| `lost_items`    | Lost/found item posts                      | YES         |
-| `claims`        | Claims on lost items                       | YES         |
-| `item_messages` | Direct messaging for claims                | YES         |
-
-**15+ Performance Indexes** including composite indexes for common filter combinations.
-
-[View Full Schema →](scripts/)
+| Table                       | Purpose                                        |
+| --------------------------- | ---------------------------------------------- |
+| `auth.users`                | User credentials and confirmation tokens       |
+| `auth.sessions`             | Active JWT sessions with 30-day sliding window |
+| `public.profiles`           | User profile data and roles                    |
+| `public.resources`          | Study material uploads                         |
+| `public.assignments`        | Personal assignment tracker entries            |
+| `public.lost_items`         | Lost & found posts                             |
+| `public.claims`             | Claims submitted on lost items                 |
+| `public.item_messages`      | Messaging thread per lost item                 |
+| `public.feedback`           | User feedback submissions                      |
+| `public.ratings`            | Resource star ratings                          |
+| `public.security_audit_log` | Auth and CSRF security event log               |
+| `public.lost_items_archive` | Expired item archive (DB-internal)             |
 
 ---
 
-## API Reference
+## Security
 
-**25+ RESTful Endpoints:**
+- **Argon2id** password hashing (m=64 MiB, t=3 iterations, p=4 parallelism)
+- **JWT** sessions stored server-side in httpOnly cookies with 30-day sliding expiry
+- **CSRF** double-submit cookie protection on all mutating endpoints
+- **Rate limiting** on authentication endpoints (sign-in, sign-up, password reset)
+- **Input sanitization** and Zod schema validation on all API routes
+- **PostgreSQL RLS** policies on all user-data tables
+- **Security audit log** — login success/failure and CSRF violations persisted
+- **Email confirmation** required before first login
 
-- **Auth:** Login, Signup, Logout, Password Reset
-- **Resources:** CRUD, Ratings, Download tracking
-- **Assignments:** CRUD, Status management
-- **Lost & Found:** Items, Claims, Messages
-- **Feedback:** Submit, List, Admin actions
-- **Profiles:** View, Update
+---
 
-**Features:**
+## Docker Services
 
-- JWT authentication (HTTP-only cookies)
-- Rate limiting (100-10 req/min by endpoint)
-- CSRF protection (X-CSRF-Token header)
-- Pagination support
-- Filtering & sorting
-- Full-text search
-
-[Read API Documentation →](docs/API_DOCUMENTATION.md)
+| Service                | Image                                   | Purpose                 |
+| ---------------------- | --------------------------------------- | ----------------------- |
+| `campusconnect-app`    | `campusconnect:latest` (node:22-alpine) | Next.js web application |
+| `campusconnect-db`     | `postgres:17-alpine`                    | PostgreSQL database     |
+| `campus_cron`          | `campus-cron` (node:22-alpine)          | Scheduled cleanup tasks |
+| `campusconnect-backup` | `campus-backup` (node:22-alpine)        | Daily `pg_dump` backups |
 
 ---
 
 ## Environment Variables
 
-Create `.env` from template and configure:
-
-```bash
-cp .env.template .env
-bash scripts/generate-secrets.sh
-```
-
-Required variables:
+Key variables required in `.env`:
 
 ```env
-# Application
-APP_URL=https://campus.example.edu
-
 # Database
 DB_HOST=postgres
 DB_PORT=5432
 DB_NAME=campusconnect
 DB_USER=campusconnect
-DB_PASSWORD=<generated>
+DB_PASSWORD=<strong-password>
 
-# Authentication
-JWT_SECRET=<generated>
+# Auth
+JWT_SECRET=<64-char-random-string>
 JWT_EXPIRY=30d
+SESSION_COOKIE_NAME=campusconnect_session
+SESSION_COOKIE_SECURE=true
+SESSION_COOKIE_SAMESITE=lax
 
-# Email/SMTP
+# Email
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
-SMTP_USER=notifications@example.edu
-SMTP_PASS=<your-app-password>
-SMTP_FROM="CampusConnect <notifications@example.edu>"
-
-# Security
-CRON_SECRET=<generated>
+SMTP_USER=your@email.com
+SMTP_PASS=your-app-password
+SMTP_FROM="CampusConnect <your@email.com>"
 EMAIL_CONFIRMATION_REQUIRED=true
+
+# Supabase Storage (file uploads only — no Supabase Auth)
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+
+# Cron
+CRON_SECRET=<random-secret>
 ```
 
----
-
-## Contributing
-
-We welcome contributions! Please follow these steps:
-
-1. **Fork** the repository
-2. **Create** a feature branch (`git checkout -b feature/AmazingFeature`)
-3. **Run tests** (`npm test`) - ensure all pass
-4. **Commit** changes (`git commit -m 'Add AmazingFeature'`)
-5. **Push** to branch (`git push origin feature/AmazingFeature`)
-6. **Open** a Pull Request
-
-**Before submitting:**
-
-- All tests pass (`npm test`)
-- Code passes linting (`npm run lint`)
-- TypeScript compiles (`npx tsc --noEmit`)
-- New features have tests
-- Documentation updated (if applicable)
+See `.env.template` for the full production reference.
 
 ---
 
-## Acknowledgments
+## Documentation
 
-- [Next.js](https://nextjs.org/) - React framework
-- [PostgreSQL](https://www.postgresql.org/) - Database
-- [shadcn/ui](https://ui.shadcn.com/) - UI components
-- [Tailwind CSS](https://tailwindcss.com/) - CSS framework
-- [Nodemailer](https://nodemailer.com/) - Email service
-- [bcrypt](https://www.npmjs.com/package/bcrypt) - Password hashing
+| Document                                       | Description                     |
+| ---------------------------------------------- | ------------------------------- |
+| [Getting Started](docs/GETTING_STARTED.md)     | Local development setup         |
+| [Architecture](docs/ARCHITECTURE.md)           | System design and data flow     |
+| [API Documentation](docs/API_DOCUMENTATION.md) | All API endpoints               |
+| [Features](docs/FEATURES.md)                   | Feature descriptions            |
+| [Security](docs/SECURITY.md)                   | Security implementation details |
+| [Docker Guide](docs/DOCKER_GUIDE.md)           | Docker setup and management     |
+| [Deployment](README_DEPLOYMENT.md)             | Production deployment guide     |
+| [Troubleshooting](TROUBLESHOOTING.md)          | Common issues and fixes         |
 
-Built for educational institutions with data sovereignty and cost-effectiveness in mind.

@@ -1,582 +1,239 @@
-# CampusConnect - On-Premises Deployment Guide
+# CampusConnect — Production Deployment Guide
 
-**self-hosted college management system**
+Self-hosted college management system — no cloud dependencies for auth.
 
 [![Docker](https://img.shields.io/badge/Docker-Ready-blue)](https://www.docker.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-blue)](https://www.postgresql.org/)
-[![Next.js](https://img.shields.io/badge/Next.js-15-black)](https://nextjs.org/)
-[![License](https://img.shields.io/badge/License-Proprietary-red)]()
+[![Node.js](https://img.shields.io/badge/Node.js-22-green)](https://nodejs.org/)
 
 ---
 
-## 🎯 What is CampusConnect?
+## Prerequisites
 
-CampusConnect is a complete college management platform designed for **on-premises deployment** at educational institutions. Each college gets a fully isolated instance with zero external dependencies.
-
-### Key Features
-
-- 📚 **Resource Library** - Study materials, notes, PYQs
-- 📝 **Assignment Tracker** - Personal task management
-- 🔍 **Lost & Found** - Campus-wide lost item marketplace
-- 💬 **Feedback System** - Bug reports and feature requests
-- ⭐ **Ratings & Reviews** - Community-driven quality control
-- 👥 **User Management** - Role-based access control
-- 🔐 **Self-hosted Auth** - No external authentication dependencies
-- 💾 **Automated Backups** - Daily database backups with retention
-- 🔒 **SSL/TLS Support** - Built-in HTTPS with Let's Encrypt
-- 📊 **Admin Dashboard** - Complete system monitoring and configuration
+| Requirement    | Version                                         |
+| -------------- | ----------------------------------------------- |
+| Docker Engine  | 24+                                             |
+| Docker Compose | v2.x (plugin, not standalone)                   |
+| RAM            | 2 GB minimum, 4 GB recommended                  |
+| Disk           | 10 GB minimum                                   |
+| OS             | Linux (Ubuntu 22.04+), macOS, Windows with WSL2 |
 
 ---
 
-## 🏗️ Architecture
-
-```
-┌─────────────────────────────────────────┐
-│ Nginx Reverse Proxy │
-│ (SSL/TLS Termination) │
-└────────────┬────────────────────────────┘
- │
-┌────────────▼────────────────────────────┐
-│ CampusConnect Application │
-│ (Next.js + Node.js) │
-└────────────┬────────────────────────────┘
- │
-┌────────────▼────────────────────────────┐
-│ PostgreSQL Database │
-│ (Persistent Volume Storage) │
-└──────────────────────────────────────────┘
-
-Background Services:
-- Cron Service (Lost & Found cleanup)
-- Backup Service (Automated backups)
-- Certbot (SSL certificate renewal)
-```
-
----
-
-## 📋 System Requirements
-
-### Minimum Requirements (Small College < 1000 users)
-
-- **CPU**: 2 cores
-- **RAM**: 4 GB
-- **Disk**: 50 GB SSD
-- **OS**: Ubuntu 20.04+ / Debian 11+ / RHEL 8+ / Windows Server 2019+
-- **Network**: Static IP or domain name
-
-### Recommended Requirements (Medium College 1000-5000 users)
-
-- **CPU**: 4 cores
-- **RAM**: 8 GB
-- **Disk**: 100 GB SSD
-- **OS**: Ubuntu 22.04 LTS
-- **Network**: Static IP with dedicated domain
-
-### Large Deployment (5000+ users)
-
-- **CPU**: 8+ cores
-- **RAM**: 16+ GB
-- **Disk**: 200+ GB NVMe SSD
-- **OS**: Ubuntu 22.04 LTS
-- **Network**: Load balancer + multiple app instances
-
-### Software Dependencies
-
-- Docker Engine 20.10+
-- Docker Compose 2.0+
-- Git (for updates)
-- OpenSSL (for certificate generation)
-
----
-
-## 🚀 Quick Start (One-Command Installation)
-
-### 1. Clone the Repository
+## 1. Clone and Configure
 
 ```bash
-git clone https://github.com/yourorg/campusconnect.git
-cd campusconnect
-```
-
-### 2. Run the Installer
-
-```bash
-./install.sh
-```
-
-The installer will:
-
-- ✅ Check prerequisites (Docker, Docker Compose)
-- ✅ Generate secure random secrets
-- ✅ Prompt for college information
-- ✅ Configure SMTP for email
-- ✅ Set up SSL/TLS certificates
-- ✅ Build and start all services
-- ✅ Create admin user
-
-### 3. Access the Application
-
-```
-https://your-college-domain.edu
-
-Admin Login:
-Email: (from installation)
-Password: (check .env file for ADMIN_PASSWORD)
-```
-
-⚠️ **IMPORTANT**: Change the admin password immediately after first login!
-
----
-
-## 🔧 Manual Installation
-
-If the automated installer doesn't work, follow these steps:
-
-### Step 1: Install Docker & Docker Compose
-
-**Ubuntu/Debian:**
-
-```bash
-curl -fsSL https://get.docker.com -o get-docker.sh
-sudo sh get-docker.sh
-sudo apt-get install docker-compose-plugin
-```
-
-**RHEL/CentOS:**
-
-```bash
-sudo yum install -y yum-utils
-sudo yum-config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
-sudo yum install docker-ce docker-ce-cli containerd.io docker-compose-plugin
-sudo systemctl start docker
-```
-
-### Step 2: Generate Secrets
-
-```bash
-./scripts/generate-secrets.sh
-# Copy the output to a secure location
-```
-
-### Step 3: Create Configuration File
-
-```bash
+git clone <repo-url>
+cd campus
 cp .env.template .env
-nano .env # Edit with your values
 ```
 
-**Required Changes in .env:**
+Edit `.env` — every value marked `<change-me>` must be replaced:
 
-- `DB_PASSWORD` - Database password (from generate-secrets.sh)
-- `JWT_SECRET` - JWT signing secret (from generate-secrets.sh)
-- `ADMIN_PASSWORD` - Initial admin password
-- `ADMIN_EMAIL` - Admin email address
-- `COLLEGE_NAME` - Your college name
-- `COLLEGE_DOMAIN` - Your domain (e.g., campus.college.edu)
-- `SMTP_*` - Email server configuration
+```env
+# Database
+DB_HOST=postgres
+DB_PORT=5432
+DB_NAME=campusconnect
+DB_USER=campusconnect
+DB_PASSWORD=<generate: openssl rand -base64 32>
 
-### Step 4: Set Up SSL Certificate
+# Auth
+JWT_SECRET=<generate: openssl rand -base64 64>
+JWT_EXPIRY=30d
+SESSION_COOKIE_NAME=campusconnect_session
+SESSION_COOKIE_SECURE=true
+SESSION_COOKIE_SAMESITE=lax
 
-**Option A: Let's Encrypt (Recommended for production)**
-
-```bash
-./scripts/setup-ssl.sh your-domain.edu admin@college.edu
-```
-
-**Option B: Self-Signed (For testing only)**
-
-```bash
-./scripts/setup-ssl.sh localhost
-```
-
-### Step 5: Build and Start Services
-
-```bash
-docker-compose build
-docker-compose up -d
-```
-
-### Step 6: Verify Installation
-
-```bash
-# Check services are running
-docker-compose ps
-
-# View logs
-docker-compose logs -f
-
-# Test database connection
-docker exec -it campusconnect-db psql -U campusconnect -d campusconnect -c "SELECT COUNT(*) FROM profiles;"
-```
-
----
-
-## 📧 SMTP Configuration
-
-CampusConnect requires SMTP for:
-
-- Email confirmation during signup
-- Password reset emails
-- Admin notifications
-
-### Gmail Setup (Easiest)
-
-1. Enable 2-Factor Authentication on your Google account
-2. Go to https://myaccount.google.com/apppasswords
-3. Create an app password for "Mail"
-4. Use these settings in `.env`:
-
-```bash
+# Email (required for registration)
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
-SMTP_USER=your-email@gmail.com
-SMTP_PASS=<16-character-app-password>
-```
+SMTP_USER=your@email.com
+SMTP_PASS=your-gmail-app-password
+SMTP_FROM="CampusConnect <your@email.com>"
+EMAIL_CONFIRMATION_REQUIRED=true
 
-### Office 365 Setup
+# Supabase Storage (file uploads only — not used for auth)
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 
-```bash
-SMTP_HOST=smtp.office365.com
-SMTP_PORT=587
-SMTP_USER=notifications@college.edu
-SMTP_PASS=<your-password>
-```
+# Application
+APP_URL=https://your-domain.edu
+NODE_ENV=production
 
-### SendGrid Setup (Recommended for high volume)
-
-```bash
-SMTP_HOST=smtp.sendgrid.net
-SMTP_PORT=587
-SMTP_USER=apikey
-SMTP_PASS=<your-sendgrid-api-key>
-```
-
-### Test SMTP Configuration
-
-```bash
-docker exec -it campusconnect-app node -e "
-const nodemailer = require('nodemailer');
-const transport = nodemailer.createTransport({
- host: process.env.SMTP_HOST,
- port: process.env.SMTP_PORT,
- auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
-});
-transport.verify().then(() => console.log('✅ SMTP working')).catch(console.error);
-"
+# Cron
+CRON_SECRET=<generate: openssl rand -base64 32>
 ```
 
 ---
 
-## 🔐 Security Best Practices
-
-### 1. Change Default Passwords
+## 2. Build and Start
 
 ```bash
-# Generate new secure passwords
-./scripts/generate-secrets.sh
-
-# Update .env file with new values
-nano .env
-
-# Restart services
-docker-compose restart
+docker compose build --no-cache
+docker compose up -d
 ```
 
-### 2. Enable Firewall
+This starts four containers:
 
-```bash
-# Ubuntu/Debian
-sudo ufw allow 80/tcp
-sudo ufw allow 443/tcp
-sudo ufw allow 22/tcp # SSH only from trusted IPs
-sudo ufw enable
+| Container              | Purpose             | Port            |
+| ---------------------- | ------------------- | --------------- |
+| `campusconnect-db`     | PostgreSQL 17       | 5432 (internal) |
+| `campusconnect-app`    | Next.js application | 3000            |
+| `campus_cron`          | Cleanup scheduler   | —               |
+| `campusconnect-backup` | Daily `pg_dump`     | —               |
 
-# RHEL/CentOS
-sudo firewall-cmd --permanent --add-service=http
-sudo firewall-cmd --permanent --add-service=https
-sudo firewall-cmd --reload
-```
-
-### 3. Restrict Database Access
-
-Edit `docker-compose.yml`:
-
-```yaml
-postgres:
-  ports:
-  # - "5432:5432" # Comment this out - no external access
-```
-
-### 4. Regular Backups
-
-Backups run automatically at 3 AM daily. To verify:
-
-```bash
-# Check backup service logs
-docker logs campusconnect-backup -f
-
-# List backups
-ls -lh database/backups/
-
-# Test restore
-./scripts/restore-backup.sh database/backups/backup_<latest>.sql.gz
-```
-
-### 5. Keep Updated
-
-```bash
-# Pull latest changes
-git pull origin main
-
-# Run update script
-./update.sh
-```
+Database schema (all 7 init scripts) runs automatically on first start.
 
 ---
 
-## 🛠️ Operations
-
-### Daily Operations
-
-**View Logs:**
+## 3. Verify Healthy
 
 ```bash
-docker-compose logs -f # All services
-docker logs campusconnect-app -f # Application only
-docker logs campusconnect-db -f # Database only
-docker logs campusconnect-backup -f # Backup service
-```
-
-**Check Service Status:**
-
-```bash
-docker-compose ps
-docker stats # Resource usage
-```
-
-**Database Operations:**
-
-```bash
-# Connect to database
-docker exec -it campusconnect-db psql -U campusconnect -d campusconnect
-
-# View active users
-docker exec -it campusconnect-db psql -U campusconnect -d campusconnect -c "SELECT COUNT(*) FROM profiles;"
-
-# Check database size
-docker exec -it campusconnect-db psql -U campusconnect -d campusconnect -c "SELECT pg_size_pretty(pg_database_size('campusconnect'));"
-```
-
-### Backup & Restore
-
-**Manual Backup:**
-
-```bash
-./scripts/manual-backup.sh
-```
-
-**Restore from Backup:**
-
-```bash
-# List available backups
-ls -lh database/backups/
-
-# Restore specific backup
-./scripts/restore-backup.sh database/backups/backup_YYYYMMDD_HHMMSS.sql.gz
-```
-
-**Copy Backup to Remote Server:**
-
-```bash
-# Using SCP
-scp database/backups/backup_latest.sql.gz user@backup-server:/backups/
-
-# Using rsync
-rsync -avz database/backups/ user@backup-server:/backups/campusconnect/
-```
-
-### Starting & Stopping
-
-```bash
-# Start all services
-docker-compose up -d
-
-# Stop all services
-docker-compose down
-
-# Restart specific service
-docker-compose restart campusconnect-app
-
-# Rebuild after code changes
-docker-compose build campusconnect-app
-docker-compose up -d campusconnect-app
-```
-
----
-
-## 🐛 Troubleshooting
-
-### Service Won't Start
-
-```bash
-# Check logs
-docker-compose logs
-
-# Rebuild from scratch
-docker-compose down -v
-docker-compose build --no-cache
-docker-compose up -d
-```
-
-### Database Connection Errors
-
-```bash
-# Check database is healthy
-docker exec -it campusconnect-db pg_isready -U campusconnect
-
-# Check environment variables
-docker exec campusconnect-app env | grep DB_
-
-# Restart database
-docker-compose restart postgres
-```
-
-### Email Not Sending
-
-```bash
-# Test SMTP connection
-docker exec -it campusconnect-app node -e "console.log(process.env.SMTP_HOST, process.env.SMTP_PORT)"
-
-# Check SMTP logs
-docker logs campusconnect-app | grep -i smtp
-```
-
-### SSL Certificate Issues
-
-```bash
-# Check certificate validity
-openssl s_client -connect your-domain.edu:443 -servername your-domain.edu
-
-# Renew Let's Encrypt certificate
-docker-compose run --rm certbot renew
-
-# Restart nginx
-docker-compose restart nginx
-```
-
-### High Memory Usage
-
-```bash
-# Check resource usage
-docker stats
-
-# Adjust limits in docker-compose.yml
-# Then restart:
-docker-compose down
-docker-compose up -d
-```
-
----
-
-## 📊 Monitoring
-
-### Built-in Health Check
-
-```bash
-curl https://your-domain.edu/api/health
+docker compose ps
 ```
 
 Expected output:
 
-```json
-{
-  "status": "healthy",
-  "timestamp": "2026-07-01T12:00:00.000Z",
-  "services": {
-    "database": {
-      "status": "healthy",
-      "latency_ms": 5
-    },
-    "memory": {
-      "status": "healthy",
-      "usage_mb": 512
+```text
+campusconnect-db     Up (healthy)
+campusconnect-app    Up (healthy)
+campus_cron          Up
+campusconnect-backup Up
+```
+
+Health endpoint:
+
+```bash
+curl http://localhost:3000/api/health
+# {"status":"ok"}
+```
+
+---
+
+## 4. Create Admin User
+
+On first start the database seeds a default admin from `database/init/05_seed_admin.sql`.
+To promote an existing user to admin:
+
+```bash
+docker compose exec postgres psql -U campusconnect -d campusconnect \
+  -c "UPDATE profiles SET role = 'admin' WHERE email = 'your@email.com';"
+```
+
+---
+
+## 5. Reverse Proxy (Nginx)
+
+Place the app behind Nginx for HTTPS:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name campus.your-domain.edu;
+
+    ssl_certificate     /etc/letsencrypt/live/campus.your-domain.edu/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/campus.your-domain.edu/privkey.pem;
+
+    location / {
+        proxy_pass         http://localhost:3000;
+        proxy_http_version 1.1;
+        proxy_set_header   Upgrade $http_upgrade;
+        proxy_set_header   Connection 'upgrade';
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        proxy_cache_bypass $http_upgrade;
     }
-  }
+}
+
+server {
+    listen 80;
+    server_name campus.your-domain.edu;
+    return 301 https://$server_name$request_uri;
 }
 ```
 
-### Admin Dashboard
-
-Access at: `https://your-domain.edu/admin/monitoring`
-
-Features:
-
-- Real-time service status
-- Resource usage graphs
-- Active user count
-- Database size and growth
-- Recent errors log
-- Backup status
-
 ---
 
-## 🔄 Updating
+## 6. Backups
 
-### Minor Updates (Security patches, bug fixes)
+The backup service runs `pg_dump` daily at 03:00 (container time) and stores compressed `.sql.gz` files in `./database/backups/`.
+
+Retention: last 30 backups are kept, older ones are deleted automatically.
+
+Manual backup:
 
 ```bash
-./update.sh
+docker compose exec backup node scripts/backup-service.js --now
 ```
 
-### Major Updates (New features, breaking changes)
+Restore from backup:
 
-1. **Backup first:** `./scripts/manual-backup.sh`
-2. **Read changelog:** `cat CHANGELOG.md`
-3. **Pull changes:** `git pull origin main`
-4. **Run migrations:** Handled automatically on restart
-5. **Update:** `docker-compose build && docker-compose up -d`
-6. **Verify:** Check `/api/health` and test key features
+```bash
+gunzip -c database/backups/campusconnect_2026-07-23.sql.gz | \
+  docker compose exec -T postgres psql -U campusconnect -d campusconnect
+```
 
 ---
 
-## 📞 Support
+## 7. Updates
 
-### Getting Help
+```bash
+git pull
+docker compose build --no-cache
+docker compose up -d
+```
 
-- **Documentation:** See `docs/` folder
-- **GitHub Issues:** https://github.com/yourorg/campusconnect/issues
-- **Email Support:** support@campusconnect.com
-
-### Reporting Bugs
-
-Include:
-
-1. Docker and OS versions
-2. Relevant logs (`docker-compose logs`)
-3. Steps to reproduce
-4. Expected vs actual behavior
+The Postgres container only runs init scripts on a **fresh** data volume. Existing data is preserved across rebuilds.
 
 ---
 
-## 📄 License
+## 8. Stopping and Removing
 
-**Proprietary Software - All Rights Reserved**
+Stop without removing data:
 
-This software is licensed for on-premises deployment at educational institutions only. Contact us for licensing terms.
+```bash
+docker compose down
+```
 
----
+Full wipe (removes all data volumes):
 
-## 🎓 For College IT Teams
-
-Need help with deployment? We offer:
-
-- ✅ **Installation Support** - We'll help you get started
-- ✅ **Training** - Training sessions for IT staff
-- ✅ **Custom Configuration** - Tailored to your needs
-- ✅ **Priority Support** - 24/7 assistance for critical issues
-
-Contact: sales@campusconnect.com
+```bash
+docker compose down -v
+```
 
 ---
 
-**Made with ❤️ for educational institutions**
+## Common Production Checklist
+
+- [ ] All `<change-me>` values replaced in `.env`
+- [ ] `SESSION_COOKIE_SECURE=true` set
+- [ ] `NODE_ENV=production` set
+- [ ] `APP_URL` set to your actual domain
+- [ ] `EMAIL_CONFIRMATION_REQUIRED=true` set
+- [ ] Nginx or Caddy reverse proxy with TLS configured
+- [ ] `./database/backups/` directory exists and is writable
+- [ ] Firewall blocks port 5432 externally (Postgres must not be public)
+- [ ] Firewall blocks port 3000 externally (use reverse proxy only)
+
+---
+
+## Troubleshooting
+
+See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for common issues.
+
+Key commands:
+
+```bash
+# View logs
+docker compose logs -f campusconnect-app
+docker compose logs -f campusconnect-db
+
+# Restart a single service
+docker compose restart campusconnect-app
+
+# Connect to database
+docker compose exec postgres psql -U campusconnect -d campusconnect
+```
