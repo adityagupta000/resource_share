@@ -4,32 +4,26 @@
 
 # syntax=docker/dockerfile:1
 
-# Stage 1: Dependencies
-FROM node:20-alpine AS deps
+# Stage 1: Builder
+FROM node:22-alpine AS builder
 
 LABEL maintainer="campusconnect-team@example.com"
 LABEL version="2.0.0"
 LABEL description="CampusConnect - College Resource Management Platform"
-LABEL org.opencontainers.image.source="https://github.com/yourusername/campus-connect"
 
-# Install security updates and required dependencies
+# Build tools needed to compile argon2 native addon
 RUN apk add --no-cache \
     libc6-compat \
+    python3 \
+    make \
+    g++ \
     && apk upgrade --no-cache
 
 WORKDIR /app
 
-# Copy package files
-COPY package.json package-lock.json* ./
-
-# Install production dependencies with clean install
-RUN npm ci --only=production --ignore-scripts && \
-    npm cache clean --force
-
-# Stage 2: Builder
-FROM node:20-alpine AS builder
-
-WORKDIR /app
+# Tell node-gyp to use the headers already in the image instead of downloading them
+# (Alpine uses musl so node-gyp falls back to unofficial-builds.nodejs.org, which times out)
+ENV npm_config_nodedir=/usr/local
 
 # Copy package files
 COPY package.json package-lock.json* ./
@@ -48,7 +42,7 @@ ENV NODE_ENV=production
 RUN npm run build
 
 # Stage 3: Runner (Production Web App)
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 
 # Install runtime dependencies for healthcheck
 RUN apk add --no-cache \
@@ -105,13 +99,13 @@ ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["node", "server.js"]
 
 # Stage 4: Cron Service (Separate runtime target)
-FROM node:20-alpine AS cron
+FROM node:22-alpine AS cron
 
 WORKDIR /app
 
-# Install dependencies
+# cron-service.js only uses node-cron + pg (pure JS) — no native addons needed
 COPY package.json package-lock.json* ./
-RUN npm ci --only=production && npm cache clean --force
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
 # Copy cron script
 COPY scripts/cron-service.js ./scripts/
@@ -123,16 +117,16 @@ ENV NODE_ENV=production
 CMD ["node", "scripts/cron-service.js"]
 
 # Stage 5: Backup Service (Automated database backups)
-FROM node:20-alpine AS backup
+FROM node:22-alpine AS backup
 
 WORKDIR /app
 
 # Install PostgreSQL client for pg_dump
 RUN apk add --no-cache postgresql-client
 
-# Install Node.js dependencies
+# backup-service.js only uses node-cron + child_process/fs — no native addons needed
 COPY package.json package-lock.json* ./
-RUN npm ci --only=production && npm cache clean --force
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
 # Copy backup script
 COPY scripts/backup-service.js ./scripts/
