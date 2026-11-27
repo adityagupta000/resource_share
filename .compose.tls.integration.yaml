@@ -1,0 +1,9 @@
+services:
+  db:
+    environment:
+      DB_SSL: "true"
+    volumes:
+      - type: bind
+        source: ${PHASE03_TEST_TLS_DIR:?Set PHASE03_TEST_TLS_DIR to a disposable TLS fixture directory}
+        target: /run/campusconnect-db-server
+        read_only: true

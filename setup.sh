@@ -1,62 +1,49 @@
-#!/bin/bash
-set -e
+#!/bin/sh
+set -eu
 
-echo "=========================================="
-echo "  CampusConnect - Fresh Setup Script"
-echo "=========================================="
-echo ""
+env_file=${COMPOSE_ENV_FILE:-.env}
+if [ ! -f "$env_file" ]; then
+  echo "No local environment file found; generating one with unique credentials."
+  node scripts/generate-secrets.js --output-file "$env_file"
+fi
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+if [ -n "${COMPOSE_ENV_FILE:-}" ]; then
+  compose() {
+    docker compose --env-file "$COMPOSE_ENV_FILE" -f compose.yaml "$@"
+  }
+else
+  compose() {
+    docker compose -f compose.yaml "$@"
+  }
+fi
 
-echo -e "${YELLOW}[1/6]${NC} Stopping and removing existing containers..."
-docker-compose down -v --remove-orphans 2>/dev/null || true
+echo "Building and starting CampusConnect without removing existing data..."
+compose up -d --build
 
-echo -e "${YELLOW}[2/6]${NC} Removing old images..."
-docker rmi -f campusconnect:latest campus-cron:latest campus-backup:latest 2>/dev/null || true
+echo "Waiting for the database and application to become healthy..."
+attempt=0
+while [ "$attempt" -lt 90 ]; do
+  db_health=$(compose ps --format '{{.Health}}' db 2>/dev/null || true)
+  app_health=$(compose ps --format '{{.Health}}' app 2>/dev/null || true)
 
-echo -e "${YELLOW}[3/6]${NC} Building fresh images..."
-docker-compose build --no-cache
-
-echo -e "${YELLOW}[4/6]${NC} Starting services..."
-docker-compose up -d
-
-echo -e "${YELLOW}[5/6]${NC} Waiting for database to be ready..."
-for i in {1..30}; do
-  if docker exec campusconnect-db pg_isready -U campusconnect -d campusconnect > /dev/null 2>&1; then
-    echo -e "${GREEN}✓${NC} Database is ready!"
-    break
+  if [ "$db_health" = "healthy" ] && [ "$app_health" = "healthy" ]; then
+    echo "CampusConnect database and application are healthy."
+    compose ps
+    echo "Before student signup, provision the first administrator with:"
+    printf '  docker compose'
+    if [ -n "${COMPOSE_ENV_FILE:-}" ]; then
+      printf ' --env-file "%s"' "$COMPOSE_ENV_FILE"
+    fi
+    printf ' -f compose.yaml run --rm admin-provisioner\n'
+    exit 0
   fi
-  echo -n "."
-  sleep 1
+
+  attempt=$((attempt + 1))
+  printf '.'
+  sleep 2
 done
 
-echo ""
-echo -e "${YELLOW}[6/6]${NC} Verifying tables were created..."
-sleep 3
-
-TABLE_COUNT=$(docker exec campusconnect-db psql -U campusconnect -d campusconnect -t -c "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public';" 2>/dev/null | tr -d ' ' || echo "0")
-
-if [ "$TABLE_COUNT" -ge "8" ]; then
-  echo -e "${GREEN}✓${NC} Success! $TABLE_COUNT tables created"
-
-  echo ""
-  echo "=========================================="
-  echo -e "  ${GREEN}Setup Complete!${NC}"
-  echo "=========================================="
-  echo ""
-  echo "🚀 CampusConnect is running at:"
-  echo "   http://localhost:3000"
-  echo ""
-  echo "📊 Services:"
-  docker-compose ps
-else
-  echo -e "${RED}✗${NC} Error: Tables not created (found: $TABLE_COUNT)"
-  echo ""
-  echo "Checking database logs:"
-  docker logs campusconnect-db --tail 20
-  exit 1
-fi
+printf '\nCampusConnect did not become healthy before the timeout.\n' >&2
+compose ps >&2 || true
+compose logs --tail 50 db app >&2 || true
+exit 1

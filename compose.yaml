@@ -1,0 +1,170 @@
+name: campusconnect
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-campusconnect_demo}
+      POSTGRES_USER: ${DB_USER:-campusconnect}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?DB_APP_PASSWORD must be set}
+      DB_CRON_PASSWORD: ${DB_CRON_PASSWORD:?DB_CRON_PASSWORD must be set}
+      DB_BACKUP_PASSWORD: ${DB_BACKUP_PASSWORD:?DB_BACKUP_PASSWORD must be set}
+      DB_SSL: false
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+      - ./database/init:/run/campusconnect-migrations/init:ro
+      - ./database/migrations:/run/campusconnect-migrations/migrations:ro
+      - ./database/postgres-entrypoint.sh:/usr/local/bin/campusconnect-postgres-entrypoint.sh:ro
+    entrypoint: ["/bin/sh", "/usr/local/bin/campusconnect-postgres-entrypoint.sh"]
+    command: ["postgres"]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          pg_isready -U ${DB_USER:-campusconnect} -d ${DB_NAME:-campusconnect_demo}
+          && test "$(psql -U ${DB_USER:-campusconnect} -d ${DB_NAME:-campusconnect_demo}
+          -Atqc 'SELECT ready FROM public.campusconnect_migration_state WHERE id = true'
+          2>/dev/null)" = "t"
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [campusconnect]
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [campusconnect]
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: default
+    image: ${CAMPUSCONNECT_IMAGE:-campusconnect:latest}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-campusconnect_demo}
+      DB_USER: campusconnect_app_login
+      DB_APP_USER: campusconnect_app_login
+      DB_PASSWORD: ${DB_APP_PASSWORD:?DB_APP_PASSWORD must be set}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?DB_APP_PASSWORD must be set}
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
+      DB_SSL: false
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      JWT_EXPIRY: ${JWT_EXPIRY:-30d}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      SESSION_COOKIE_SAMESITE: ${SESSION_COOKIE_SAMESITE:-lax}
+      EMAIL_CONFIRMATION_REQUIRED: ${EMAIL_CONFIRMATION_REQUIRED:-true}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-CampusConnect Demo <demo@example.test>}
+      UPLOAD_STORAGE_DIR: /app/data/uploads
+    volumes:
+      - private_uploads:/app/data/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"require('http').get('http://127.0.0.1:3000/api/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    networks: [campusconnect]
+
+  admin-provisioner:
+    profiles: ["operations"]
+    image: ${CAMPUSCONNECT_IMAGE:-campusconnect:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    command: ["node", "scripts/seed-admin.js"]
+    environment:
+      NODE_ENV: production
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-campusconnect_demo}
+      DB_USER: ${DB_USER:-campusconnect}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-CampusConnect Administrator}
+    networks: [campusconnect]
+
+  cron:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: cron
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-campusconnect_demo}
+      DB_USER: campusconnect_cron_login
+      DB_PASSWORD: ${DB_CRON_PASSWORD:?DB_CRON_PASSWORD must be set}
+      UPLOAD_STORAGE_DIR: /app/data/uploads
+    volumes:
+      - private_uploads:/app/data/uploads
+    networks: [campusconnect]
+
+  backup:
+    profiles: ["operations"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: backup
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-campusconnect_demo}
+      DB_USER: campusconnect_backup_login
+      DB_PASSWORD: ${DB_BACKUP_PASSWORD:?DB_BACKUP_PASSWORD must be set}
+      BACKUP_DIR: /backups
+      UPLOAD_STORAGE_DIR: /app/data/uploads
+    volumes:
+      - private_uploads:/app/data/uploads:ro
+      - backups:/backups
+    networks: [campusconnect]
+
+volumes:
+  postgres_data:
+  private_uploads:
+  backups:
+
+networks:
+  campusconnect:

@@ -1,73 +1,53 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal
 
-echo ==========================================
-echo   CampusConnect - Fresh Setup Script
-echo ==========================================
-echo.
+set "SETUP_ENV_FILE=.env"
+if defined COMPOSE_ENV_FILE set "SETUP_ENV_FILE=%COMPOSE_ENV_FILE%"
 
-echo [1/7] Stopping all containers...
-docker-compose down 2>nul
+if not exist "%SETUP_ENV_FILE%" (
+  echo No local environment file found; generating one with unique credentials.
+  node scripts\generate-secrets.js --output-file "%SETUP_ENV_FILE%"
+  if errorlevel 1 goto setup_failed
+)
 
-echo [2/7] Removing Docker volumes...
-docker volume rm campusconnect_postgres_data 2>nul
-docker volume rm campusconnect_certbot_data 2>nul
-docker-compose down -v --remove-orphans 2>nul
+set "COMPOSE_ENV_ARGS="
+if defined COMPOSE_ENV_FILE set COMPOSE_ENV_ARGS=--env-file "%COMPOSE_ENV_FILE%"
 
-echo [3/7] Removing old images...
-docker rmi -f campusconnect:latest campus-cron:latest campus-backup:latest 2>nul
+echo Building and starting CampusConnect without removing existing data...
+docker compose %COMPOSE_ENV_ARGS% -f compose.yaml up -d --build
+if errorlevel 1 goto setup_failed
 
-echo [4/7] Building fresh images...
-docker-compose build --no-cache
+echo Waiting for the database and application to become healthy...
+set "ATTEMPT=0"
 
-echo [5/7] Starting services...
-docker-compose up -d
-
-echo [6/7] Waiting for database to be ready...
-set COUNT=0
 :wait_loop
-docker exec campusconnect-db pg_isready -U campusconnect -d campusconnect >nul 2>&1
-if %errorlevel% equ 0 goto db_ready
-set /a COUNT+=1
-if %COUNT% gtr 30 goto db_timeout
-echo|set /p=.
-timeout /t 1 /nobreak >nul
+set "DB_HEALTH="
+set "APP_HEALTH="
+for /f "delims=" %%H in ('docker compose %COMPOSE_ENV_ARGS% -f compose.yaml ps --format "{{.Health}}" db 2^>nul') do set "DB_HEALTH=%%H"
+for /f "delims=" %%H in ('docker compose %COMPOSE_ENV_ARGS% -f compose.yaml ps --format "{{.Health}}" app 2^>nul') do set "APP_HEALTH=%%H"
+
+if "%DB_HEALTH%"=="healthy" if "%APP_HEALTH%"=="healthy" goto setup_ready
+
+set /a ATTEMPT+=1
+if %ATTEMPT% geq 90 goto setup_timeout
+echo Waiting... (%ATTEMPT%/90)
+ping 127.0.0.1 -n 3 >nul
 goto wait_loop
 
-:db_ready
-echo.
-echo Database is ready!
+:setup_ready
+echo CampusConnect database and application are healthy.
+docker compose %COMPOSE_ENV_ARGS% -f compose.yaml ps
+if errorlevel 1 goto setup_failed
+echo Before student signup, provision the first administrator with:
+echo   docker compose %COMPOSE_ENV_ARGS% -f compose.yaml run --rm admin-provisioner
+exit /b 0
 
-echo [7/7] Verifying tables were created...
-ping 127.0.0.1 -n 4 >nul
-
-for /f %%i in ('docker exec campusconnect-db psql -U campusconnect -d campusconnect -t -c "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public';" 2^>nul') do set TABLE_COUNT=%%i
-
-if %TABLE_COUNT% geq 8 (
-    echo Success! %TABLE_COUNT% tables created
-    echo.
-    echo ==========================================
-    echo   Setup Complete!
-    echo ==========================================
-    echo.
-    echo CampusConnect is running at:
-    echo    http://localhost:3000
-    echo.
-    echo Services:
-    docker-compose ps
-) else (
-    echo Error: Tables not created ^(found: %TABLE_COUNT%^)
-    echo.
-    echo Checking database logs:
-    docker logs campusconnect-db --tail 20
-    exit /b 1
-)
-goto end
-
-:db_timeout
-echo.
-echo Error: Database did not become ready in time
-docker logs campusconnect-db --tail 20
+:setup_timeout
+echo CampusConnect did not become healthy before the timeout.
+docker compose %COMPOSE_ENV_ARGS% -f compose.yaml ps
+docker compose %COMPOSE_ENV_ARGS% -f compose.yaml logs --tail 50 db app
 exit /b 1
 
-:end
+:setup_failed
+echo Setup failed. Existing data and volumes were not removed.
+exit /b 1

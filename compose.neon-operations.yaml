@@ -1,0 +1,21 @@
+services:
+  db-operator:
+    image: postgres:17
+    entrypoint: ["/bin/sh", "/workspace/scripts/hosted-db-operator.sh"]
+    command: ["migrate"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env.neon.local}
+      DATABASE_DIRECT_URL: ${DATABASE_DIRECT_URL:?Set DATABASE_DIRECT_URL in .env.neon.local}
+      DB_OWNER: ${DB_OWNER:?Set DB_OWNER in .env.neon.local}
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:?Set DB_OWNER_PASSWORD in .env.neon.local}
+      POSTGRES_USER: ${DB_OWNER:?Set DB_OWNER in .env.neon.local}
+      DB_APP_USER: ${DB_APP_USER:-campusconnect_app_login}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?Set DB_APP_PASSWORD in .env.neon.local}
+      DB_CRON_USER: ${DB_CRON_USER:-campusconnect_cron_login}
+      DB_CRON_PASSWORD: ${DB_CRON_PASSWORD:?Set DB_CRON_PASSWORD in .env.neon.local}
+      DB_BACKUP_USER: ${DB_BACKUP_USER:-campusconnect_backup_login}
+      DB_BACKUP_PASSWORD: ${DB_BACKUP_PASSWORD:?Set DB_BACKUP_PASSWORD in .env.neon.local}
+    volumes:
+      - ./database:/workspace/database:ro
+      - ./scripts/hosted-db-operator.sh:/workspace/scripts/hosted-db-operator.sh:ro
+      - ./scripts/verify-hosted-role.sql:/workspace/scripts/verify-hosted-role.sql:ro

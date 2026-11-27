@@ -16,12 +16,22 @@ out/
 build/
 .swc/
 
-# Environment variables (keep .env.example for reference)
+# Environment files and local data
+.env
+.env.*
+!.env.template
 .env.local
 .env*.local
 .env.development.local
 .env.test.local
 .env.production.local
+/data/
+/public/uploads/
+/database/backups/
+/.tsupgrader/
+/tests/
+/docs/
+/interview-hosting-plan/
 
 # Testing
 coverage
