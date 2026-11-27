@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { DeleteConfirmationDialog } from "@/components/delete-confirmation-dialog";
 import { Search, Trash2, MapPin } from "lucide-react";
@@ -56,7 +56,7 @@ export function LostFoundManagement({ items }: LostFoundManagementProps) {
         toast.success("Item deleted successfully");
         router.refresh();
       }
-    } catch (error) {
+    } catch (_error) {
       toast.error("Failed to delete item");
     }
 
@@ -91,7 +91,7 @@ export function LostFoundManagement({ items }: LostFoundManagementProps) {
       <div className="relative">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
-          placeholder="Search items by title, description, or location..."
+          placeholder="Search the latest 50 items by title, description, or location..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="pl-10"
@@ -110,9 +110,12 @@ export function LostFoundManagement({ items }: LostFoundManagementProps) {
                 <div className="flex gap-4 flex-1">
                   {item.item_image_url && (
                     <div className="w-20 h-20 rounded-lg overflow-hidden bg-muted shrink-0">
-                      <img
+                      <Image
                         src={item.item_image_url}
                         alt={item.title}
+                        width={80}
+                        height={80}
+                        unoptimized
                         className="w-full h-full object-cover"
                       />
                     </div>
@@ -156,6 +159,7 @@ export function LostFoundManagement({ items }: LostFoundManagementProps) {
                   <Button
                     variant="outline"
                     size="sm"
+                    aria-label={`Delete ${item.title}`}
                     onClick={() => setDeleteDialogOpen(item.id)}
                     disabled={loading === item.id}
                     className="hover:bg-red-500/10 hover:border-red-500/50"

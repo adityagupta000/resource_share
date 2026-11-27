@@ -68,7 +68,7 @@ async function AdminContent() {
       ORDER BY f.created_at DESC
       LIMIT 50
     `),
-    query("SELECT * FROM assignments"),
+    query("SELECT COUNT(*) as count FROM assignments"),
     query(`
       SELECT li.*, p.name
       FROM lost_items li
@@ -105,18 +105,20 @@ async function AdminContent() {
     usersCountResult,
     resourcesCountResult,
     feedbackCountResult,
+    openFeedbackCountResult,
     lostItemsCountResult,
   ] = await Promise.all([
     query("SELECT COUNT(*) as count FROM profiles"),
     query("SELECT COUNT(*) as count FROM resources"),
     query("SELECT COUNT(*) as count FROM feedback"),
+    query("SELECT COUNT(*) as count FROM feedback WHERE status = 'open'"),
     query("SELECT COUNT(*) as count FROM lost_items"),
   ]);
 
   const users = usersResult.rows;
   const resources = resourcesResult.rows;
   const feedback = feedbackResult.rows;
-  const assignments = assignmentsResult.rows;
+  const assignmentsCount = parseInt(assignmentsResult.rows[0]?.count || "0");
   const lostItems = lostItemsResult.rows;
   const auditLogs = auditLogsResult.rows;
   const archivedItems = archivedItemsResult.rows;
@@ -126,8 +128,8 @@ async function AdminContent() {
     totalResources: parseInt(resourcesCountResult.rows[0]?.count || "0"),
     totalFeedback: parseInt(feedbackCountResult.rows[0]?.count || "0"),
     totalLostItems: parseInt(lostItemsCountResult.rows[0]?.count || "0"),
-    pendingFeedback: feedback.filter((f) => f.status === "open").length,
-    totalAssignments: assignments.length,
+    pendingFeedback: parseInt(openFeedbackCountResult.rows[0]?.count || "0"),
+    totalAssignments: assignmentsCount,
     usersDisplayed: users.length,
     resourcesDisplayed: resources.length,
     feedbackDisplayed: feedback.length,

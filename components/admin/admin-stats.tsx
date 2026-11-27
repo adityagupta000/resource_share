@@ -1,6 +1,5 @@
 import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Users, FileText, MessageSquare, CheckSquare, Package } from "lucide-react";
+import { Users, FileText, MessageSquare, Package } from "lucide-react";
 
 interface AdminStatsProps {
   stats: {

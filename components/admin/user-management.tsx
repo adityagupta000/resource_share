@@ -2,25 +2,16 @@
 
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { DeleteConfirmationDialog } from "@/components/delete-confirmation-dialog";
 import type { Profile } from "@/lib/types";
-import { Search, Trash2, Crown, Shield } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { toast } from "sonner";
-import { fetchWithCSRF } from "@/lib/csrf";
+import { Search, Crown, Shield } from "lucide-react";
 
 interface UserManagementProps {
   users: Profile[];
 }
 
 export function UserManagement({ users }: UserManagementProps) {
-  const router = useRouter();
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState<string | null>(null);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState<string | null>(null);
 
   const filteredUsers = users.filter(
     (user) =>
@@ -29,27 +20,6 @@ export function UserManagement({ users }: UserManagementProps) {
       user.roll_number?.toLowerCase().includes(search.toLowerCase()),
   );
 
-  const handleDeleteUser = async (userId: string) => {
-    setLoading(userId);
-
-    try {
-      const response = await fetchWithCSRF(`/api/admin/users/${userId}`, {
-        method: "DELETE",
-      });
-
-      if (!response.ok) {
-        toast.error("Failed to delete user");
-      } else {
-        toast.success("User deleted successfully");
-        router.refresh();
-      }
-    } catch (error) {
-      toast.error("Failed to delete user");
-    }
-
-    setLoading(null);
-    setDeleteDialogOpen(null);
-  };
   const getRoleBadgeColor = (role: string) => {
     const colors: Record<
       string,
@@ -81,7 +51,7 @@ export function UserManagement({ users }: UserManagementProps) {
       <div className="relative">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
-          placeholder="Search users by name, email, or roll number..."
+          placeholder="Search the latest 50 users by name, email, or roll number..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="pl-10"
@@ -122,26 +92,6 @@ export function UserManagement({ users }: UserManagementProps) {
                       </span>
                     )}
                   </div>
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setDeleteDialogOpen(user.id)}
-                    disabled={loading === user.id}
-                    className="hover:bg-red-500/10 hover:border-red-500/50"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                  <DeleteConfirmationDialog
-                    open={deleteDialogOpen === user.id}
-                    onOpenChange={(open) => !open && setDeleteDialogOpen(null)}
-                    title="Delete User"
-                    description="Are you sure you want to delete this user? This action is permanent and all their data will be removed from the system."
-                    itemName={user.name}
-                    isLoading={loading === user.id}
-                    onConfirm={() => handleDeleteUser(user.id)}
-                  />
                 </div>
               </div>
             </Card>

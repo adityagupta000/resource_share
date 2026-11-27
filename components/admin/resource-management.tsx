@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { DeleteConfirmationDialog } from "@/components/delete-confirmation-dialog";
 import type { Resource } from "@/lib/types";
@@ -13,7 +12,7 @@ import { toast } from "sonner";
 import { fetchWithCSRF } from "@/lib/csrf";
 
 interface ResourceManagementProps {
-  resources: Resource[];
+  resources: (Resource & { uploader_name?: string | null })[];
 }
 
 export function ResourceManagement({ resources }: ResourceManagementProps) {
@@ -42,7 +41,7 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
         toast.success("Resource deleted successfully");
         router.refresh();
       }
-    } catch (error) {
+    } catch (_error) {
       toast.error("Failed to delete resource");
     }
 
@@ -69,7 +68,7 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
         toast.success(verified ? "Resource verified" : "Verification removed");
         router.refresh();
       }
-    } catch (error) {
+    } catch (_error) {
       toast.error("Failed to update resource");
     }
 
@@ -108,7 +107,7 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
       <div className="relative">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
-          placeholder="Search resources by title or subject..."
+          placeholder="Search the latest 50 resources by title or subject..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="pl-10"
@@ -146,7 +145,7 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
                       Sem {resource.semester}
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      By: {resource.profiles?.name}
+                      By: {resource.uploader_name}
                     </span>
                   </div>
                 </div>
@@ -154,6 +153,7 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
                   <Button
                     variant="outline"
                     size="sm"
+                    aria-label={`${resource.verified ? "Remove verification from" : "Verify"} ${resource.title}`}
                     onClick={() =>
                       handleVerifyResource(resource.id, !resource.verified)
                     }
@@ -173,6 +173,7 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
                   <Button
                     variant="outline"
                     size="sm"
+                    aria-label={`Delete ${resource.title}`}
                     onClick={() => setDeleteDialogOpen(resource.id)}
                     disabled={loading === resource.id}
                     className="hover:bg-red-500/10 hover:border-red-500/50"

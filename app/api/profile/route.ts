@@ -5,12 +5,20 @@ import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag, revalidatePath } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
 import { query } from "@/lib/database/client";
+import { updateProfileSchema } from "@/lib/validation";
 
 // PATCH /api/profile - Update user profile (CSRF Protected)
 const handlePATCH = withCSRFProtection(async (request: NextRequest) => {
   return withAuth(async (userId, req) => {
     try {
-      const body = await req.json();
+      const parsed = updateProfileSchema.safeParse(await req.json());
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message || "Invalid profile" },
+          { status: 400 },
+        );
+      }
+      const body = parsed.data;
 
       // Build dynamic UPDATE query
       const fields: string[] = [];
@@ -67,6 +75,17 @@ const handlePATCH = withCSRFProtection(async (request: NextRequest) => {
       return NextResponse.json({ success: true, data: result.rows[0] });
     } catch (error) {
       console.error("[API] Profile update error:", error);
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "23505"
+      ) {
+        return NextResponse.json(
+          { error: "Roll number is already in use" },
+          { status: 409 },
+        );
+      }
       return NextResponse.json(
         { error: "Failed to update profile" },
         { status: 500 }

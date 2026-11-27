@@ -2,7 +2,6 @@
 
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { AlertCircle, Clock, LightbulbIcon, XCircle } from "lucide-react"
 import type { Feedback } from "@/lib/types"
 import { formatDistanceToNow } from "date-fns"
@@ -69,11 +68,6 @@ export function FeedbackList({ feedback, isAdmin }: FeedbackListProps) {
                 </div>
               </div>
 
-              {isAdmin && (
-                <Button variant="outline" size="sm" className="w-full sm:w-auto bg-transparent">
-                  Manage
-                </Button>
-              )}
             </div>
           </Card>
         )

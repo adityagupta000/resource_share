@@ -27,8 +27,8 @@ async function FeedbackContent({
 
   const isAdmin = profile?.role === "admin" || profile?.role === "moderator";
 
-  let sqlQuery;
-  let queryParams: any[] = [];
+  let sqlQuery: string;
+  const queryParams: unknown[] = [];
 
   if (isAdmin) {
     sqlQuery = `

@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { revalidateTag, revalidatePath } from "next/cache";
-import { CACHE_TAGS } from "@/lib/cache";
-import { requireAuth } from "@/lib/auth/middleware";
+import { revalidatePath } from "next/cache";
+import { requireAuth, UnauthorizedError } from "@/lib/auth/middleware";
+import { withCSRFProtection } from "@/lib/csrf.server";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     // Get the current user
-    const user = await requireAuth(request);
+    await requireAuth(request);
 
     // Revalidate paths that display profile data
     revalidatePath("/profile", "page");
@@ -16,9 +16,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Cache revalidation error:", error);
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401, headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
     return NextResponse.json(
       { error: "Failed to revalidate cache" },
       { status: 500 }
     );
   }
 }
+
+export const POST = withCSRFProtection(handlePOST);

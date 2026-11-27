@@ -11,10 +11,12 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Card } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { fetchWithCSRF } from "@/lib/csrf"
 
 export function FeedbackForm() {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [formData, setFormData] = useState({
     type: "feature",
     subject: "",
@@ -25,32 +27,33 @@ export function FeedbackForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
+    setError(null)
 
     try {
       const { user } = await getUser()
 
       if (!user) {
-        router.push("/auth/signin")
+        router.push("/auth/login")
         return
       }
 
-      const response = await fetch("/api/feedback", {
+      const response = await fetchWithCSRF("/api/feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          user_id: user.id,
           ...formData,
         }),
       })
 
       if (!response.ok) {
-        throw new Error("Failed to submit feedback")
+        const data = await response.json();
+        throw new Error(data.error || "Failed to submit feedback")
       }
 
       router.push("/feedback")
     } catch (error) {
       console.error("Error submitting feedback:", error)
-      alert("Failed to submit feedback. Please try again.")
+      setError(error instanceof Error ? error.message : "Failed to submit feedback")
     } finally {
       setLoading(false)
     }
@@ -115,6 +118,9 @@ export function FeedbackForm() {
         </div>
 
         <div className="flex gap-3">
+          {error && (
+            <p className="text-sm text-destructive" role="alert">{error}</p>
+          )}
           <Button type="submit" disabled={loading}>
             {loading ? "Submitting..." : "Submit Feedback"}
           </Button>
