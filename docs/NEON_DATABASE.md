@@ -1,0 +1,112 @@
+# Neon database operations
+
+This procedure is for the hosted Neon database only. Keep the existing local
+Docker Compose database workflow unchanged. Use a disposable Neon branch for
+Phase 2 checks; never point these commands at a branch containing data you need.
+
+## Connection settings
+
+Create `.env.neon.local` in the repository root. It is ignored by Git. Keep the
+file on this machine and do not send its contents in chat or commit it.
+This is the operator-only file; it contains the owner password and must never
+be supplied to the web process.
+
+Set these variables:
+
+- `DATABASE_URL`: the pooled Neon endpoint URL, without username or password.
+  Keep the pooler hostname containing `-pooler`; retain its database name and
+  `sslmode=require` query parameter. The app supplies `DB_APP_USER` and
+  `DB_APP_PASSWORD` separately and verifies the server certificate.
+- `DATABASE_DIRECT_URL`: the direct Neon endpoint URL, without username or
+  password. Use `sslmode=verify-full`.
+- `DB_OWNER` and `DB_OWNER_PASSWORD`: the Neon project owner role name and
+  password. These are for one-shot operator commands, never the web app.
+- `DB_APP_USER=campusconnect_app_login` and `DB_APP_PASSWORD`: restricted web
+  application login created by the migration. Role passwords must each be at
+  least 32 characters.
+- `DB_CRON_USER=campusconnect_cron_login` and `DB_CRON_PASSWORD`: cleanup
+  login created by the migration.
+- `DB_BACKUP_USER=campusconnect_backup_login` and `DB_BACKUP_PASSWORD`:
+  read-only backup login created by the migration.
+- `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and optionally `ADMIN_NAME`: credentials for
+  the one-shot first-admin provisioner. Do not reuse the Neon owner password.
+
+The pooled URL must not contain credentials: this prevents the Neon owner
+password from entering the web process. The web app connects through that pool
+endpoint using only the restricted application login. Migrations and operator
+scripts use the direct endpoint and provide the role credentials separately.
+The operator command also checks that the direct and pooled hostnames belong to
+the same Neon endpoint and branch before it connects.
+Node `pg` verifies certificates with `rejectUnauthorized: true`; the
+`psql`/`pg_dump` tools require `sslmode=verify-full` on the direct URL.
+
+For the local web login/session check, use a separate ignored
+`.env.neon-app.local` containing only `NODE_ENV`, `PORT`, `APP_URL`,
+`DATABASE_URL`, `DB_APP_USER`, `DB_APP_PASSWORD`, `JWT_SECRET`, `JWT_EXPIRY`,
+`SESSION_COOKIE_SECURE`, `SESSION_COOKIE_SAMESITE`, and
+`EMAIL_CONFIRMATION_REQUIRED`. Copy only the credential-free pooled endpoint
+and app-role password into this runtime file; never load `.env.neon.local`
+into the web process. The local test uses HTTP loopback and therefore a
+test-only `SESSION_COOKIE_SECURE=false`; it is not a hosted cookie setting.
+
+## Commands
+
+Run one operation at a time from the repository root, with Docker available:
+
+1. Apply the numbered initialization SQL and then pending forward migrations:
+
+   ```powershell
+   npm run db:migrate:neon
+   ```
+
+   The command uses `psql` from the official PostgreSQL container so repository
+   directives such as `\getenv`, `\if`, `\gexec`, and `\ir` execute unchanged.
+   It applies `database/init/01` through `08` in lexical order, then sorted
+   migration files except `*.down.sql`. The role migration sources
+   `database/init/09_runtime_roles.sql`. A filename is recorded only after its
+   SQL completes successfully; a completed file is skipped on a repeat run.
+   Readiness is set only after every forward migration succeeds.
+
+2. Verify the app, cleanup, and backup roles using actual role logins:
+
+   ```powershell
+   npm run db:verify:neon
+   ```
+
+   This checks role attributes, required grants, denied writes, the allowed
+   cleanup operation, and a direct schema-only dump using the read-only backup
+   role. It also checks the `auth.uid()` stub. The stub returns `NULL`; it does
+   not identify a web user.
+   Server-side application queries must continue to apply their own verified
+   user-ID filters. The current database role policies intentionally grant the
+   app role broad table access, so they are not a replacement for application
+   authorization.
+
+3. Provision the first administrator after migration:
+
+   ```powershell
+   npm run db:admin:neon
+   ```
+
+   The command connects directly as `DB_OWNER`, hashes the password with
+   Argon2id, and refuses to create/promote an administrator if an unrelated
+   account already exists. Re-running for the same admin makes no change.
+
+## Failure and repeat-run handling
+
+The migration command stops on the first `psql` error and leaves migration
+readiness false. Successful files are tracked in
+`public.campusconnect_schema_migrations`; the next run skips them and retries
+the first unrecorded file. Review the failing SQL and database state before
+retrying a failed forward migration.
+
+If initial schema bootstrap fails partway through, do not reset or reinitialize
+the project’s main branch. Recreate a fresh disposable branch, update the
+credential-free URLs in `.env.neon.local`, and run the migration there. Never
+delete or overwrite a branch containing data you need.
+
+The role checks intentionally test `auth.uid()` as `NULL` under the login roles.
+For the app role, a query filtered with `id = auth.uid()` therefore returns no
+rows; the server must use the authenticated user ID explicitly. The verifier
+also confirms that cleanup cannot update resources or read profiles, backup is
+read-only, and the app cannot change `profiles.role` or create database roles.

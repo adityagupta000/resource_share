@@ -28,6 +28,9 @@ yarn-error.log*
 # local env files
 .env*.local
 .env
+.env.*
+!.env.example
+!.env.template
 
 # vercel
 .vercel
@@ -45,11 +48,14 @@ next-env.d.ts
 # Database
 *.sql
 !database/init/*.sql
+!database/migrations/*.sql
+!scripts/verify-hosted-role.sql
 /database/backups/*.gz
 
 # Uploaded Files (local storage)
 /public/uploads/*
 !/public/uploads/.gitkeep
+/public/pdf.worker.min.mjs
 
 # IDE
 .vscode/
@@ -88,4 +94,4 @@ db_cluster-*.backup
 *.py
 *.pdf
 secret.txt
-Code_Export.pdf
+Campus_Code_Export.txt

@@ -9,27 +9,27 @@ CampusConnect is a full-stack monolith running in Docker Compose with clear sepa
 ```mermaid
 flowchart TD
     subgraph Browser["Browser"]
-        UI["React 18 · Next.js 16 · TypeScript<br/>Tailwind CSS v4 · shadcn/ui · Zod"]
+        UI["React 19 · Next.js 16 · TypeScript<br/>Tailwind CSS v4 · shadcn/ui · Zod"]
     end
 
     subgraph AppServer["Next.js Server — Node.js 22"]
-        MW["Middleware<br/>JWT validation · CSRF · Rate Limiting · Security Headers"]
+        MW["Proxy<br/>JWT precheck · CSRF tokens · Security Headers"]
         API["25+ API Route Handlers"]
         SC["Server Components · SSR Data Fetching"]
         MW --> API & SC
     end
 
     subgraph PG["PostgreSQL 17 — self-hosted Docker"]
-        DB["12 tables · 2 schemas: auth + public<br/>31 RLS policies · 55 indexes<br/>5 GIN full-text indexes · 14 triggers"]
+        DB["auth + public schemas<br/>User, application, and private-file data<br/>Indexes, row-level policies, and triggers"]
     end
 
-    subgraph FileStorage["Supabase Storage — file uploads only"]
-        FS["Study materials · Avatars · Feedback attachments"]
+    subgraph FileStorage["Private filesystem storage"]
+        FS["Private uploads · authenticated file routes"]
     end
 
     Browser -- "HTTP / HTTPS" --> AppServer
     AppServer -- "Parameterized SQL via pg driver" --> PG
-    AppServer -- "HTTPS via Supabase Storage SDK" --> FileStorage
+    AppServer -- "Mounted private upload volume" --> FileStorage
 ```
 
 ---
@@ -45,12 +45,15 @@ flowchart TD
     C --> D["Issue HS256 JWT\njose library"]
     D --> E["Write auth.sessions row\nserver-side revocation support"]
     E --> F["Set httpOnly cookie\ncampusconnect_session"]
-    F --> G["Middleware reads cookie\non every subsequent request"]
-    G --> H["getUserFromToken()\nvalidates JWT + checks sessions table"]
+    F --> G["Proxy verifies the JWT cookie"]
+    G --> H["Protected handlers validate the live session\nand current profile role"]
     H --> I["User context passed\nto route handlers"]
 ```
 
-Supabase is used **only** for file storage (the `@supabase/supabase-js` Storage client). All auth, session management, and user data live in the self-hosted Postgres.
+New uploads are stored on the private filesystem and referenced through
+authenticated `/api/files/{id}` routes. The Supabase SDK remains only for
+cleanup of legacy file URLs. Authentication, sessions, and application data
+use the self-hosted PostgreSQL database.
 
 ---
 
@@ -60,28 +63,28 @@ Supabase is used **only** for file storage (the `@supabase/supabase-js` Storage 
 
 ```mermaid
 flowchart TD
-    A["GET /api/resources"] --> B["Middleware: validate JWT cookie"]
-    B --> C{"Cache check\nunstable_cache"}
-    C -- "HIT" --> D["Return cached rows"]
-    C -- "MISS" --> E["Query PostgreSQL\nRLS applied"]
-    E --> F["Cache result with tag"]
-    F --> G["Return to client"]
+    A["GET /api/resources"] --> B["Proxy: verify JWT cookie"]
+    B --> C{"Live session and role check"}
+    C --> D["Query PostgreSQL"]
+    D --> E["Return current rows"]
 ```
 
 ### Write Operation
 
 ```mermaid
 flowchart TD
-    A["POST /api/resources"] --> B["Middleware: validate CSRF token + JWT"]
-    B --> C{"Rate limiter"}
-    C -- "Exceeded" --> C1["429 Too Many Requests"]
-    C -- "OK" --> D{"Zod schema validation"}
-    D -- "Invalid" --> D1["400 Bad Request"]
-    D -- "Valid" --> E{"Ownership / role check\nlib/authorization.ts"}
-    E -- "Unauthorized" --> E1["404 Not Found\nIDOR prevention"]
-    E -- "Authorized" --> F["Parameterized INSERT\nRLS enforced"]
-    F --> G["revalidateTag() invalidates cache"]
-    G --> H["Return success"]
+    A["POST /api/resources"] --> B["Proxy: verify JWT cookie"]
+    B --> C{"CSRF and live-session checks"}
+    C -- "Denied" --> C1["Reject request"]
+    C -- "Authorized" --> D{"Rate limiter"}
+    D -- "Exceeded" --> D1["429 Too Many Requests"]
+    D -- "OK" --> E{"Zod schema validation"}
+    E -- "Invalid" --> E1["400 Bad Request"]
+    E -- "Valid" --> F{"Ownership / role check\nlib/authorization.ts"}
+    F -- "Unauthorized" --> F1["404 Not Found\nIDOR prevention"]
+    F -- "Authorized" --> G["Parameterized INSERT\nPostgreSQL authorization"]
+    G --> H["revalidateTag() invalidates cache"]
+    H --> I["Return success"]
 ```
 
 ### File Upload
@@ -95,9 +98,9 @@ flowchart TD
     D -- "Invalid" --> D1["Show error to user"]
     D -- "Valid" --> E{"Server-side\nMIME magic bytes check"}
     E -- "Invalid" --> E1["Reject file"]
-    E -- "Valid" --> F["Upload to Supabase Storage bucket"]
-    F --> G["Return storage URL to caller"]
-    G --> H["Caller stores URL\nin resources table"]
+    E -- "Valid" --> F["Write file to private upload volume"]
+    F --> G["Insert file_assets metadata"]
+    G --> H["Return authenticated /api/files/{id} reference"]
 ```
 
 ---
@@ -105,7 +108,7 @@ flowchart TD
 ## Directory Structure
 
 ```
-campus/
+campus-connect/
 ├── app/
 │   ├── (dashboard)/          # Protected routes — require auth
 │   │   ├── layout.tsx
@@ -125,7 +128,6 @@ campus/
 │   │   ├── feedback/
 │   │   ├── upload/
 │   │   ├── health/
-│   │   └── cron/             # Cleanup endpoint (cron-secret protected)
 │   ├── auth/                 # Public auth pages (login, signup, reset)
 │   ├── layout.tsx
 │   └── page.tsx
@@ -142,7 +144,7 @@ campus/
 ├── lib/
 │   ├── auth/
 │   │   ├── self-hosted.ts    # Argon2id hash/verify, JWT sign/verify, session CRUD
-│   │   ├── middleware.ts     # Cookie helpers, getUserFromRequest
+│   │   ├── middleware.ts     # Session cookie helpers and auth guards
 │   │   └── jwt-only.ts       # Edge-compatible JWT check
 │   ├── security/
 │   │   ├── csrf-tokens.ts
@@ -170,10 +172,14 @@ campus/
 │       ├── 04_lost_and_found.sql
 │       ├── 05_seed_admin.sql
 │       ├── 06_cron_jobs.sql
-│       └── 07_security_tables.sql
+│       ├── 07_security_tables.sql
+│       ├── 08_private_file_assets.sql
+│       └── 09_runtime_roles.sql
 ├── scripts/
 │   ├── cron-service.js
 │   ├── backup-service.js
+│   ├── manual-backup.sh      # Paired backup entry point with writer pause/resume
+│   ├── restore-backup.sh     # Checksum-verified restore into a new Compose project
 │   ├── verify-db.sql
 │   ├── benchmark-search.sql
 │   ├── delete-all-data.sql
@@ -182,34 +188,19 @@ campus/
 ├── tests/
 ├── public/
 ├── Dockerfile
-├── docker-compose.yml
+├── compose.yaml
 ├── next.config.mjs
-├── middleware.ts
+├── proxy.ts
 └── .env
 ```
 
 ---
 
-## Caching Architecture
+## Data Reads and Invalidation
 
-**Level 1: Browser** — static assets (images, fonts, CSS, JS) with long-lived cache headers.
-
-**Level 2: Next.js automatic** — SSG pages, ISR revalidation.
-
-**Level 3: `unstable_cache` (server)** — database query results with tag-based invalidation.
-
-Cache durations:
-
-| Data            | TTL   | Reason             |
-| --------------- | ----- | ------------------ |
-| Profiles        | 3600s | Rarely changes     |
-| Resources list  | 60s   | Frequently updated |
-| Resource detail | 300s  | Medium frequency   |
-| Assignments     | 60s   | Personal, frequent |
-| Dashboard stats | 60s   | Aggregated         |
-| Lost items      | 60s   | Time-sensitive     |
-
-On any POST/PUT/DELETE: `revalidateTag(CACHE_TAGS.RESOURCES)` + `revalidatePath(...)` immediately invalidates stale data.
+Application data reads query PostgreSQL directly; no database read currently
+uses `unstable_cache`. Mutations call `revalidateTag` for the relevant domain
+tags, but those tags do not currently back cached query results.
 
 ---
 
@@ -221,20 +212,38 @@ On any POST/PUT/DELETE: `revalidateTag(CACHE_TAGS.RESOURCES)` + `revalidatePath(
 | Application    | Rate limiting, CSRF double-submit cookie                     |
 | Authentication | Argon2id hashing, JWT + server-side sessions                 |
 | Authorization  | RLS policies, `verifyOwnership()` (IDOR prevention)          |
-| Data           | Zod validation, HTML/SQL sanitization, parameterized queries |
+| Data           | Zod validation, HTML sanitization, parameterized SQL queries |
 
 ---
 
 ## Docker Compose Services
 
-| Service                | Image                                  | Role                        |
-| ---------------------- | -------------------------------------- | --------------------------- |
-| `campusconnect-db`     | `postgres:17-alpine`                   | PostgreSQL database         |
-| `campusconnect-app`    | `node:22-alpine` (multi-stage)         | Next.js web application     |
-| `campus_cron`          | `node:22-alpine`                       | Runs cleanup tasks via cron |
-| `campusconnect-backup` | `node:22-alpine` + `postgresql-client` | Daily `pg_dump`             |
+| Service | Image | Role |
+| --- | --- | --- |
+| `db` | `postgres:17-alpine` | PostgreSQL database |
+| `app` | `campusconnect:latest` | Next.js web application |
+| `cron` | `Dockerfile` `cron` target | Daily 02:00 UTC database and private-file cleanup |
+| `backup` | `Dockerfile` `backup` target | On-demand paired database and private-upload backup |
+| `admin-provisioner` | `campusconnect:latest` | One-shot first-administrator provisioning |
+| `mailpit` | `axllent/mailpit` | Local SMTP sink |
 
-The `campusconnect-app` image uses a multi-stage Dockerfile:
+The `backup` service is in the `operations` profile and is not scheduled.
+`scripts/manual-backup.sh` pauses the running `app` and `cron` services before
+creating one paired set (database archive, private-upload archive, and
+SHA-256 manifest) in the project-specific `backups` volume. It resumes the
+services that were running on either success or failure. Operators must pause
+any external writers and copy complete backup sets off-host; Compose does not
+provide an off-host backup scheduler or copy job. Restore verifies both
+archives and only proceeds when the target Compose project has no containers,
+volumes, or network.
+
+The admin-provisioner is also a one-shot operation. It receives database-owner
+and admin credentials only for the explicit provisioning run; the web app does
+not receive bootstrap admin credentials. App, database, and cron restart unless
+stopped. The local Mailpit service is not a dependency of the app, so hosted
+Compose runs can select `db`, `app`, and `cron` with external SMTP.
+
+The `app` image uses a multi-stage Dockerfile:
 
 1. **builder** — `node:22-alpine` + `python3 make g++` for Argon2 native compilation
 2. **runner** — lean production image; Next.js standalone file tracer bundles the compiled `.node` binary

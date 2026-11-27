@@ -1,153 +1,54 @@
-# Testing Framework
+# Testing
 
-> Testing guide for CampusConnect
+CampusConnect uses Jest for automated tests and Playwright for browser-based
+end-to-end tests. Test files are grouped under `tests/api/`, `tests/lib/`,
+`tests/components/`, `tests/integration/`, `tests/security/`,
+`tests/performance/`, `tests/regression/`, `tests/smoke/`, and `tests/uat/`.
 
-## Overview
+## Requirements
 
-CampusConnect uses **Jest** for unit and integration tests and **Playwright** for end-to-end tests.
+- Node.js 22.13 or newer
+- npm 10 or newer
+- A synchronized `package-lock.json` (install with `npm ci`)
 
-### Test Categories
-
-| Category            | Tests   | Priority |
-| ------------------- | ------- | -------- |
-| Unit Testing        | 120+    | High     |
-| Integration Testing | 12      | High     |
-| API Testing         | 17      | High     |
-| E2E Testing         | 7 specs | High     |
-| Performance Testing | 20      | Medium   |
-| Security Testing    | 29      | Critical |
-| Regression Testing  | 40+     | Medium   |
-| UAT Testing         | 53      | High     |
-| Smoke Testing       | 29      | Critical |
-| Database Testing    | 29      | High     |
-
----
-
-## Setup
-
-### Prerequisites
-
-- **Node.js 22+**
-- Dependencies: `npm install`
-
-### Testing Dependencies
-
-```json
-{
-  "jest": "29.x",
-  "@testing-library/react": "latest",
-  "@testing-library/jest-dom": "latest",
-  "@playwright/test": "latest",
-  "ts-jest": "latest"
-}
-```
-
----
-
-## Running Tests
+## Commands
 
 ```bash
-# All unit/integration tests
+npm ci
 npm test
-
-# Watch mode
-npm test -- --watch
-
-# With coverage
-npm test -- --coverage
-
-# Single file
-npm test -- tests/lib/auth.test.ts
-
-# E2E tests (requires running app)
-npx playwright test
-
-# E2E with UI
-npx playwright test --ui
+npm run test:ci
+npm run test:auth-runtime
+npm run typecheck
+npm run lint
 ```
 
----
+Run a focused Jest group with `npm run test:api`, `npm run test:lib`,
+`npm run test:components`, or `npm run test:integration`. Use
+`npm run test:coverage` for a local coverage report.
 
-## Test Structure
+Playwright tests are separate:
 
-```text
-tests/
-├── api/               # API route tests
-├── lib/               # Library unit tests (auth, CSRF, rate-limit, etc.)
-├── components/        # React component tests
-├── integration/       # Cross-layer integration tests
-├── e2e/               # Playwright end-to-end specs
-├── performance/       # Performance benchmarks
-├── security/          # Security-specific tests (29 tests)
-├── regression/        # Regression tests
-├── uat/               # User acceptance tests
-├── smoke/             # Smoke tests (quick sanity checks)
-├── database/          # Database schema and trigger tests
-└── setup.ts           # Jest global setup
+```bash
+npx playwright install chromium
+npm run test:e2e
 ```
 
----
+The E2E suite needs the application environment and database configured before
+the app starts. It is not part of the default GitHub Actions job.
 
-## Key Test Areas
+On Windows with Docker Desktop, run the full Chromium suite against a fresh,
+disposable database, upload volume, app, and Mailpit instance with:
 
-### Authentication Tests
-
-- Argon2id hash/verify round-trip
-- JWT sign and verify
-- Session creation and revocation
-- Rate limiting on signin/signup/reset endpoints
-- Email confirmation flow
-- Password reset token expiry
-
-### Security Tests (29 tests)
-
-- XSS attack vectors (10 tests)
-- SQL injection prevention
-- CSRF validation (missing header → 403, valid header → pass)
-- IDOR prevention (other user's resource → 404)
-- File upload security (malicious MIME types)
-- Rate limit enforcement
-- Authorization checks (student cannot access admin routes)
-
-### Database Tests
-
-- RLS policies (31 policies across 8 tables)
-- Trigger behaviour (rating recalculation, expiry, message count)
-- Constraint enforcement (UNIQUE ratings, duplicate claims)
-- Index existence and GIN full-text search
-
----
-
-## Jest Configuration
-
-```js
-// jest.config.js
-module.exports = {
-  testEnvironment: "node",
-  transform: { "^.+\\.tsx?$": "ts-jest" },
-  moduleNameMapper: { "^@/(.*)$": "<rootDir>/$1" },
-  coverageThreshold: {
-    global: { branches: 70, functions: 70, lines: 70 },
-  },
-};
+```powershell
+npm run test:e2e:disposable
 ```
 
----
+The command generates private test credentials outside the repository, enables
+the database-backed E2E fixtures, runs tests serially, and removes only its
+uniquely named Compose project and temporary directory. Invoke the same command
+again for a second clean run; it does not use or alter the default Compose
+project or its volumes.
 
-## Playwright Configuration
-
-```ts
-// playwright.config.ts
-export default {
-  testDir: "./tests/e2e",
-  use: { baseURL: "http://localhost:3000" },
-  projects: [{ name: "chromium" }, { name: "firefox" }, { name: "webkit" }],
-};
-```
-
----
-
-## Related Documentation
-
-- [Security Testing](SECURITY_TESTING.md) — security-specific test details
-- [Load Testing](LOAD_TESTING_PERFORMANCE.md) — performance benchmarks
+`npm run test:ci` writes coverage and Jest reports under `test-reports/`.
+Generated reports and build output are not source files and are excluded from
+linting.

@@ -46,8 +46,8 @@ Cookie properties:
 - `httpOnly: true` — never accessible to JavaScript
 - `secure: true` — HTTPS only in production
 - `sameSite: 'lax'`
-- 30-day sliding window — activity extends expiry
-- All sessions for a user are revoked on password change or reset
+- Fixed expiry from `JWT_EXPIRY` (default 30 days); activity does not extend it
+- Password reset revokes all sessions for the user
 
 ---
 
@@ -60,13 +60,16 @@ Double-submit cookie pattern (all POST/PUT/PATCH/DELETE):
 3. Server compares header value to cookie value using `timingSafeEqual()`
 4. Mismatch → 403, event logged to `security_audit_log`
 
-Implementation: [lib/security/csrf-tokens.ts](../lib/security/csrf-tokens.ts), [lib/security/csrf-middleware.ts](../lib/security/csrf-middleware.ts)
+Implementation: [lib/security/csrf-tokens.ts](../lib/security/csrf-tokens.ts), [lib/csrf.server.ts](../lib/csrf.server.ts)
 
 ---
 
 ## Rate Limiting
 
-In-memory sliding window, keyed by IP + User-Agent:
+In-memory sliding windows. Anonymous auth quotas use the normalized client IP;
+the trusted deployment proxy must overwrite `x-campusconnect-client-ip`.
+User-Agent is not part of quota identity. Authenticated operation quotas are
+keyed by operation and verified user ID.
 
 | Endpoint                        | Limit            |
 | ------------------------------- | ---------------- |
@@ -80,7 +83,7 @@ Implementation: [lib/security/rate-limit.ts](../lib/security/rate-limit.ts)
 
 ## Security Headers
 
-Applied by middleware on every response:
+Applied by the Next.js proxy on every response:
 
 | Header                      | Value                                                                      |
 | --------------------------- | -------------------------------------------------------------------------- |
@@ -155,7 +158,8 @@ Error responses never expose stack traces or internal schema details.
 
 - Client validates MIME type and file size before upload
 - Server checks magic bytes (not just extension) before accepting
-- Files stored in Supabase Storage with access control
+- New files are stored in a private filesystem volume and served through
+  authenticated API routes with `private, no-store` cache headers
 - Filename sanitized before storage
 
 ---
@@ -166,7 +170,6 @@ Error responses never expose stack traces or internal schema details.
 
 - [ ] `JWT_SECRET` is a 256-bit (64-char) random key (`openssl rand -base64 64`)
 - [ ] `DB_PASSWORD` changed from default
-- [ ] `CRON_SECRET` set
 - [ ] `SESSION_COOKIE_SECURE=true`
 - [ ] `NODE_ENV=production`
 - [ ] `APP_URL` set to actual domain
@@ -178,13 +181,13 @@ Error responses never expose stack traces or internal schema details.
 
 - [ ] Review `security_audit_log` for anomalies
 - [ ] `npm audit` for dependency vulnerabilities
-- [ ] Verify automated backups running
+- [ ] Verify a recent paired database-and-upload backup and complete a test restore
 - [ ] Review rate limit violations in logs
 
 ---
 
 ## Related Documentation
 
-- [Security Implementation](../SECURITY_IMPLEMENTATION.md) — detailed implementation notes
+- [Security Features](SECURITY_FEATURES.md) — feature-level security summary
 - [Security Features](SECURITY_FEATURES.md) — feature-level security summary
 - [Architecture](ARCHITECTURE.md) — security layers diagram

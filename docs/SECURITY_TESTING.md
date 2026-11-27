@@ -174,7 +174,9 @@ Run the full security test suite:
 npm test -- tests/security/
 ```
 
-29 tests covering XSS, SQL injection, IDOR, CSRF, file upload, rate limiting, and authorization.
+The current security tests are under `tests/security/`; run the suite to see the
+test count for the current checkout. Coverage includes input handling,
+authorization, CSRF, and file access.
 
 ---
 
@@ -182,4 +184,4 @@ npm test -- tests/security/
 
 - [Security](SECURITY.md) — implementation details
 - [Security Features](SECURITY_FEATURES.md) — OWASP Top 10 coverage
-- [Security Implementation](../SECURITY_IMPLEMENTATION.md) — code-level notes
+- [Security](SECURITY.md) — security implementation notes

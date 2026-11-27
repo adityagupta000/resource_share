@@ -1,211 +1,102 @@
 # Getting Started
 
-> Installation and setup guide for CampusConnect
+## Requirements
 
----
+- Docker Engine with Docker Compose v2 (recommended), or
+- Node.js 22.13+, npm 10+, and PostgreSQL 17 for local development
 
-## Prerequisites
+## Run the local Compose stack
 
-### For Docker deployment (recommended)
-
-- Docker Engine 24+ (or Docker Desktop on Windows/Mac)
-- Docker Compose v2 (`docker compose`, not `docker-compose`)
-- 2 GB RAM minimum
-
-### For local development
-
-- **Node.js 22+** (`node --version` should show v22.x.x or higher)
-- **npm 10+** (included with Node.js 22)
-- **PostgreSQL 17**
-
-> The `argon2` package is a native addon. On Linux install `build-essential python3`. On macOS install Xcode Command Line Tools (`xcode-select --install`). On Windows use WSL2 for development.
-
----
-
-## Docker Setup (Recommended)
-
-### 1. Clone the repository
-
-```bash
-git clone <repo-url>
-cd campus
-```
-
-### 2. Configure environment
-
-```bash
-cp .env.template .env
-```
-
-Edit `.env` and set at minimum:
-
-```env
-DB_PASSWORD=<generate: openssl rand -base64 32>
-JWT_SECRET=<generate: openssl rand -base64 64>
-CRON_SECRET=<generate: openssl rand -base64 32>
-
-# First-boot admin account (created automatically on first start)
-ADMIN_EMAIL=admin@your-college.edu
-ADMIN_PASSWORD=<strong-password>
-ADMIN_NAME=Administrator
-
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your@email.com
-SMTP_PASS=your-gmail-app-password
-SMTP_FROM="CampusConnect <your@email.com>"
-
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
-```
-
-Supabase credentials are for **file storage only** (study material uploads) — not for auth.
-
-### 3. Build and start
-
-```bash
-docker compose build --no-cache
-docker compose up -d
-```
-
-### 4. Verify
-
-```bash
-docker compose ps
-# Expected: all four containers Up (healthy)
-
-curl http://localhost:3000/api/health
-# Expected: {"status":"ok"}
-```
-
-App is live at `http://localhost:3000`.
-
----
-
-## Local Development Setup
-
-### 1. Install dependencies
-
-```bash
-npm install
-```
-
-### 2. Set up PostgreSQL
-
-Create a database and run the init scripts in order:
-
-```bash
-psql -U postgres -c "CREATE DATABASE campusconnect;"
-psql -U postgres -d campusconnect < database/init/01_create_schemas.sql
-psql -U postgres -d campusconnect < database/init/02_create_auth_schema.sql
-psql -U postgres -d campusconnect < database/init/03_initial_schema.sql
-psql -U postgres -d campusconnect < database/init/04_lost_and_found.sql
-psql -U postgres -d campusconnect < database/init/05_seed_admin.sql
-psql -U postgres -d campusconnect < database/init/06_cron_jobs.sql
-psql -U postgres -d campusconnect < database/init/07_security_tables.sql
-```
-
-### 3. Configure environment
-
-```bash
-cp .env.template .env
-# Set DB_HOST=localhost and all other required values
-```
-
-### 4. Start dev server
-
-```bash
-npm run dev
-```
-
-App runs at `http://localhost:3000`.
-
----
-
-## First Login
-
-On first boot, if the database has zero users, the app automatically creates an admin account using `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env`. This happens in `instrumentation.ts` before the first request is served — no manual SQL needed.
-
-The admin account is created with:
-
-- Argon2id-hashed password
-- Email pre-confirmed (no email verification step)
-- `role = 'admin'`
-
-You will see this in the app logs on first start:
+Copy `.env.template` to `.env` and set unique values for the database and
+session secrets:
 
 ```text
-[seed] Admin account created: admin@your-college.edu
-[seed] Change ADMIN_PASSWORD in .env after first login.
+DB_PASSWORD
+DB_APP_PASSWORD
+DB_CRON_PASSWORD
+DB_BACKUP_PASSWORD
+JWT_SECRET
 ```
 
-On every subsequent boot the check runs in ~1ms and is skipped (user count > 0).
+Generate secret values with a trusted local password generator or
+`openssl rand -hex 32`. Do not reuse passwords between services.
+Also set `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` for the one-shot first-admin
+operation.
 
-**If you skipped setting `ADMIN_EMAIL`/`ADMIN_PASSWORD`**, sign up normally at `/auth/signup` and then promote via SQL:
+Start and check the stack:
 
 ```bash
-docker compose exec campusconnect-db psql -U campusconnect -d campusconnect \
-  -c "UPDATE profiles SET role = 'admin' WHERE email = 'your@email.com';"
+bash setup.sh
+docker compose -f compose.yaml run --rm admin-provisioner
 ```
 
----
+The app is at `http://localhost:3000`; the local Mailpit inbox is at
+`http://localhost:8025`. Postgres initializes the schema and runtime roles on a
+fresh data volume. On Windows, run `setup.bat` in place of `bash setup.sh`.
+Provision the first administrator before student signup. Repeating the command
+for that same admin is safe; it will not silently promote a student.
 
-## Database Schema
+## Run locally without Docker
 
-12 active tables across two schemas:
+1. Install the exact lockfile dependencies:
 
-| Table                | Schema   | Purpose                                     |
-| -------------------- | -------- | ------------------------------------------- |
-| `users`              | `auth`   | Credentials, confirmation tokens            |
-| `sessions`           | `auth`   | Active JWT sessions (30-day sliding window) |
-| `profiles`           | `public` | User profiles, roles                        |
-| `resources`          | `public` | Study material uploads                      |
-| `assignments`        | `public` | Personal assignment tracker                 |
-| `lost_items`         | `public` | Lost & found posts                          |
-| `claims`             | `public` | Claims on lost items                        |
-| `item_messages`      | `public` | Messaging per lost item                     |
-| `feedback`           | `public` | Bug reports, feature requests               |
-| `ratings`            | `public` | Resource star ratings                       |
-| `security_audit_log` | `public` | Auth and CSRF events                        |
-| `lost_items_archive` | `public` | Expired item archive                        |
+   ```bash
+   npm ci
+   ```
 
----
+2. Create a PostgreSQL 17 database and apply the numbered scripts in
+   `database/init/` in order. Apply any pending scripts under
+   `database/migrations/` afterward.
+3. Create `.env.local` from `.env.template`, set `DB_HOST=localhost`, and
+   configure the database, auth, mail, and upload-storage values for the local
+   environment.
+4. Start the app:
 
-## Environment Variables Reference
+   ```bash
+   npm run dev
+   ```
 
-| Variable                        | Required | Description                               |
-| ------------------------------- | -------- | ----------------------------------------- |
-| `DB_HOST`                       | Yes      | `postgres` in Docker, `localhost` locally |
-| `DB_PORT`                       | Yes      | `5432`                                    |
-| `DB_NAME`                       | Yes      | `campusconnect`                           |
-| `DB_USER`                       | Yes      | `campusconnect`                           |
-| `DB_PASSWORD`                   | Yes      | Strong random password                    |
-| `JWT_SECRET`                    | Yes      | 64-char random string                     |
-| `JWT_EXPIRY`                    | Yes      | `30d`                                     |
-| `SESSION_COOKIE_NAME`           | Yes      | `campusconnect_session`                   |
-| `SESSION_COOKIE_SECURE`         | Yes      | `true` in production                      |
-| `SESSION_COOKIE_SAMESITE`       | Yes      | `lax`                                     |
-| `SMTP_HOST`                     | Yes      | SMTP server hostname                      |
-| `SMTP_PORT`                     | Yes      | `587` for TLS                             |
-| `SMTP_USER`                     | Yes      | SMTP username                             |
-| `SMTP_PASS`                     | Yes      | SMTP password / app password              |
-| `SMTP_FROM`                     | Yes      | From address                              |
-| `EMAIL_CONFIRMATION_REQUIRED`   | Yes      | `true`                                    |
-| `NEXT_PUBLIC_SUPABASE_URL`      | Yes      | Supabase project URL (storage only)       |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes      | Supabase anon key (storage only)          |
-| `APP_URL`                       | Yes      | Full URL of your deployment               |
-| `ADMIN_EMAIL`                   | No       | Admin email for first-boot seed           |
-| `ADMIN_PASSWORD`                | No       | Admin password for first-boot seed        |
-| `ADMIN_NAME`                    | No       | Admin display name for seed account       |
-| `CRON_SECRET`                   | Yes      | Random secret for cron endpoint           |
-| `NODE_ENV`                      | Yes      | `production`                              |
+## Hosted single-instance deployment
 
----
+Use the bundled Compose PostgreSQL service on the private Compose network and
+persist both its `postgres_data` volume and the `private_uploads` volume.
+Configure `APP_URL` to the canonical HTTPS origin, set
+`SESSION_COOKIE_SECURE=true` and `EMAIL_CONFIRMATION_REQUIRED=true`, and supply
+working external SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
+`SMTP_PASS`, and a verified `SMTP_FROM`).
 
-## Next Steps
+Place the app behind a trusted HTTPS proxy. Forward the original `Host` and
+set `X-Forwarded-Proto` to the verified external scheme; strip
+client-supplied forwarded headers and overwrite/sanitize
+`X-CampusConnect-Client-IP` with the verified client IP. Do not expose the app
+directly to untrusted clients.
 
-- [Architecture](ARCHITECTURE.md) — how the system is structured
-- [API Documentation](API_DOCUMENTATION.md) — all API endpoints
-- [Security](SECURITY.md) — security implementation details
-- [Docker Guide](DOCKER_GUIDE.md) — detailed Docker commands
-- [Deployment Guide](../README_DEPLOYMENT.md) — production deployment with HTTPS
+With external SMTP configured, start without Mailpit:
+
+```bash
+docker compose -f compose.yaml up -d --build db
+docker compose -f compose.yaml run --rm admin-provisioner
+docker compose -f compose.yaml up -d --build app cron
+```
+
+Run the operator step before starting the app or exposing the proxy to students.
+The app and cleanup worker recover using Compose's `unless-stopped` restart
+policy. The `backup` job remains on-demand. External TLS PostgreSQL is not
+supported by this Compose setup; use its bundled private-network database.
+
+## File storage
+
+New uploads use private filesystem storage and authenticated `/api/files/...`
+routes. In Compose, the storage directory is backed by the `private_uploads`
+volume. Keep this volume in the same backup and recovery plan as PostgreSQL.
+Supabase settings are only relevant to cleanup of files created by older
+deployments.
+
+## Next steps
+
+- [Architecture](ARCHITECTURE.md)
+- [API Documentation](API_DOCUMENTATION.md)
+- [Security](SECURITY.md)
+- [Docker Guide](DOCKER_GUIDE.md)
+- [Testing](TESTING_FRAMEWORK.md)
+- [Neon database operations](NEON_DATABASE.md)

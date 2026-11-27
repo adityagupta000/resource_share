@@ -318,16 +318,27 @@ Read, update, or delete feedback (owner or admin).
 
 ### POST /api/upload
 
-Upload a file to Supabase Storage. Returns the storage URL.
+Upload a file to private filesystem storage. The returned reference is served
+through the authenticated `/api/files/{id}` endpoint.
 
-**Form data:** `file` (multipart), `bucket` (optional)
+**Form data:** `file` (multipart), `type` (`resource` or `image`)
 
-**Limits:** 50 MB max, allowed types: PDF, DOC, DOCX, JPG, PNG, ZIP
+**Limits:** 50 MB for documents and 10 MB for images. The server validates
+file signatures, MIME types, extensions, and size.
 
 **Response:**
 
 ```json
-{ "url": "https://storage.supabase.co/..." }
+{
+  "success": true,
+  "data": {
+    "assetId": "uuid",
+    "reference": "/api/files/uuid",
+    "fileName": "notes.pdf",
+    "fileSize": 12345,
+    "fileType": "application/pdf"
+  }
+}
 ```
 
 ---
@@ -349,14 +360,6 @@ List users and update roles.
 Review feedback and add admin notes.
 
 ---
-
-## Cron Endpoint
-
-### POST /api/cron/cleanup-expired-items
-
-Trigger automated cleanup. Protected by `Authorization: Bearer <CRON_SECRET>` header.
-
-Runs: archive expired lost items, clean old sessions, purge old audit logs.
 
 ---
 

@@ -26,9 +26,9 @@
 **JWT sessions (HS256)** stored server-side in `auth.sessions`:
 
 - Logout is real — deleting the session row invalidates the token immediately
-- All sessions revoked on password change or reset
+- All sessions revoked on password reset
 - `httpOnly, Secure, SameSite=Lax` cookie — not accessible to JavaScript
-- 30-day sliding expiry
+- Fixed expiry from `JWT_EXPIRY` (30 days by default); activity does not extend it
 
 **No Supabase Auth** — fully self-hosted in [lib/auth/self-hosted.ts](../lib/auth/self-hosted.ts).
 
@@ -47,7 +47,10 @@ Double-submit cookie pattern — all POST/PUT/PATCH/DELETE endpoints:
 
 ## Rate Limiting
 
-In-memory sliding window per IP + User-Agent:
+In-memory sliding windows. Anonymous auth quotas use the normalized client IP;
+the trusted deployment proxy must overwrite `x-campusconnect-client-ip`.
+User-Agent is not part of quota identity. Authenticated operation quotas are
+keyed by operation and verified user ID.
 
 | Endpoint                   | Limit        |
 | -------------------------- | ------------ |
@@ -75,7 +78,7 @@ File uploads additionally:
 
 ## PostgreSQL Row-Level Security
 
-31 RLS policies across 8 tables enforce data isolation at the database level:
+PostgreSQL row-level policies enforce data isolation at the database level:
 
 - Users can only access their own rows (assignments, feedback, ratings)
 - Lost items and resources: public read, owner-only write
@@ -135,5 +138,5 @@ Reset tokens are:
 ## Related Documentation
 
 - [Security](SECURITY.md) — implementation details
-- [Security Implementation](../SECURITY_IMPLEMENTATION.md) — code-level notes
+- [Security](SECURITY.md) — security implementation notes
 - [Architecture](ARCHITECTURE.md) — security layer diagram

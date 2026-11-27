@@ -61,10 +61,10 @@ No Supabase Auth. All authentication is self-hosted using [lib/auth/self-hosted.
 
 | Technology                | Role                                                        |
 | ------------------------- | ----------------------------------------------------------- |
-| **Supabase Storage**      | Study materials, avatars, feedback attachments              |
-| **@supabase/supabase-js** | Storage SDK only — used for file upload/delete in one route |
+| **Private filesystem**    | New uploads; mounted storage volume in Compose              |
+| **@supabase/supabase-js** | Legacy Supabase file cleanup compatibility                  |
 
-Supabase is **not** used for auth, sessions, or database.
+Supabase is not used for new uploads, authentication, sessions, or the database.
 
 ---
 
@@ -86,7 +86,7 @@ Supabase is **not** used for auth, sessions, or database.
 | Technology         | Role                                          |
 | ------------------ | --------------------------------------------- |
 | **Docker**         | Multi-stage builds, health checks             |
-| **Docker Compose** | Service orchestration (app, db, cron, backup) |
+| **Docker Compose** | Local orchestration (app, db, cron, backup, Mailpit) |
 
 ### Docker Images
 
@@ -95,9 +95,10 @@ Supabase is **not** used for auth, sessions, or database.
 | `builder` | `node:22-alpine` + `python3 make g++`  | Compile argon2 native addon + Next.js build |
 | `runner`  | `node:22-alpine`                       | Lean production image                       |
 | `cron`    | `node:22-alpine`                       | Cleanup scheduler (`--ignore-scripts`)      |
-| `backup`  | `node:22-alpine` + `postgresql-client` | Daily `pg_dump`                             |
+| `backup`  | `node:22-alpine` + `postgresql-client` | On-demand paired database and upload backup |
 
-`node:22-alpine` is required (not 20) because Node.js 22 bundles official headers needed by `node-gyp` for the argon2 native addon.
+The supported Node.js runtime is 22.13 or newer, matching the locked
+`pdfjs-dist` runtime requirement.
 
 ---
 
@@ -106,7 +107,6 @@ Supabase is **not** used for auth, sessions, or database.
 | Tool                    | Role                                 |
 | ----------------------- | ------------------------------------ |
 | **ESLint**              | Linting — Next.js + TypeScript rules |
-| **Prettier**            | Code formatting                      |
 | **TypeScript compiler** | Static type checking                 |
 
 ---
@@ -145,22 +145,21 @@ Supabase is **not** used for auth, sessions, or database.
 
 ```text
 Client (Browser)
-  React 18 + Next.js 16 + TypeScript
+  React 19 + Next.js 16 + TypeScript
   Tailwind CSS v4 + shadcn/ui
   Zod validation + Lucide icons
 
-Next.js Server (Node.js 22, Docker)
+Next.js Server (Node.js 22.13+, Docker)
   API Routes + Server Components
   Middleware (JWT + CSRF + rate limit)
   Argon2id hashing + JWT (HS256)
 
 PostgreSQL 17 (Docker, self-hosted)
-  12 tables, 2 schemas
-  RLS on all user-data tables
-  55 indexes, 5 GIN full-text, 14 triggers
+  auth and public schemas
+  Row-level policies, indexes, and full-text search
 
-Supabase Storage (file uploads only)
-  Study materials, avatars, feedback files
+Private filesystem storage
+  New uploads served by authenticated /api/files routes
 ```
 
 ---
@@ -173,8 +172,9 @@ Argon2id is memory-hard — it forces high RAM usage per hashing attempt, defeat
 **Why self-hosted auth over Supabase Auth?**
 Full control over session management, no dependency on an external service for auth, and the ability to revoke sessions server-side by deleting the `auth.sessions` row.
 
-**Why Node.js 22 (not 20)?**
-The `argon2` package is a native C++ addon built by `node-gyp`. On `node:20-alpine`, the official Node.js headers are not bundled, causing `node-gyp` to fetch them from `unofficial-builds.nodejs.org`, which times out in Docker build environments. `node:22-alpine` bundles the headers and compiles cleanly.
+**Why Node.js 22.13 or newer?**
+The locked `pdfjs-dist` release requires Node.js 22.13 or newer. The Dockerfile
+uses the Node.js 22 Alpine image for the Argon2 native addon build and runtime.
 
 **Why PostgreSQL direct queries (no ORM)?**
 The application uses `pg` (node-postgres) with parameterized queries. No ORM overhead, full control over query plans, and RLS policies are applied at the database level.

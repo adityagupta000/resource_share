@@ -10,7 +10,7 @@ Students upload and share study materials: notes, past papers (PYQs), assignment
 
 **Capabilities:**
 
-- Upload PDF, DOC, DOCX, JPG, PNG, ZIP (max 50 MB) — stored in Supabase Storage
+- Upload validated documents (max 50 MB) and images (max 10 MB) to private local storage
 - Categorize by type (notes, PYQ, assignment, book) and tag by subject, semester, branch
 - Full-text search (GIN index) across title, subject, and description
 - Sort by date, download count, or average rating
@@ -45,7 +45,7 @@ Campus-wide item recovery system with automated lifecycle management.
 
 - Post lost or found items with description, images, category, location, optional reward
 - 7-day automatic expiry from posting date; 24-hour expiry after claim
-- Daily automated cleanup (cron service archives expired items)
+- Daily Compose cleanup archives expired items and removes queued private files at 02:00 UTC
 - Context-aware claim form:
   - For **LOST** items: "Have Information?" — provide sighting details
   - For **FOUND** items: "Claim This Item" — prove ownership
@@ -89,7 +89,7 @@ Admins can promote/demote users and view security audit log activity.
 Fully self-hosted — no Supabase Auth.
 
 - **Argon2id** password hashing (m=64 MiB, t=3, p=4)
-- **JWT (HS256)** sessions stored in PostgreSQL with 30-day sliding expiry
+- **JWT (HS256)** sessions stored in PostgreSQL; `JWT_EXPIRY` defaults to 30 days and requests do not extend expiry
 - **Email confirmation** required before first login
 - **Password reset** via email link (1-hour token, single-use, revokes all sessions)
 - **CSRF protection** on all mutating endpoints
@@ -112,20 +112,20 @@ Role-gated (`/admin/*`) — admin and moderator roles only.
 
 ## 8. Automated Maintenance
 
-Handled by the `campus_cron` Docker service:
+Handled by the `cron` Docker Compose service:
 
 - Clean up expired sessions (`auth.sessions`)
 - Archive expired lost items to `lost_items_archive`
 - Delete old security audit log entries (90-day retention)
-- Triggered via `POST /api/cron/cleanup-expired-items` (protected by `CRON_SECRET`)
+- Run daily at 02:00 UTC by the Compose cron worker, which performs both database archival and private-file cleanup.
 
 ---
 
 ## 9. Performance
 
-- **GIN full-text indexes** on resources and lost items — ~87% faster search than `ILIKE`
-- **55 indexes** total across all tables
-- **Next.js `unstable_cache`** with tag-based invalidation (TTLs: 60s–3600s depending on data)
+- PostgreSQL full-text search indexes on resources and lost items
+- PostgreSQL indexes support common filters, ownership lookups, and full-text search
+- PostgreSQL reads are uncached; mutations invalidate Next.js tags for future/current tagged consumers
 - **Next.js standalone output** for minimal Docker image size
 
 ---

@@ -29,7 +29,7 @@ Cron service runs daily cleanup (2 AM)
 
 - Title, description, category (electronics, documents, accessories, etc.)
 - Location details and optional reward amount
-- Image upload (stored in Supabase Storage)
+- Image upload (stored privately and served through an authenticated file route)
 - Status: `lost` or `found`
 - Automatic `expires_at` set on INSERT (7-day trigger: `set_lost_item_expiry`)
 
@@ -61,7 +61,7 @@ Direct messaging between item owner and any claimant:
 
 ### Automated Cleanup
 
-The `campus_cron` service calls `POST /api/cron/cleanup-expired-items` daily at 2 AM (protected by `CRON_SECRET`). This function:
+The Compose `cron` worker runs daily at 02:00 UTC and:
 
 1. Moves expired `lost_items` rows to `lost_items_archive`
 2. Deletes associated claims and messages
@@ -82,7 +82,7 @@ The `campus_cron` service calls `POST /api/cron/cleanup-expired-items` daily at 
 | `status`        | TEXT        | `lost` or `found`                   |
 | `location`      | TEXT        |                                     |
 | `reward`        | DECIMAL     | Optional                            |
-| `image_url`     | TEXT        | Supabase Storage URL                |
+| `item_image_url` | TEXT        | Private `/api/files/{id}` reference |
 | `claimed_at`    | TIMESTAMPTZ | Set when first claim approved       |
 | `expires_at`    | TIMESTAMPTZ | Set by trigger on INSERT (+7 days)  |
 | `message_count` | INTEGER     | Denormalized; maintained by trigger |

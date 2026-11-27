@@ -1,222 +1,186 @@
 # Docker Guide
 
-> Complete reference for building, running, and managing CampusConnect with Docker
+The canonical local stack is defined in [`compose.yaml`](../compose.yaml). It
+starts PostgreSQL, the Next.js app, a cleanup worker, Mailpit, and an on-demand
+backup worker. The stack is intended for local/self-hosted evaluation; production
+deployments should put the app behind HTTPS and configure external SMTP and
+durable storage.
 
----
+## Start the stack
 
-## Services
-
-CampusConnect runs four Docker services defined in `docker-compose.yml`:
-
-| Service     | Container name         | Image                                  | Port            | Purpose           |
-| ----------- | ---------------------- | -------------------------------------- | --------------- | ----------------- |
-| Database    | `campusconnect-db`     | `postgres:17-alpine`                   | 5432 (internal) | PostgreSQL 17     |
-| Application | `campusconnect-app`    | `node:22-alpine` (multi-stage)         | 3000            | Next.js web app   |
-| Cron        | `campus_cron`          | `node:22-alpine`                       | —               | Cleanup scheduler |
-| Backup      | `campusconnect-backup` | `node:22-alpine` + `postgresql-client` | —               | Daily `pg_dump`   |
-
----
-
-## Quick Start
+1. Run setup. If `.env` does not exist, it creates one with unique database
+   role passwords and a valid JWT secret, without printing secret values. An
+   existing `.env` is never overwritten.
+2. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` for the one-shot operator
+   command.
+3. Start the local stack and provision the first administrator before student
+   signup:
 
 ```bash
-# Build images and start all services
-docker compose up -d --build
-
-# Check status
-docker compose ps
-
-# View logs
-docker compose logs -f campusconnect-app
+bash setup.sh
+docker compose -f compose.yaml run --rm admin-provisioner
 ```
 
----
+On Windows, `setup.bat` performs the same setup. To generate a fresh environment
+file explicitly without overwriting an existing file, run
+`node scripts/generate-secrets.js --output-file .env`.
 
-## Build Details
+The application is at `http://localhost:3000`; Mailpit is at
+`http://localhost:8025`. The Compose ports bind to loopback by default. On
+Windows, use `setup.bat`. Setup waits for database and app health and prints
+the admin-provisioning command.
 
-The application uses a **multi-stage Dockerfile**:
+The administrator command runs a short-lived container with the database-owner
+credentials and the requested admin credentials. Those admin credentials are
+not passed to the long-running web container. Running it again for the same
+administrator is an idempotent success; it refuses to promote an existing
+student or create the first administrator after unrelated accounts exist.
 
-### Stage: builder (`node:22-alpine`)
+## Services and image targets
 
-Compiles the Next.js application and the `argon2` native addon.
+| Service | Purpose |
+| --- | --- |
+| `db` | PostgreSQL 17; initializes schemas and runtime roles on a fresh volume |
+| `app` | Next.js standalone production image (`runner` target) |
+| `cron` | Scheduled cleanup worker (`cron` target) |
+| `backup` | On-demand paired recovery backup (`backup` target; operations profile) |
+| `admin-provisioner` | One-shot first-administrator provisioning (operations profile) |
+| `mailpit` | Local SMTP sink and inbox UI |
 
-```dockerfile
-FROM node:22-alpine AS builder
-RUN apk add --no-cache libc6-compat python3 make g++ && apk upgrade --no-cache
-WORKDIR /app
-ENV npm_config_nodedir=/usr/local
-COPY package.json package-lock.json* ./
-RUN npm ci && npm cache clean --force
-COPY . .
-ENV NEXT_TELEMETRY_DISABLED=1
-ENV NODE_ENV=production
-RUN npm run build
-```
+[`Dockerfile`](../Dockerfile) uses a Node.js 22 Alpine multi-stage image for the
+app and workers. For local installs, use Node.js 22.13 or newer, as required
+by the locked `pdfjs-dist` release. The build stage
+installs the native build tools needed by Argon2; runtime worker targets omit
+development packages and lifecycle scripts.
 
-`python3 make g++` are required for `node-gyp` to compile the argon2 native C++ addon. `node:22-alpine` is required (not 20) because Node.js 22 bundles official headers that `node-gyp` needs — node:20 falls back to `unofficial-builds.nodejs.org` which times out in Docker build environments.
+Private uploads are stored in the `private_uploads` volume. Database data and
+backups use separate Compose volumes.
 
-### Stage: runner (`node:22-alpine`)
+## Hosted settings
 
-Lean production image. Next.js standalone output + the compiled argon2 `.node` binary are copied in automatically by the Next.js file tracer. No build tools installed.
+For a hosted single-instance Compose deployment, supply:
 
-### Stages: cron and backup
+- `APP_URL` as the canonical HTTPS origin (no path or trailing application
+  route), and `SESSION_COOKIE_SECURE=true`.
+- `EMAIL_CONFIRMATION_REQUIRED=true`.
+- A working SMTP service through `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
+  `SMTP_PASS`, and a verified `SMTP_FROM` sender. Port 465 uses direct TLS;
+  other configured ports use the normal SMTP transport.
+- Persistent storage for both `postgres_data` and `private_uploads`. Keep both
+  in the same backup and recovery set.
+- A trusted HTTPS reverse proxy that forwards the original `Host` and
+  sets `X-Forwarded-Proto` to the verified external scheme, strips
+  client-supplied forwarded headers, and overwrites `X-CampusConnect-Client-IP`
+  with the verified client address.
 
-Use `npm ci --omit=dev --ignore-scripts` — `--ignore-scripts` skips argon2 native compilation since these services don't use password hashing.
-
----
-
-## Common Commands
-
-### Start and stop
+The web app does not depend on Mailpit. Local setup starts Mailpit for the demo;
+hosted deployments using external SMTP can start only the required services:
 
 ```bash
-# Start all services (detached)
-docker compose up -d
-
-# Stop (preserve data volumes)
-docker compose down
-
-# Full wipe (deletes all data)
-docker compose down -v
+docker compose -f compose.yaml up -d --build db
+docker compose -f compose.yaml run --rm admin-provisioner
+docker compose -f compose.yaml up -d --build app cron
 ```
 
-### Build
+Provision the first administrator before starting the app or exposing the
+proxy to students.
+
+This deployment path uses the bundled PostgreSQL service on the private
+Compose network. External TLS PostgreSQL is not a supported Compose path:
+the app client has TLS options, but cron, backup, and admin provisioning do not
+share a verified external-TLS configuration.
+
+## Common commands
 
 ```bash
-# Build all images
-docker compose build
+# Rebuild and start the local demo stack, including Mailpit
+docker compose -f compose.yaml up -d --build
 
-# Force clean rebuild (no cache)
-docker compose build --no-cache
+# Status and logs
+docker compose -f compose.yaml ps
+docker compose -f compose.yaml logs -f
+docker compose -f compose.yaml logs -f app
 
-# Build a single service
-docker compose build campusconnect-app
+# Stop while preserving data
+docker compose -f compose.yaml down
+
+# Destructive: stop and remove all database, upload, and backup volumes
+docker compose -f compose.yaml down -v
 ```
 
-### Logs
+Equivalent shortcuts are available as `npm run docker:up`,
+`npm run docker:down`, `npm run docker:logs`, and `npm run docker:ps`.
+
+## Validate the configuration
+
+After setting the required secrets in `.env`, run:
 
 ```bash
-# Follow all logs
-docker compose logs -f
-
-# Single service
-docker compose logs -f campusconnect-app
-docker compose logs -f campusconnect-db
-
-# Last 100 lines
-docker logs campusconnect-app --tail 100
+docker compose -f compose.yaml config --quiet
+.\validate-docker.ps1
 ```
 
-### Status
+The persistent app, database, and cleanup worker use `restart: unless-stopped`.
+The backup and admin-provisioner jobs explicitly use `restart: "no"` so they
+remain one-shot operations.
+
+The PowerShell validator supplies disposable values only for Compose
+interpolation; it does not start containers or replace the secrets in `.env`.
+
+## Paired backup and restore
+
+The `backup` service is an on-demand Compose service, not a scheduled job.
+Create one consistent recovery set from the repository root:
 
 ```bash
-docker compose ps
+COMPOSE_PROJECT_NAME=campusconnect bash scripts/manual-backup.sh
 ```
 
-Expected healthy state:
+The script pauses the running `app` and `cron` services, runs the paired backup,
+and resumes whichever services were running even if the backup fails. Pause
+external database writers separately. Each set contains a compressed database
+archive, a private-upload tar archive, and a manifest with both SHA-256 hashes.
+They are stored together in the project-specific Docker-managed `backups`
+volume. Retention is applied to complete sets when a new backup is created.
 
-```text
-campusconnect-db     Up (healthy)
-campusconnect-app    Up (healthy)
-campus_cron          Up
-campusconnect-backup Up
-```
+There is no automatic backup schedule or off-host copy job. The operator or a
+host scheduler must run the command and copy the complete three-file set from
+the Docker volume to durable off-host storage.
 
----
+## Resetting disposable test data
 
-## Database
-
-### Connect to PostgreSQL
+The reset scripts accept only the Compose project named `cc-disposable` and
+require typing `DELETE cc-disposable`. They execute the checked-in SQL through
+the `db` service and return a nonzero status on failure. Use a disposable
+project with its own Compose-managed volumes; these scripts refuse other
+project names, including `campusconnect-demo`.
 
 ```bash
-docker exec -it campusconnect-db psql -U campusconnect -d campusconnect
+bash scripts/delete-data.sh cc-disposable
 ```
 
-### Run a SQL file
+On Windows, run `scripts\delete-data.bat cc-disposable`.
+
+Restore into a new project with a separate environment file—never into a
+project containing data:
 
 ```bash
-docker exec -i campusconnect-db psql -U campusconnect -d campusconnect < scripts/verify-db.sql
+scripts/restore-backup.sh \
+  /path/to/backup_<id>.manifest.json \
+  cc-restore-2026-11-27 \
+  /path/to/restore.env
+docker compose --env-file /path/to/restore.env \
+  --project-name cc-restore-2026-11-27 -f compose.yaml up -d app cron
 ```
 
-### Clear all data (keep schema)
+The restore script verifies the manifest and both archive checksums before
+creating target resources. It rejects existing project containers, volumes,
+and networks, then restores the database and uploads into the new project's
+volumes. If restore fails, leave that disposable project stopped and investigate
+it; production writers remain unaffected. To retry, use a different new project
+name rather than deleting or reusing a target that may contain partial data.
 
-```bash
-docker exec -i campusconnect-db psql -U campusconnect -d campusconnect < scripts/delete-all-data.sql
-```
-
-### Healthcheck
-
-The `campusconnect-db` service has a Docker healthcheck using `pg_isready`. The app container waits for `service_healthy` before starting.
-
-On the very first boot (fresh volume), Postgres runs all 7 init scripts before becoming healthy. If the app container fails on first `docker compose up -d`, run it again — the DB will be ready the second time.
-
----
-
-## Backups
-
-The `campusconnect-backup` service runs `pg_dump` daily at 03:00 and stores files in `./database/backups/` as compressed `.sql.gz`. The last 30 backups are kept.
-
-Manual backup:
-
-```bash
-docker compose exec backup node scripts/backup-service.js --now
-```
-
-Restore:
-
-```bash
-gunzip -c database/backups/campusconnect_2026-07-23.sql.gz | \
-  docker compose exec -T postgres psql -U campusconnect -d campusconnect
-```
-
----
-
-## Environment Variables
-
-All configuration comes from `.env`. Copy the template first:
-
-```bash
-cp .env.template .env
-```
-
-Key variables:
-
-```env
-DB_HOST=postgres           # Docker service name — NOT localhost
-DB_PORT=5432
-DB_NAME=campusconnect
-DB_USER=campusconnect
-DB_PASSWORD=<change-me>
-
-JWT_SECRET=<64-char-random>
-SESSION_COOKIE_SECURE=true
-
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
-
-CRON_SECRET=<random>
-NODE_ENV=production
-```
-
----
-
-## Updating
-
-```bash
-git pull
-docker compose build --no-cache
-docker compose up -d
-```
-
-The Postgres container only runs init scripts on a **fresh** data volume. Existing data is preserved across rebuilds.
-
----
-
-## Troubleshooting
-
-See [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) for common issues including:
-
-- argon2 build failures (`python3 make g++` missing, or using `node:20`)
-- DB healthcheck race condition on first boot
-- Port conflicts
-- `role "authenticated" does not exist` (fixed in `database/init/06_cron_jobs.sql`)
+The Compose `cron` worker is the only supported scheduler for item archival and
+private-file cleanup; it runs daily at 02:00 UTC. The pg_cron item-archival job
+is removed from fresh setup and unscheduled by a forward migration on existing
+volumes. A separate external HTTP cleanup endpoint is not supported.

@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      CI: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+      JWT_SECRET: ci-only-placeholder-not-for-deployment
+      NEXT_PUBLIC_SUPABASE_URL: https://example.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-only-placeholder
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=low
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Jest
+        run: npm run test:ci
+
+      - name: Auth runtime tests
+        run: npm run test:auth-runtime
+
+      - name: Production build
+        run: npm run build
+
+      - name: Disposable PostgreSQL integration suites
+        env:
+          DB_PASSWORD: ci-only-db-password-at-least-32-characters
+          DB_APP_PASSWORD: ci-only-app-password-at-least-32-characters
+          DB_CRON_PASSWORD: ci-only-cron-password-at-least-32-characters
+          DB_BACKUP_PASSWORD: ci-only-backup-password-at-least-32-characters
+          JWT_SECRET: ci-only-placeholder-not-for-deployment
+        run: |
+          docker compose --env-file .env.template -p campusconnect-ci -f compose.yaml -f .compose.integration.yaml up -d db
+          export DB_HOST=127.0.0.1
+          export DB_PORT=5432
+          export DB_NAME=campusconnect_demo
+          export DB_USER=campusconnect
+          export DB_APP_USER=campusconnect_app_login
+          export DB_APP_PASSWORD="$DB_APP_PASSWORD"
+          export DB_CRON_USER=campusconnect_cron_login
+          export DB_CRON_PASSWORD="$DB_CRON_PASSWORD"
+          export DB_BACKUP_USER=campusconnect_backup_login
+          export DB_BACKUP_PASSWORD="$DB_BACKUP_PASSWORD"
+          export PHASE01_INTEGRATION_DB=true
+          export PHASE03_ROLE_INTEGRATION_DB=true
+          export PHASE07_INTEGRATION_DB=true
+          export PRIVATE_UPLOADS_DATABASE_TEST=true
+          export UPLOAD_STORAGE_DIR="$(mktemp -d -p "${RUNNER_TEMP}" campus-private-integration-XXXXXX)"
+          npx jest --runInBand \
+            tests/integration/auth-session-revocation.integration.test.ts \
+            tests/integration/auth-token-lifecycle.integration.test.ts \
+            tests/integration/phase03-database-roles.integration.test.ts \
+            tests/integration/phase07-conversations-postgres.integration.test.ts \
+            tests/integration/private-uploads-postgres.integration.test.ts
+          docker compose --env-file .env.template -p campusconnect-ci -f compose.yaml -f .compose.integration.yaml down -v
+
+      - name: Validate Compose configuration
+        env:
+          DB_PASSWORD: ci-db-password
+          DB_APP_PASSWORD: ci-app-password
+          DB_CRON_PASSWORD: ci-cron-password
+          DB_BACKUP_PASSWORD: ci-backup-password
+        run: docker compose --env-file .env.template -f compose.yaml config --quiet
+
+      - name: Upload Jest reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jest-reports
+          path: test-reports/
+          if-no-files-found: ignore

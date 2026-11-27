@@ -1,104 +1,68 @@
 # Project Overview
 
-> Self-hosted college resource management platform
+CampusConnect is a self-hosted college platform for study resources,
+assignments, lost and found, and student feedback.
 
-## What is CampusConnect?
+## Platform
 
-CampusConnect is a production-ready, on-premises platform for educational institutions. It centralises study material sharing, assignment tracking, lost & found, and student feedback — all in one self-hosted Docker deployment with no cloud auth dependencies.
+| Area | Technology or approach |
+| --- | --- |
+| Frontend and API | Next.js 16, React 19, TypeScript |
+| Runtime | Node.js 22.13+ |
+| Database | PostgreSQL 17 |
+| Authentication | Self-hosted JWT sessions and Argon2id password hashing |
+| Uploads | Private filesystem storage with authenticated file routes |
+| Local orchestration | Docker Compose |
 
----
+## Features
 
-## Key Metrics
+- Study resource uploads, search, preview, ratings, and moderation
+- Personal assignment tracking
+- Lost-and-found posts, claims, and messaging
+- Feedback submission and administration
+- User profiles and role-based access
+- Local scheduled cleanup and on-demand paired database/upload backups
 
-| Metric                         | Value                          |
-| ------------------------------ | ------------------------------ |
-| Active database tables         | 12                             |
-| API endpoints                  | 25+                            |
-| Database indexes               | 55 (including 5 GIN full-text) |
-| RLS policies                   | 31                             |
-| Triggers                       | 14                             |
-| Search performance improvement | ~87% (GIN vs sequential scan)  |
-| Docker image size              | ~150–200 MB                    |
+## Database schema
 
----
+The database uses `auth` and `public` schemas.
 
-## Core Features
+| Table | Purpose |
+| --- | --- |
+| `auth.users` | Credentials and email confirmation tokens |
+| `auth.sessions` | Active sessions and revocation state |
+| `public.profiles` | User profiles and roles |
+| `public.resources` | Study resource metadata |
+| `public.assignments` | Personal assignment entries |
+| `public.lost_items` | Lost-and-found posts |
+| `public.claims` | Claims on lost items |
+| `public.item_messages` | Lost-item conversation messages |
+| `public.feedback` | User feedback |
+| `public.ratings` | Resource ratings |
+| `public.security_audit_log` | Authentication and CSRF events |
+| `public.lost_items_archive` | Expired item archive |
+| `public.file_assets` | Private-upload metadata and lifecycle state |
 
-| Feature                | Description                                                  |
-| ---------------------- | ------------------------------------------------------------ |
-| **Resource Sharing**   | Upload and browse study materials (PDFs, notes, PYQs, books) |
-| **Assignment Tracker** | Personal task management with priority and due dates         |
-| **Lost & Found**       | Post/claim items with messaging, automatic 7-day expiry      |
-| **Feedback System**    | Bug reports and feature requests with admin review           |
-| **Profile Management** | User profiles, roles (student/moderator/admin), avatar       |
-| **Resource Ratings**   | 1–5 star ratings with automatic average recalculation        |
-| **Admin Panel**        | Resource verification, user management, feedback review      |
-| **Dark Mode**          | System-aware theme with manual toggle                        |
+## Security
 
----
+- Server-side session checks support token revocation.
+- Mutating requests use CSRF protection.
+- API inputs are validated with Zod.
+- Database access uses parameterized PostgreSQL queries and row-level policies.
+- Private uploads are served by authenticated routes with private cache headers.
 
-## Technology Stack
+## Local Compose services
 
-| Layer            | Technology                                                       |
-| ---------------- | ---------------------------------------------------------------- |
-| Frontend         | Next.js 16, React 18.2.0, TypeScript, Tailwind CSS v4, shadcn/ui |
-| Backend          | Next.js API Routes, Node.js 22                                   |
-| Database         | PostgreSQL 17 (self-hosted in Docker)                            |
-| Auth             | Self-hosted JWT (HS256) + Argon2id hashing — no Supabase Auth    |
-| File Storage     | Supabase Storage (uploads only)                                  |
-| Containerization | Docker + Docker Compose (4 services)                             |
+The canonical [`compose.yaml`](../compose.yaml) defines the app, PostgreSQL,
+cleanup worker, backup worker, and Mailpit. The local stack binds app and
+Mailpit ports to loopback by default.
 
----
+## Related documentation
 
-## Database Schema (12 Active Tables)
-
-| Table                       | Purpose                                        |
-| --------------------------- | ---------------------------------------------- |
-| `auth.users`                | Credentials, email confirmation tokens         |
-| `auth.sessions`             | Active JWT sessions with 30-day sliding window |
-| `public.profiles`           | User profiles and roles                        |
-| `public.resources`          | Study material metadata                        |
-| `public.assignments`        | Personal assignment entries                    |
-| `public.lost_items`         | Lost & found posts                             |
-| `public.claims`             | Claims submitted on lost items                 |
-| `public.item_messages`      | Messages per lost item thread                  |
-| `public.feedback`           | User feedback submissions                      |
-| `public.ratings`            | Resource star ratings                          |
-| `public.security_audit_log` | Auth and CSRF event log (viewable in admin)    |
-| `public.lost_items_archive` | Expired item archive (viewable in admin)       |
-
-`auth.refresh_tokens` was dropped — it was never used by the application.
-
----
-
-## Security Summary
-
-- **Argon2id** password hashing (m=64 MiB, t=3, p=4) — memory-hard, OWASP-recommended
-- **JWT sessions** stored server-side — logout is real (row deletion)
-- **CSRF double-submit cookie** on all mutating endpoints
-- **Rate limiting** on auth endpoints
-- **PostgreSQL RLS** — 31 policies across 8 tables
-- **Input validation** with Zod on all API routes
-- **Security audit log** for all auth events
-
----
-
-## Docker Services
-
-| Container              | Purpose                               |
-| ---------------------- | ------------------------------------- |
-| `campusconnect-db`     | PostgreSQL 17                         |
-| `campusconnect-app`    | Next.js web application               |
-| `campus_cron`          | Automated cleanup scheduler           |
-| `campusconnect-backup` | Daily `pg_dump` with 30-day retention |
-
----
-
-## Related Documentation
-
-- [Getting Started](GETTING_STARTED.md) — installation guide
-- [Architecture](ARCHITECTURE.md) — system design
-- [Features](FEATURES.md) — feature details
-- [Security](SECURITY.md) — security implementation
-- [API Documentation](API_DOCUMENTATION.md) — all endpoints
-- [Deployment Guide](../README_DEPLOYMENT.md) — production deployment
+- [Getting Started](GETTING_STARTED.md)
+- [Architecture](ARCHITECTURE.md)
+- [Features](FEATURES.md)
+- [Security](SECURITY.md)
+- [API Documentation](API_DOCUMENTATION.md)
+- [Docker Guide](DOCKER_GUIDE.md)
+- [Testing](TESTING_FRAMEWORK.md)
