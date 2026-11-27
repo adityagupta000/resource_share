@@ -10,29 +10,99 @@ import type { Transporter } from 'nodemailer';
 const config = {
   host: process.env.SMTP_HOST || 'smtp.gmail.com',
   port: parseInt(process.env.SMTP_PORT || '587', 10),
-  secure: process.env.SMTP_PORT === '465', // true for 465, false for other ports
-  auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
-  },
-  from: process.env.SMTP_FROM || `CampusConnect <${process.env.SMTP_USER}>`,
+  secure: Number(process.env.SMTP_PORT || "587") === 465,
+  auth:
+    process.env.SMTP_USER && process.env.SMTP_PASS
+      ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+      : undefined,
+  from:
+    process.env.SMTP_FROM ||
+    `CampusConnect <${process.env.SMTP_USER || "no-reply@localhost"}>`,
 };
 
 // Singleton transporter instance
 let transporter: Transporter | null = null;
+
+export function getCanonicalAppUrl(): string {
+  const appUrl = process.env.APP_URL;
+  if (!appUrl) {
+    throw new Error("APP_URL must be an absolute HTTP(S) URL");
+  }
+
+  let url: URL;
+  try {
+    url = new URL(appUrl);
+  } catch {
+    throw new Error("APP_URL must be an absolute HTTP(S) URL");
+  }
+
+  if (
+    !["http:", "https:"].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    (url.pathname !== "" && url.pathname !== "/")
+  ) {
+    throw new Error("APP_URL must be a canonical HTTP(S) origin");
+  }
+
+  const isLoopback =
+    url.hostname === "localhost" ||
+    url.hostname === "127.0.0.1" ||
+    url.hostname === "[::1]";
+  if (
+    process.env.NODE_ENV === "production" &&
+    url.protocol !== "https:" &&
+    !isLoopback
+  ) {
+    throw new Error("APP_URL must use HTTPS in production");
+  }
+
+  return url.origin;
+}
+
+export function validateConfirmationEmailConfiguration(): void {
+  getCanonicalAppUrl();
+
+  const smtpHost = process.env.SMTP_HOST?.toLowerCase();
+  if (!smtpHost) {
+    throw new Error("SMTP_HOST must be configured");
+  }
+
+  const localSmtpHosts = ["mailpit", "localhost", "127.0.0.1", "[::1]", "::1"];
+  if (
+    !localSmtpHosts.includes(smtpHost) &&
+    (!process.env.SMTP_USER || !process.env.SMTP_PASS)
+  ) {
+    throw new Error("SMTP_USER and SMTP_PASS are required for hosted SMTP");
+  }
+
+  const port = Number(process.env.SMTP_PORT || "587");
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("SMTP_PORT must be a valid TCP port");
+  }
+}
 
 /**
  * Get or create email transporter
  */
 function getTransporter(): Transporter {
   if (!transporter) {
-    if (!config.auth.user || !config.auth.pass) {
+    if (
+      !config.auth &&
+      !["mailpit", "localhost", "127.0.0.1", "[::1]", "::1"].includes(
+        config.host.toLowerCase(),
+      )
+    ) {
       console.warn('⚠️  SMTP credentials not configured. Emails will not be sent.');
       console.warn('Set SMTP_USER and SMTP_PASS environment variables.');
     }
 
     transporter = nodemailer.createTransport(config);
-    console.log(`✅ Email transporter created: ${config.auth.user}@${config.host}:${config.port}`);
+    console.log(
+      `✅ Email transporter created: ${config.auth?.user || "unauthenticated"}@${config.host}:${config.port}`,
+    );
   }
 
   return transporter;
@@ -73,7 +143,7 @@ export async function sendConfirmationEmail(
   name: string,
   token: string
 ): Promise<void> {
-  const appUrl = process.env.APP_URL || 'http://localhost:3000';
+  const appUrl = getCanonicalAppUrl();
   const confirmUrl = `${appUrl}/api/auth/confirm?token=${token}`;
 
   const subject = `Welcome to CampusConnect - Confirm Your Email`;
@@ -197,7 +267,6 @@ The CampusConnect Team
 
   await sendEmail(email, subject, text, html);
 }
-
 /**
  * Send password reset link
  */
@@ -206,7 +275,7 @@ export async function sendPasswordResetEmail(
   name: string,
   token: string
 ): Promise<void> {
-  const appUrl = process.env.APP_URL || 'http://localhost:3000';
+  const appUrl = getCanonicalAppUrl();
   const resetUrl = `${appUrl}/api/auth/reset-password/confirm?token=${token}`;
 
   const subject = `CampusConnect - Reset Your Password`;
@@ -330,7 +399,6 @@ The CampusConnect Team
 
   await sendEmail(email, subject, text, html);
 }
-
 /**
  * Send welcome email after confirmation
  */
@@ -338,7 +406,7 @@ export async function sendWelcomeEmail(
   email: string,
   name: string
 ): Promise<void> {
-  const appUrl = process.env.APP_URL || 'http://localhost:3000';
+  const appUrl = getCanonicalAppUrl();
   const dashboardUrl = `${appUrl}/dashboard`;
 
   const subject = `Welcome to CampusConnect, ${name}!`;
@@ -467,20 +535,4 @@ The CampusConnect Team
   `.trim();
 
   await sendEmail(email, subject, text, html);
-}
-
-/**
- * Test SMTP configuration
- */
-export async function testEmailConnection(): Promise<boolean> {
-  const transporter = getTransporter();
-
-  try {
-    await transporter.verify();
-    console.log('✅ SMTP connection verified successfully');
-    return true;
-  } catch (error) {
-    console.error('❌ SMTP connection failed:', error);
-    return false;
-  }
 }
