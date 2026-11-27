@@ -21,7 +21,7 @@ async function AssignmentsContent({
 
   // Build SQL query with filters
   let sql = "SELECT * FROM assignments WHERE user_id = $1";
-  const queryParams: any[] = [user.id];
+  const queryParams: unknown[] = [user.id];
   let paramIndex = 2;
 
   if (params.status) {

@@ -60,17 +60,10 @@ export function AssignmentList({ assignments }: AssignmentListProps) {
   const updateStatus = async (id: string, status: string) => {
     setLoadingId(id);
     try {
-      const updates: Record<string, unknown> = { status };
-      if (status === "completed") {
-        updates.completed_at = new Date().toISOString();
-      } else {
-        updates.completed_at = null;
-      }
-
       const response = await fetchWithCSRF(`/api/assignments/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(updates),
+        body: JSON.stringify({ status }),
       });
 
       if (!response.ok) {
@@ -155,6 +148,7 @@ export function AssignmentList({ assignments }: AssignmentListProps) {
         return (
           <Card
             key={assignment.id}
+            data-testid="assignment-item"
             className={`border-border/50 bg-card/50 transition-all hover:shadow-md ${
               assignment.status === "completed" ? "opacity-60" : ""
             }`}
@@ -177,6 +171,11 @@ export function AssignmentList({ assignments }: AssignmentListProps) {
                       ? "border-chart-1 bg-chart-1 text-primary-foreground"
                       : "border-border hover:border-primary"
                   }`}
+                  aria-label={
+                    assignment.status === "completed"
+                      ? "Mark assignment pending"
+                      : "Mark assignment complete"
+                  }
                 >
                   {loadingId === assignment.id ? (
                     <Loader2 className="h-3 w-3 animate-spin" />
@@ -207,6 +206,7 @@ export function AssignmentList({ assignments }: AssignmentListProps) {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 shrink-0"
+                          aria-label={`Actions for ${assignment.title}`}
                         >
                           <MoreVertical className="h-4 w-4" />
                         </Button>
@@ -242,17 +242,6 @@ export function AssignmentList({ assignments }: AssignmentListProps) {
                           <Trash2 className="mr-2 h-4 w-4" />
                           Delete
                         </DropdownMenuItem>
-                        <DeleteConfirmationDialog
-                          open={deleteDialogOpen === assignment.id}
-                          onOpenChange={(open) =>
-                            !open && setDeleteDialogOpen(null)
-                          }
-                          title="Delete Assignment"
-                          description="Are you sure you want to delete this assignment?"
-                          itemName={assignment.title}
-                          isLoading={loadingId === assignment.id}
-                          onConfirm={() => deleteAssignment(assignment.id)}
-                        />
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
@@ -292,6 +281,15 @@ export function AssignmentList({ assignments }: AssignmentListProps) {
                   </div>
                 </div>
               </div>
+              <DeleteConfirmationDialog
+                open={deleteDialogOpen === assignment.id}
+                onOpenChange={(open) => !open && setDeleteDialogOpen(null)}
+                title="Delete Assignment"
+                description="Are you sure you want to delete this assignment?"
+                itemName={assignment.title}
+                isLoading={loadingId === assignment.id}
+                onConfirm={() => deleteAssignment(assignment.id)}
+              />
             </CardContent>
           </Card>
         );

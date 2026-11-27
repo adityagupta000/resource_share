@@ -7,6 +7,7 @@ import { revalidateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
 import { validateUUID } from "@/lib/authorization";
 import { query } from "@/lib/database/client";
+import { updateAssignmentSchema } from "@/lib/validation";
 
 // PATCH /api/assignments/:id - Update assignment (CSRF Protected)
 const handlePATCH = withCSRFProtection(
@@ -19,29 +20,22 @@ const handlePATCH = withCSRFProtection(
     return withAuth(async (userId, req) => {
       try {
         validateUUID(id);
+      } catch {
+        return NextResponse.json(
+          { error: "Invalid assignment ID" },
+          { status: 400 },
+        );
+      }
 
-        const body = await req.json();
-
-        // Validate input
-        if (
-          body.status &&
-          !["pending", "in-progress", "completed"].includes(body.status)
-        ) {
+      try {
+        const parsed = updateAssignmentSchema.safeParse(await req.json());
+        if (!parsed.success) {
           return NextResponse.json(
-            { error: "Invalid status value" },
+            { error: parsed.error.issues[0]?.message || "Invalid assignment" },
             { status: 400 },
           );
         }
-
-        if (
-          body.priority &&
-          !["low", "medium", "high"].includes(body.priority)
-        ) {
-          return NextResponse.json(
-            { error: "Invalid priority value" },
-            { status: 400 },
-          );
-        }
+        const body = parsed.data;
 
         // Build dynamic UPDATE query
         const fields: string[] = [];
@@ -65,8 +59,12 @@ const handlePATCH = withCSRFProtection(
           values.push(body.due_date);
         }
         if (body.status !== undefined) {
-          fields.push(`status = $${paramIndex++}`);
+          const statusIndex = paramIndex++;
+          fields.push(`status = $${statusIndex}`);
           values.push(body.status);
+          fields.push(
+            `completed_at = CASE WHEN $${statusIndex} = 'completed' THEN COALESCE(completed_at, NOW()) ELSE NULL END`,
+          );
         }
         if (body.priority !== undefined) {
           fields.push(`priority = $${paramIndex++}`);
@@ -124,10 +122,17 @@ const handleDELETE = withCSRFProtection(
   ) => {
     const { id } = await params;
 
-    return withAuth(async (userId, req) => {
+    return withAuth(async (userId) => {
       try {
         validateUUID(id);
+      } catch {
+        return NextResponse.json(
+          { error: "Invalid assignment ID" },
+          { status: 400 },
+        );
+      }
 
+      try {
         const result = await query(
           "DELETE FROM assignments WHERE id = $1 AND user_id = $2 RETURNING id",
           [id, userId]
@@ -165,10 +170,17 @@ export async function GET(
 ) {
   const { id } = await params;
 
-  return withAuth(async (userId, req) => {
+  return withAuth(async (userId) => {
     try {
       validateUUID(id);
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid assignment ID" },
+        { status: 400 },
+      );
+    }
 
+    try {
       const result = await query(
         "SELECT * FROM assignments WHERE id = $1 AND user_id = $2",
         [id, userId]

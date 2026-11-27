@@ -45,8 +45,8 @@ export default function CreateAssignmentPage() {
         },
         body: JSON.stringify({
           title: formData.title,
-          subject: formData.subject || null,
-          description: formData.description || null,
+          subject: formData.subject || undefined,
+          description: formData.description || undefined,
           due_date: dueDateTime.toISOString(),
           priority: formData.priority,
           status: "pending",
@@ -101,6 +101,7 @@ export default function CreateAssignmentPage() {
               <Label htmlFor="title">Title</Label>
               <Input
                 id="title"
+                name="title"
                 placeholder="e.g., Data Structures Lab Report"
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
@@ -114,6 +115,7 @@ export default function CreateAssignmentPage() {
               <Label htmlFor="subject">Subject (optional)</Label>
               <Input
                 id="subject"
+                name="subject"
                 placeholder="e.g., Data Structures"
                 value={formData.subject}
                 onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
@@ -126,6 +128,7 @@ export default function CreateAssignmentPage() {
               <Label htmlFor="description">Description (optional)</Label>
               <Textarea
                 id="description"
+                name="description"
                 placeholder="Any additional details..."
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
@@ -140,6 +143,7 @@ export default function CreateAssignmentPage() {
                 <Label htmlFor="dueDate">Due Date</Label>
                 <Input
                   id="dueDate"
+                  name="dueDate"
                   type="date"
                   min={today}
                   value={formData.dueDate}
