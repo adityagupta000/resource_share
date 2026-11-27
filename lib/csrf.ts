@@ -47,17 +47,22 @@ export async function fetchWithCSRF(
   options: RequestInit = {},
 ): Promise<Response> {
   const token = getCSRFTokenFromCookie();
+  const method = (options.method || "GET").toUpperCase();
+  const requiresToken = ["POST", "PUT", "DELETE", "PATCH"].includes(method);
+  let isSameOrigin = true;
+  try {
+    if (/^https?:\/\//i.test(url)) {
+      isSameOrigin = new URL(url).origin === window.location.origin;
+    }
+  } catch {
+    isSameOrigin = false;
+  }
 
-  // State-changing methods require CSRF token
-  const requiresToken = ["POST", "PUT", "DELETE", "PATCH"].includes(
-    options.method || "GET",
-  );
-
-  // ENFORCE CSRF tokens on state-changing requests
-  if (!token && requiresToken) {
-    throw new Error(
-      "CSRF token not found. Please refresh the page and try again.",
-    );
+  if (requiresToken && (!token || !isSameOrigin)) {
+    if (!isSameOrigin) {
+      throw new Error("Cross-origin mutations are not allowed");
+    }
+    throw new Error("CSRF token not found. Please refresh the page and try again.");
   }
 
   const headers = new Headers(options.headers);
@@ -68,14 +73,18 @@ export async function fetchWithCSRF(
   }
 
   // Ensure Content-Type is set for JSON requests
-  if (options.body && !headers.has("Content-Type")) {
+  if (
+    options.body &&
+    typeof options.body === "string" &&
+    !headers.has("Content-Type")
+  ) {
     headers.set("Content-Type", "application/json");
   }
 
   return fetch(url, {
     ...options,
     headers,
-    credentials: "include", // Changed from "same-origin" to "include" for better compatibility
+    credentials: "same-origin",
   });
 }
 

@@ -21,7 +21,7 @@ interface RateLimitStore {
 const store: RateLimitStore = {};
 
 // Clean up old entries every 5 minutes
-setInterval(() => {
+const cleanupInterval = setInterval(() => {
   const now = Date.now();
   Object.keys(store).forEach(key => {
     if (store[key].resetAt < now) {
@@ -29,19 +29,20 @@ setInterval(() => {
     }
   });
 }, 5 * 60 * 1000);
+cleanupInterval.unref();
 
 /**
  * Get client identifier from request
  */
 function getClientId(request: NextRequest): string {
-  // Use IP address + User-Agent for unique identification
-  const ip = request.headers.get('x-forwarded-for')
-    || request.headers.get('x-real-ip')
-    || 'unknown';
-  const userAgent = request.headers.get('user-agent') || 'unknown';
-
-  // Hash to avoid storing raw IPs (privacy)
-  return `${ip}_${userAgent}`.substring(0, 100);
+  // The edge proxy must overwrite x-campusconnect-client-ip.
+  // Do not trust raw forwarded chains or user-agent strings as quota identity.
+  const ip =
+    request.headers.get("x-campusconnect-client-ip")?.trim()
+    || request.headers.get("x-real-ip")?.trim()
+    || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+    || "unknown";
+  return `ip:${ip}`.substring(0, 100);
 }
 
 /**
@@ -52,11 +53,12 @@ export function checkRateLimit(
   config: RateLimitConfig
 ): { allowed: boolean; remaining: number; resetAt: number; retryAfter?: number } {
   const clientId = getClientId(request);
+  const storeKey = `${request.nextUrl.pathname}:${clientId}`;
   const now = Date.now();
 
   // Initialize or get existing record
-  if (!store[clientId] || store[clientId].resetAt < now) {
-    store[clientId] = {
+  if (!store[storeKey] || store[storeKey].resetAt < now) {
+    store[storeKey] = {
       count: 1,
       resetAt: now + config.windowMs,
     };
@@ -64,21 +66,21 @@ export function checkRateLimit(
     return {
       allowed: true,
       remaining: config.maxRequests - 1,
-      resetAt: store[clientId].resetAt,
+      resetAt: store[storeKey].resetAt,
     };
   }
 
   // Increment count
-  store[clientId].count++;
+  store[storeKey].count++;
 
-  const remaining = Math.max(0, config.maxRequests - store[clientId].count);
-  const allowed = store[clientId].count <= config.maxRequests;
+  const remaining = Math.max(0, config.maxRequests - store[storeKey].count);
+  const allowed = store[storeKey].count <= config.maxRequests;
 
   return {
     allowed,
     remaining,
-    resetAt: store[clientId].resetAt,
-    retryAfter: allowed ? undefined : Math.ceil((store[clientId].resetAt - now) / 1000),
+    resetAt: store[storeKey].resetAt,
+    retryAfter: allowed ? undefined : Math.ceil((store[storeKey].resetAt - now) / 1000),
   };
 }
 

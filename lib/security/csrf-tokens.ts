@@ -23,7 +23,17 @@ function generateSecureToken(): string {
 /**
  * Generate and set CSRF tokens in cookies (for middleware)
  */
-export function generateCSRFTokens(response: NextResponse): NextResponse {
+export function generateCSRFTokens(
+  response: NextResponse,
+  request?: NextRequest,
+): NextResponse {
+  if (request) {
+    const httpToken = request.cookies.get(CSRF_TOKEN_NAME)?.value;
+    const readableToken = request.cookies.get(CSRF_TOKEN_VALUE_NAME)?.value;
+    if (httpToken && readableToken && httpToken === readableToken) {
+      return response;
+    }
+  }
   const token = generateSecureToken();
 
   const cookieOptions = {
@@ -50,39 +60,6 @@ export function generateCSRFTokens(response: NextResponse): NextResponse {
   });
 
   return response;
-}
-
-/**
- * Generate and set CSRF tokens (for server components/API routes)
- */
-export async function generateCSRFTokensServer(): Promise<{ token: string }> {
-  const token = generateSecureToken();
-  const cookieStore = await cookies();
-
-  const cookieOptions = {
-    path: '/',
-    sameSite: 'lax' as const,
-    secure: process.env.NODE_ENV === 'production',
-    maxAge: 60 * 60 * 24, // 24 hours
-  };
-
-  // HttpOnly cookie
-  cookieStore.set({
-    name: CSRF_TOKEN_NAME,
-    value: token,
-    ...cookieOptions,
-    httpOnly: true,
-  });
-
-  // Readable cookie
-  cookieStore.set({
-    name: CSRF_TOKEN_VALUE_NAME,
-    value: token,
-    ...cookieOptions,
-    httpOnly: false,
-  });
-
-  return { token };
 }
 
 /**

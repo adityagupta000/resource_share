@@ -85,7 +85,7 @@ export function withCSRFProtection(
   ) => Promise<Response | NextResponse>,
 ) {
   return async (request: NextRequest, context?: any) => {
-    const method = request.method;
+    const method = request.method.toUpperCase();
 
     // Only validate CSRF for state-changing methods
     if (["POST", "PUT", "DELETE", "PATCH"].includes(method)) {

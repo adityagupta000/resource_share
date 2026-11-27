@@ -25,6 +25,7 @@ export class RateLimiter {
       this.cleanupInterval = setInterval(() => {
         this.cleanup();
       }, 60000); // Cleanup every minute
+      this.cleanupInterval.unref?.();
     }
   }
 
@@ -172,10 +173,12 @@ export function getRequestIdentifier(
     return `user:${userId}`;
   }
 
-  // Fallback to IP address
+  // The deployment proxy must overwrite x-campusconnect-client-ip.
+  // Direct fallback headers are retained for local/single-host development.
   const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-    request.headers.get("x-real-ip") ||
+    request.headers.get("x-campusconnect-client-ip")?.trim() ||
+    request.headers.get("x-real-ip")?.trim() ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     "unknown";
 
   return `ip:${ip}`;

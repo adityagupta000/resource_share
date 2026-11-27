@@ -10,16 +10,17 @@ export function setSecurityHeaders(response: NextResponse): NextResponse {
 
   // Content Security Policy - Prevents XSS attacks
   // Relaxed for development (localhost)
-  const isProduction = process.env.NODE_ENV === 'production';
+  const isDevelopment = process.env.NODE_ENV !== 'production';
+  const isProduction = !isDevelopment;
 
   const csp = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net blob:", // Allow PDF.js worker from CDN and blob URLs
+    `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ""} blob:`,
     "worker-src 'self' blob:", // Allow Web Workers from blob URLs (PDF.js)
     "style-src 'self' 'unsafe-inline'", // Tailwind requires unsafe-inline
     "img-src 'self' data: https: http: blob:",
     "font-src 'self' data:",
-    "connect-src 'self' http://localhost:* ws://localhost:* https://cdn.jsdelivr.net", // Allow localhost and CDN
+    "connect-src 'self'" + (isProduction ? "" : " http://localhost:* ws://localhost:*"),
     "frame-ancestors 'none'", // Prevent clickjacking
     "base-uri 'self'",
     "form-action 'self'",
@@ -57,13 +58,3 @@ export function setSecurityHeaders(response: NextResponse): NextResponse {
 
   return response;
 }
-
-export const SECURITY_HEADERS = {
-  CSP: 'Content-Security-Policy',
-  HSTS: 'Strict-Transport-Security',
-  FRAME_OPTIONS: 'X-Frame-Options',
-  CONTENT_TYPE_OPTIONS: 'X-Content-Type-Options',
-  XSS_PROTECTION: 'X-XSS-Protection',
-  REFERRER_POLICY: 'Referrer-Policy',
-  PERMISSIONS_POLICY: 'Permissions-Policy',
-} as const;
