@@ -32,7 +32,6 @@ export function checkPasswordRequirements(
     hasSpecialChar: /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password),
   };
 }
-
 /**
  * Calculate password strength score
  */
@@ -105,34 +104,4 @@ export function validatePasswordStrength(password: string): PasswordStrength {
     isValid,
     feedback,
   };
-}
-
-/**
- * Check if password meets minimum security requirements
- */
-export function isPasswordSecure(password: string): boolean {
-  const strength = validatePasswordStrength(password);
-  return strength.isValid;
-}
-
-/**
- * Generate password strength label
- */
-export function getPasswordStrengthLabel(score: number): string {
-  if (score <= 1) return "Very Weak";
-  if (score === 2) return "Weak";
-  if (score === 3) return "Fair";
-  if (score === 4) return "Strong";
-  return "Very Strong";
-}
-
-/**
- * Get color class for password strength
- */
-export function getPasswordStrengthColor(score: number): string {
-  if (score <= 1) return "text-red-600 dark:text-red-400";
-  if (score === 2) return "text-orange-600 dark:text-orange-400";
-  if (score === 3) return "text-yellow-600 dark:text-yellow-400";
-  if (score === 4) return "text-green-600 dark:text-green-400";
-  return "text-emerald-600 dark:text-emerald-400";
 }

@@ -4,10 +4,7 @@
  */
 
 import { jwtVerify } from 'jose';
-
-const JWT_SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET || 'changeme_in_production'
-);
+import { getJwtSecret, JwtConfigurationError } from './jwt-secret';
 
 export interface EdgeUser {
   id: string;
@@ -21,10 +18,19 @@ export interface EdgeUser {
  */
 export async function verifyJWTOnly(token: string): Promise<EdgeUser | null> {
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET, {
+    const secret = getJwtSecret();
+    const { payload } = await jwtVerify(token, secret, {
       algorithms: ['HS256'],
     });
-
+    if (
+      typeof payload.sub !== 'string' ||
+      typeof payload.email !== 'string' ||
+      typeof payload.jti !== 'string' ||
+      typeof payload.iat !== 'number' ||
+      typeof payload.exp !== 'number'
+    ) {
+      return null;
+    }
     return {
       id: payload.sub as string,
       email: payload.email as string,
@@ -32,6 +38,9 @@ export async function verifyJWTOnly(token: string): Promise<EdgeUser | null> {
       exp: payload.exp,
     };
   } catch (error) {
+    if (error instanceof JwtConfigurationError) {
+      throw error;
+    }
     console.error('JWT verification failed:', error);
     return null;
   }

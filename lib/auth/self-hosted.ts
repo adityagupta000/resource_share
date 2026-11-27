@@ -6,7 +6,11 @@
 import argon2 from 'argon2';
 import { SignJWT, jwtVerify } from 'jose';
 import { query, transaction } from '@/lib/database/client';
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
+import { randomUUID } from 'crypto';
+import { getJwtSecret } from './jwt-secret';
+import { JwtConfigurationError } from './jwt-secret';
+import { validatePasswordStrength } from './password-validation';
 
 // Argon2id parameters (OWASP recommended minimums; t=3,m=64MiB,p=4 is well above them)
 const ARGON2_OPTIONS = {
@@ -15,9 +19,7 @@ const ARGON2_OPTIONS = {
   timeCost: 3,       // 3 iterations
   parallelism: 4,
 } as const;
-const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET || 'change-me-in-production');
 const JWT_EXPIRY = process.env.JWT_EXPIRY || '30d';
-const SESSION_EXPIRY_DAYS = 30;
 
 // Types
 export interface User {
@@ -52,6 +54,34 @@ interface AuthResult {
   token: string;
 }
 
+export class SignupConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SignupConflictError";
+  }
+}
+
+export class InvalidCredentialsError extends Error {
+  constructor() {
+    super("Invalid email or password");
+    this.name = "InvalidCredentialsError";
+  }
+}
+
+export class EmailNotConfirmedError extends Error {
+  constructor() {
+    super("Email confirmation required");
+    this.name = "EmailNotConfirmedError";
+  }
+}
+
+export class AuthenticationDatabaseError extends Error {
+  constructor() {
+    super("Authentication database unavailable");
+    this.name = "AuthenticationDatabaseError";
+  }
+}
+
 export async function hashPassword(password: string): Promise<string> {
   return await argon2.hash(password, ARGON2_OPTIONS);
 }
@@ -69,13 +99,29 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
  * Generate a JWT token for a user
  */
 export async function generateJWT(userId: string, email: string): Promise<string> {
-  const token = await new SignJWT({ sub: userId, email })
+  const token = await new SignJWT({ email })
     .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(userId)
+    .setJti(randomUUID())
     .setIssuedAt()
     .setExpirationTime(JWT_EXPIRY)
-    .sign(JWT_SECRET);
+    .sign(getJwtSecret());
 
   return token;
+}
+
+export function getJWTExpirationDate(token: string): Date {
+  const segments = token.split('.');
+  if (segments.length !== 3) {
+    throw new Error('Invalid JWT format');
+  }
+  const payload = JSON.parse(
+    Buffer.from(segments[1], 'base64url').toString('utf8'),
+  ) as { exp?: unknown };
+  if (typeof payload.exp !== 'number') {
+    throw new Error('JWT expiry is missing');
+  }
+  return new Date(payload.exp * 1000);
 }
 
 /**
@@ -83,9 +129,22 @@ export async function generateJWT(userId: string, email: string): Promise<string
  */
 export async function verifyJWT(token: string): Promise<{ sub: string; email: string } | null> {
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
-    return payload as { sub: string; email: string };
+    const secret = getJwtSecret();
+    const { payload } = await jwtVerify(token, secret, { algorithms: ['HS256'] });
+    if (
+      typeof payload.sub !== 'string' ||
+      typeof payload.email !== 'string' ||
+      typeof payload.jti !== 'string' ||
+      typeof payload.iat !== 'number' ||
+      typeof payload.exp !== 'number'
+    ) {
+      return null;
+    }
+    return { sub: payload.sub, email: payload.email };
   } catch (error) {
+    if (error instanceof JwtConfigurationError) {
+      throw error;
+    }
     console.error('JWT verification failed:', error);
     return null;
   }
@@ -96,6 +155,28 @@ export async function verifyJWT(token: string): Promise<{ sub: string; email: st
  */
 export function generateToken(): string {
   return randomBytes(32).toString('hex');
+}
+
+export function digestAuthToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+export async function createUserSession(
+  userId: string,
+  email: string,
+  ipAddress?: string,
+  userAgent?: string,
+): Promise<{ token: string; session: Session }> {
+  const token = await generateJWT(userId, email);
+  const expiresAt = getJWTExpirationDate(token);
+  const result = await query<Session>(
+    `INSERT INTO auth.sessions (user_id, token, expires_at, ip_address, user_agent)
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING *`,
+    [userId, token, expiresAt, ipAddress || null, userAgent || null],
+  );
+
+  return { token, session: result.rows[0] };
 }
 
 /**
@@ -114,8 +195,10 @@ export async function signUp(
   email = email.toLowerCase().trim();
 
   // Validate password strength
-  if (password.length < 8) {
-    throw new Error('Password must be at least 8 characters long');
+  if (!validatePasswordStrength(password).isValid) {
+    throw new Error(
+      'Password must be at least 8 characters and include uppercase, lowercase, number and special character',
+    );
   }
 
   // Hash password
@@ -123,43 +206,70 @@ export async function signUp(
 
   // Generate email confirmation token
   const confirmation_token = generateToken();
+  const confirmation_digest = digestAuthToken(confirmation_token);
 
-  // Insert user in transaction
-  const result = await transaction(async (client) => {
-    // Insert into auth.users
-    const userResult = await client.query<User>(
-      `INSERT INTO auth.users (email, encrypted_password, confirmation_token, confirmation_sent_at, raw_user_meta_data)
-       VALUES ($1, $2, $3, NOW(), $4)
-       RETURNING *`,
-      [email, encrypted_password, confirmation_token, JSON.stringify(metadata)]
-    );
+  // Insert only auth.users; the database trigger owns public.profile creation.
+  try {
+    return await transaction(async (client) => {
+      const userResult = await client.query<User>(
+        `INSERT INTO auth.users (email, encrypted_password, confirmation_token, confirmation_sent_at, raw_user_meta_data)
+         VALUES ($1, $2, $3, NOW(), $4)
+         RETURNING *`,
+        [email, encrypted_password, confirmation_digest, JSON.stringify(metadata)]
+      );
+      return { user: userResult.rows[0], confirmation_token };
+    });
+  } catch (error: unknown) {
+    const dbError = error as { code?: string; constraint?: string; detail?: string };
+    if (
+      dbError.code === "23505" &&
+      (dbError.constraint === "idx_profiles_roll_number_unique" ||
+        dbError.detail?.includes("roll_number"))
+    ) {
+      throw new SignupConflictError("This roll number is already registered");
+    }
+    if (dbError.code === "23505") {
+      throw new SignupConflictError(
+        "An account with this email or roll number already exists",
+      );
+    }
+    throw error;
+  }
+}
 
-    const user = userResult.rows[0];
+export async function resendConfirmation(
+  email: string,
+): Promise<{ user: User; confirmation_token: string } | null> {
+  const confirmation_token = generateToken();
+  const confirmation_digest = digestAuthToken(confirmation_token);
+  const result = await query<User>(
+    `UPDATE auth.users
+     SET confirmation_token = $1, confirmation_sent_at = NOW()
+     WHERE LOWER(email) = $2 AND email_confirmed_at IS NULL
+     RETURNING id, email, email_confirmed_at, created_at, updated_at,
+               last_sign_in_at, raw_user_meta_data`,
+    [confirmation_digest, email.toLowerCase().trim()],
+  );
 
-    // Insert into public.profiles (trigger should handle this, but we'll do it explicitly)
-    await client.query(
-      `INSERT INTO public.profiles (id, name, email, roll_number, semester, branch, role, created_at, last_login, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, 'student', NOW(), NOW(), NOW())
-       ON CONFLICT (id) DO NOTHING`,
-      [user.id, metadata.name, email, metadata.roll_number || null, metadata.semester || null, metadata.branch || null]
-    );
-
-    return { user, confirmation_token };
-  });
-
-  return result;
+  return result.rows[0]
+    ? { user: result.rows[0], confirmation_token }
+    : null;
 }
 
 /**
  * Confirm user email
  */
 export async function confirmEmail(token: string): Promise<User | null> {
+  const digest = digestAuthToken(token);
+  // Legacy raw-token rows remain valid only within the existing 24-hour expiry.
   const result = await query<User>(
     `UPDATE auth.users
      SET email_confirmed_at = NOW(), confirmation_token = NULL
-     WHERE confirmation_token = $1 AND email_confirmed_at IS NULL
+     WHERE email_confirmed_at IS NULL
+       AND confirmation_sent_at > NOW() - INTERVAL '24 hours'
+       AND (confirmation_token = $1 OR confirmation_token = $2)
      RETURNING *`,
-    [token]
+    [digest, token]
   );
 
   return result.rows[0] || null;
@@ -177,22 +287,28 @@ export async function signIn(
   email = email.toLowerCase().trim();
 
   // Get user from database
-  const userResult = await query<User & { encrypted_password: string }>(
-    `SELECT * FROM auth.users WHERE LOWER(email) = $1`,
-    [email]
-  );
+  let userResult;
+  try {
+    userResult = await query<User & { encrypted_password: string }>(
+      `SELECT * FROM auth.users WHERE LOWER(email) = $1`,
+      [email]
+    );
+  } catch (error) {
+    console.error("Authentication database lookup failed");
+    throw new AuthenticationDatabaseError();
+  }
 
   const user = userResult.rows[0];
 
   if (!user) {
-    throw new Error('Invalid email or password');
+    throw new InvalidCredentialsError();
   }
 
   // Verify password
   const isValid = await verifyPassword(password, user.encrypted_password);
 
   if (!isValid) {
-    throw new Error('Invalid email or password');
+    throw new InvalidCredentialsError();
   }
 
   // ALWAYS require email confirmation (security requirement)
@@ -200,24 +316,15 @@ export async function signIn(
   const requireConfirmation = process.env.EMAIL_CONFIRMATION_REQUIRED !== 'false';
 
   if (requireConfirmation && !user.email_confirmed_at) {
-    throw new Error('Please confirm your email before signing in. Check your inbox for the confirmation link.');
+    throw new EmailNotConfirmedError();
   }
 
-  // Generate JWT token
-  const token = await generateJWT(user.id, user.email);
-
-  // Create session
-  const expiresAt = new Date();
-  expiresAt.setDate(expiresAt.getDate() + SESSION_EXPIRY_DAYS);
-
-  const sessionResult = await query<Session>(
-    `INSERT INTO auth.sessions (user_id, token, expires_at, ip_address, user_agent)
-     VALUES ($1, $2, $3, $4, $5)
-     RETURNING *`,
-    [user.id, token, expiresAt, ipAddress || null, userAgent || null]
+  const { token, session } = await createUserSession(
+    user.id,
+    user.email,
+    ipAddress,
+    userAgent,
   );
-
-  const session = sessionResult.rows[0];
 
   // Update last sign in timestamp
   await query(
@@ -258,8 +365,9 @@ export async function getUserFromToken(token: string): Promise<User | null> {
 
   // Check if session exists and is not expired
   const sessionResult = await query<Session>(
-    `SELECT * FROM auth.sessions WHERE token = $1 AND expires_at > NOW()`,
-    [token]
+    `SELECT * FROM auth.sessions
+     WHERE token = $1 AND user_id = $2 AND expires_at > NOW()`,
+    [token, payload.sub]
   );
 
   if (sessionResult.rows.length === 0) {
@@ -295,25 +403,13 @@ export async function getUserProfile(userId: string) {
 }
 
 /**
- * Extend session expiry (sliding window)
- */
-export async function extendSession(token: string): Promise<void> {
-  const newExpiresAt = new Date();
-  newExpiresAt.setDate(newExpiresAt.getDate() + SESSION_EXPIRY_DAYS);
-
-  await query(
-    `UPDATE auth.sessions SET expires_at = $1 WHERE token = $2`,
-    [newExpiresAt, token]
-  );
-}
-
-/**
  * Request password reset
  */
 export async function requestPasswordReset(email: string): Promise<{ token: string; user: User } | null> {
   email = email.toLowerCase().trim();
 
   const recoveryToken = generateToken();
+  const recoveryDigest = digestAuthToken(recoveryToken);
   const expiresAt = new Date();
   expiresAt.setHours(expiresAt.getHours() + 1); // 1 hour expiry
 
@@ -322,7 +418,7 @@ export async function requestPasswordReset(email: string): Promise<{ token: stri
      SET recovery_token = $1, recovery_sent_at = NOW()
      WHERE LOWER(email) = $2
      RETURNING id, email, email_confirmed_at, created_at, updated_at, last_sign_in_at, raw_user_meta_data`,
-    [recoveryToken, email]
+    [recoveryDigest, email]
   );
 
   if (result.rows.length === 0) {
@@ -340,28 +436,34 @@ export async function requestPasswordReset(email: string): Promise<{ token: stri
  */
 export async function resetPassword(token: string, newPassword: string): Promise<User | null> {
   // Validate password strength
-  if (newPassword.length < 8) {
-    throw new Error('Password must be at least 8 characters long');
+  if (!validatePasswordStrength(newPassword).isValid) {
+    throw new Error(
+      'Password must be at least 8 characters and include uppercase, lowercase, number and special character',
+    );
   }
 
   // Hash new password
   const encrypted_password = await hashPassword(newPassword);
 
   // Update password and clear recovery token
-  const result = await query<User>(
-    `UPDATE auth.users
-     SET encrypted_password = $1, recovery_token = NULL, recovery_sent_at = NULL, updated_at = NOW()
-     WHERE recovery_token = $2 AND recovery_sent_at > NOW() - INTERVAL '1 hour'
-     RETURNING id, email, email_confirmed_at, created_at, updated_at, last_sign_in_at, raw_user_meta_data`,
-    [encrypted_password, token]
-  );
-
-  // Revoke all existing sessions for security
-  if (result.rows[0]) {
-    await query(`DELETE FROM auth.sessions WHERE user_id = $1`, [result.rows[0].id]);
-  }
-
-  return result.rows[0] || null;
+  const digest = digestAuthToken(token);
+  // Legacy raw-token rows remain valid only within the existing one-hour expiry.
+  const legacyToken = token;
+  return await transaction(async (client) => {
+    const result = await client.query<User>(
+      `UPDATE auth.users
+       SET encrypted_password = $1, recovery_token = NULL, recovery_sent_at = NULL, updated_at = NOW()
+         WHERE (recovery_token = $2 OR recovery_token = $3)
+         AND recovery_sent_at > NOW() - INTERVAL '1 hour'
+       RETURNING id, email, email_confirmed_at, created_at, updated_at, last_sign_in_at, raw_user_meta_data`,
+      [encrypted_password, digest, legacyToken],
+    );
+    const user = result.rows[0] || null;
+    if (user) {
+      await client.query(`DELETE FROM auth.sessions WHERE user_id = $1`, [user.id]);
+    }
+    return user;
+  });
 }
 
 /**
@@ -390,20 +492,20 @@ export async function changePassword(
   }
 
   // Validate new password
-  if (newPassword.length < 8) {
-    throw new Error('New password must be at least 8 characters long');
+  if (!validatePasswordStrength(newPassword).isValid) {
+    throw new Error(
+      'New password must be at least 8 characters and include uppercase, lowercase, number and special character',
+    );
   }
 
   // Hash new password
   const encrypted_password = await hashPassword(newPassword);
 
-  // Update password
-  await query(
-    `UPDATE auth.users SET encrypted_password = $1, updated_at = NOW() WHERE id = $2`,
-    [encrypted_password, userId]
-  );
-
-  // Revoke all other sessions for security (keep current session)
-  // This would require passing the current token, so we'll revoke all for simplicity
-  await query(`DELETE FROM auth.sessions WHERE user_id = $1`, [userId]);
+  await transaction(async (client) => {
+    await client.query(
+      `UPDATE auth.users SET encrypted_password = $1, updated_at = NOW() WHERE id = $2`,
+      [encrypted_password, userId],
+    );
+    await client.query(`DELETE FROM auth.sessions WHERE user_id = $1`, [userId]);
+  });
 }

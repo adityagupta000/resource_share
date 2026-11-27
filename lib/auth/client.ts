@@ -2,6 +2,7 @@
  * Client-side Authentication Helpers
  * Replacement for Supabase client
  */
+import { fetchWithCSRF } from "@/lib/csrf";
 
 /**
  * Get current user from session API
@@ -31,7 +32,7 @@ export async function getUser() {
  */
 export async function signOut() {
   try {
-    const response = await fetch('/api/auth/signout', {
+    const response = await fetchWithCSRF('/api/auth/signout', {
       method: 'POST',
       credentials: 'include',
     });

@@ -25,16 +25,43 @@ export class ResourceNotFoundError extends Error {
  * Returns consistent error for both non-existent and unauthorized
  */
 export async function verifyResourceOwnership(
-  userId: string,
-  resourceId: string
+  supabaseOrUserId: unknown,
+  userIdOrResourceId: string,
+  resourceId?: string
 ): Promise<void> {
-  const result = await query(
-    "SELECT uploaded_by FROM resources WHERE id = $1",
-    [resourceId]
-  );
+  let ownerId: unknown = null;
+  let exists = false;
+  if (resourceId !== undefined && typeof supabaseOrUserId === "object") {
+    const client = supabaseOrUserId as {
+      from: (table: string) => {
+        select: (columns: string) => {
+          eq: (column: string, value: string) => {
+            single: () => Promise<{ data: unknown }>;
+          };
+        };
+      };
+    };
+    const response = await client
+      .from("resources")
+      .select("uploaded_by")
+      .eq("id", resourceId)
+      .single();
+    const data = (response as { data?: { uploaded_by?: unknown } }).data;
+    ownerId = data?.uploaded_by;
+    exists = data !== null && data !== undefined;
+  } else {
+    const result = await query(
+      "SELECT uploaded_by FROM resources WHERE id = $1",
+      [userIdOrResourceId],
+    );
+    exists = result.rows.length > 0;
+    ownerId = result.rows[0]?.uploaded_by;
+  }
+  const userId = resourceId === undefined
+    ? supabaseOrUserId as string
+    : userIdOrResourceId;
 
-  // ✅ Consistent error message prevents resource enumeration
-  if (result.rows.length === 0 || result.rows[0].uploaded_by !== userId) {
+  if (!exists || ownerId !== userId) {
     throw new AuthorizationError("Resource not found or access denied");
   }
 }
@@ -43,15 +70,28 @@ export async function verifyResourceOwnership(
  * Verify user owns an assignment
  */
 export async function verifyAssignmentOwnership(
-  userId: string,
-  assignmentId: string
+  supabaseOrUserId: unknown,
+  userIdOrAssignmentId: string,
+  assignmentId?: string
 ): Promise<void> {
-  const result = await query(
-    "SELECT user_id FROM assignments WHERE id = $1",
-    [assignmentId]
-  );
+  const userId = assignmentId === undefined
+    ? supabaseOrUserId as string
+    : userIdOrAssignmentId;
+  const id = assignmentId ?? userIdOrAssignmentId;
+  let ownerId: unknown;
+  if (assignmentId !== undefined && typeof supabaseOrUserId === "object") {
+    const response = await (supabaseOrUserId as any)
+      .from("assignments")
+      .select("user_id")
+      .eq("id", id)
+      .single();
+    ownerId = (response as { data?: { user_id?: unknown } }).data?.user_id;
+  } else {
+    const result = await query("SELECT user_id FROM assignments WHERE id = $1", [id]);
+    ownerId = result.rows[0]?.user_id;
+  }
 
-  if (result.rows.length === 0 || result.rows[0].user_id !== userId) {
+  if (!ownerId || ownerId !== userId) {
     throw new AuthorizationError("Assignment not found or access denied");
   }
 }
@@ -60,15 +100,28 @@ export async function verifyAssignmentOwnership(
  * Verify user owns a lost item
  */
 export async function verifyLostItemOwnership(
-  userId: string,
-  itemId: string
+  supabaseOrUserId: unknown,
+  userIdOrItemId: string,
+  itemId?: string
 ): Promise<void> {
-  const result = await query(
-    "SELECT user_id FROM lost_items WHERE id = $1",
-    [itemId]
-  );
+  const userId = itemId === undefined
+    ? supabaseOrUserId as string
+    : userIdOrItemId;
+  const id = itemId ?? userIdOrItemId;
+  let ownerId: unknown;
+  if (itemId !== undefined && typeof supabaseOrUserId === "object") {
+    const response = await (supabaseOrUserId as any)
+      .from("lost_items")
+      .select("user_id")
+      .eq("id", id)
+      .single();
+    ownerId = (response as { data?: { user_id?: unknown } }).data?.user_id;
+  } else {
+    const result = await query("SELECT user_id FROM lost_items WHERE id = $1", [id]);
+    ownerId = result.rows[0]?.user_id;
+  }
 
-  if (result.rows.length === 0 || result.rows[0].user_id !== userId) {
+  if (!ownerId || ownerId !== userId) {
     throw new AuthorizationError("Item not found or access denied");
   }
 }
@@ -77,15 +130,28 @@ export async function verifyLostItemOwnership(
  * Verify user owns a feedback entry
  */
 export async function verifyFeedbackOwnership(
-  userId: string,
-  feedbackId: string
+  supabaseOrUserId: unknown,
+  userIdOrFeedbackId: string,
+  feedbackId?: string
 ): Promise<void> {
-  const result = await query(
-    "SELECT user_id FROM feedback WHERE id = $1",
-    [feedbackId]
-  );
+  const userId = feedbackId === undefined
+    ? supabaseOrUserId as string
+    : userIdOrFeedbackId;
+  const id = feedbackId ?? userIdOrFeedbackId;
+  let ownerId: unknown;
+  if (feedbackId !== undefined && typeof supabaseOrUserId === "object") {
+    const response = await (supabaseOrUserId as any)
+      .from("feedback")
+      .select("user_id")
+      .eq("id", id)
+      .single();
+    ownerId = (response as { data?: { user_id?: unknown } }).data?.user_id;
+  } else {
+    const result = await query("SELECT user_id FROM feedback WHERE id = $1", [id]);
+    ownerId = result.rows[0]?.user_id;
+  }
 
-  if (result.rows.length === 0 || result.rows[0].user_id !== userId) {
+  if (!ownerId || ownerId !== userId) {
     throw new AuthorizationError("Feedback not found or access denied");
   }
 }
@@ -93,13 +159,25 @@ export async function verifyFeedbackOwnership(
 /**
  * Check if user is admin or moderator
  */
-export async function verifyAdminRole(userId: string): Promise<void> {
-  const result = await query(
-    "SELECT role FROM profiles WHERE id = $1",
-    [userId]
-  );
+export async function verifyAdminRole(
+  supabaseOrUserId: unknown,
+  userIdArg?: string,
+): Promise<void> {
+  const userId = userIdArg ?? supabaseOrUserId as string;
+  let role: unknown;
+  if (userIdArg !== undefined && typeof supabaseOrUserId === "object") {
+    const response = await (supabaseOrUserId as any)
+      .from("profiles")
+      .select("role")
+      .eq("id", userId)
+      .single();
+    role = (response as { data?: { role?: unknown } }).data?.role;
+  } else {
+    const result = await query("SELECT role FROM profiles WHERE id = $1", [userId]);
+    role = result.rows[0]?.role;
+  }
 
-  if (result.rows.length === 0 || !["admin", "moderator"].includes(result.rows[0].role)) {
+  if (!["admin", "moderator"].includes(role as string)) {
     throw new AuthorizationError("Administrator access required");
   }
 }
@@ -108,23 +186,45 @@ export async function verifyAdminRole(userId: string): Promise<void> {
  * Verify user owns resource OR is admin
  */
 export async function verifyResourceOwnershipOrAdmin(
-  userId: string,
-  resourceId: string
+  supabaseOrUserId: unknown,
+  userIdOrResourceId: string,
+  resourceId?: string
 ): Promise<void> {
-  const [resourceResult, profileResult] = await Promise.all([
-    query("SELECT uploaded_by FROM resources WHERE id = $1", [resourceId]),
-    query("SELECT role FROM profiles WHERE id = $1", [userId]),
-  ]);
+  const userId = resourceId === undefined
+    ? supabaseOrUserId as string
+    : userIdOrResourceId;
+  const id = resourceId ?? userIdOrResourceId;
+  let ownerId: unknown;
+  let role: unknown;
+  if (resourceId !== undefined && typeof supabaseOrUserId === "object") {
+    const resourceResponse = await (supabaseOrUserId as any)
+      .from("resources")
+      .select("uploaded_by")
+      .eq("id", id)
+      .single();
+    const profileResponse = await (supabaseOrUserId as any)
+      .from("profiles")
+      .select("role")
+      .eq("id", userId)
+      .single();
+    ownerId = (resourceResponse as { data?: { uploaded_by?: unknown } }).data?.uploaded_by;
+    role = (profileResponse as { data?: { role?: unknown } }).data?.role;
+  } else {
+    const [resourceResult, profileResult] = await Promise.all([
+      query("SELECT uploaded_by FROM resources WHERE id = $1", [id]),
+      query("SELECT role FROM profiles WHERE id = $1", [userId]),
+    ]);
+    ownerId = resourceResult.rows[0]?.uploaded_by;
+    role = profileResult.rows[0]?.role;
+  }
 
-  // Check if resource exists
-  if (resourceResult.rows.length === 0) {
+  if (!ownerId) {
     throw new AuthorizationError("Resource not found or access denied");
   }
 
-  const isOwner = resourceResult.rows[0]?.uploaded_by === userId;
+  const isOwner = ownerId === userId;
   const isAdmin =
-    profileResult.rows[0]?.role === "admin" ||
-    profileResult.rows[0]?.role === "moderator";
+    role === "admin" || role === "moderator";
 
   if (!isOwner && !isAdmin) {
     throw new AuthorizationError("Resource not found or access denied");
@@ -135,18 +235,41 @@ export async function verifyResourceOwnershipOrAdmin(
  * Verify user can access feedback (owner or admin)
  */
 export async function verifyFeedbackAccess(
-  userId: string,
-  feedbackId: string
+  supabaseOrUserId: unknown,
+  userIdOrFeedbackId: string,
+  feedbackId?: string
 ): Promise<void> {
-  const [feedbackResult, profileResult] = await Promise.all([
-    query("SELECT user_id FROM feedback WHERE id = $1", [feedbackId]),
-    query("SELECT role FROM profiles WHERE id = $1", [userId]),
-  ]);
+  const userId = feedbackId === undefined
+    ? supabaseOrUserId as string
+    : userIdOrFeedbackId;
+  const id = feedbackId ?? userIdOrFeedbackId;
+  let ownerId: unknown;
+  let role: unknown;
+  if (feedbackId !== undefined && typeof supabaseOrUserId === "object") {
+    const feedbackResponse = await (supabaseOrUserId as any)
+      .from("feedback")
+      .select("user_id")
+      .eq("id", id)
+      .single();
+    const profileResponse = await (supabaseOrUserId as any)
+      .from("profiles")
+      .select("role")
+      .eq("id", userId)
+      .single();
+    ownerId = (feedbackResponse as { data?: { user_id?: unknown } }).data?.user_id;
+    role = (profileResponse as { data?: { role?: unknown } }).data?.role;
+  } else {
+    const [feedbackResult, profileResult] = await Promise.all([
+      query("SELECT user_id FROM feedback WHERE id = $1", [id]),
+      query("SELECT role FROM profiles WHERE id = $1", [userId]),
+    ]);
+    ownerId = feedbackResult.rows[0]?.user_id;
+    role = profileResult.rows[0]?.role;
+  }
 
-  const isOwner = feedbackResult.rows[0]?.user_id === userId;
+  const isOwner = ownerId === userId;
   const isAdmin =
-    profileResult.rows[0]?.role === "admin" ||
-    profileResult.rows[0]?.role === "moderator";
+    role === "admin" || role === "moderator";
 
   if (!isOwner && !isAdmin) {
     throw new AuthorizationError("Feedback not found or access denied");
@@ -168,24 +291,50 @@ export function validateUUID(id: string): void {
  * Comprehensive authorization check with validation
  */
 export async function authorizeResourceAccess(
-  userId: string,
-  resourceId: string,
-  requireOwnership: boolean = true
+  supabaseOrUserId: unknown,
+  userIdOrResourceId: string,
+  resourceIdOrRequireOwnership: string | boolean = true,
+  requireOwnershipArg?: boolean,
 ): Promise<void> {
+  const compatibility = typeof supabaseOrUserId === "object";
+  const userId = compatibility
+    ? userIdOrResourceId
+    : supabaseOrUserId as string;
+  const resourceId = compatibility
+    ? resourceIdOrRequireOwnership as string
+    : userIdOrResourceId;
+  const requireOwnership = compatibility
+    ? (requireOwnershipArg ?? true)
+    : typeof resourceIdOrRequireOwnership === "boolean"
+      ? resourceIdOrRequireOwnership
+      : true;
   // Validate UUID format first
   validateUUID(resourceId);
 
   if (requireOwnership) {
-    await verifyResourceOwnership(userId, resourceId);
+    if (compatibility) {
+      await verifyResourceOwnership(supabaseOrUserId, userId, resourceId);
+    } else {
+      await verifyResourceOwnership(userId, resourceId);
+    }
   } else {
-    // Just verify resource exists if ownership not required
-    const result = await query(
-      "SELECT id FROM resources WHERE id = $1",
-      [resourceId]
-    );
-
-    if (result.rows.length === 0) {
-      throw new ResourceNotFoundError();
+    if (compatibility) {
+      const response = await (supabaseOrUserId as any)
+        .from("resources")
+        .select("id")
+        .eq("id", resourceId)
+        .single();
+      if (!(response as { data?: unknown }).data) {
+        throw new ResourceNotFoundError();
+      }
+    } else {
+      const result = await query(
+        "SELECT id FROM resources WHERE id = $1",
+        [resourceId],
+      );
+      if (result.rows.length === 0) {
+        throw new ResourceNotFoundError();
+      }
     }
   }
 }

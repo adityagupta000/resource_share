@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getUserFromToken } from './self-hosted';
+import { query } from '@/lib/database/client';
+import { JwtConfigurationError } from './jwt-secret';
 
 const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || 'campusconnect_session';
 
@@ -13,12 +15,38 @@ export function getSessionToken(request: NextRequest): string | null {
 /**
  * Set session cookie in response
  */
-export function setSessionCookie(response: NextResponse, token: string, maxAge: number = 30 * 24 * 60 * 60): void {
+export function setSessionCookie(
+  response: NextResponse,
+  token: string,
+  maxAge?: number,
+): void {
+  let effectiveMaxAge = maxAge;
+  if (effectiveMaxAge === undefined) {
+    try {
+      const segments = token.split('.');
+      if (segments.length === 3) {
+        const payload = JSON.parse(
+          Buffer.from(segments[1], 'base64url').toString('utf8'),
+        ) as { exp?: unknown };
+        if (typeof payload.exp === 'number') {
+          effectiveMaxAge = Math.max(
+            0,
+            payload.exp - Math.floor(Date.now() / 1000),
+          );
+        }
+      }
+    } catch {
+      effectiveMaxAge = undefined;
+    }
+  }
   response.cookies.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production' || process.env.SESSION_COOKIE_SECURE === 'true',
+    secure:
+      process.env.SESSION_COOKIE_SECURE === "true" ||
+      (process.env.SESSION_COOKIE_SECURE !== "false" &&
+        process.env.NODE_ENV === "production"),
     sameSite: (process.env.SESSION_COOKIE_SAMESITE as 'lax' | 'strict' | 'none') || 'lax',
-    maxAge, // 30 days in seconds
+    maxAge: effectiveMaxAge ?? 30 * 24 * 60 * 60,
     path: '/',
   });
 }
@@ -30,18 +58,28 @@ export function deleteSessionCookie(response: NextResponse): void {
   response.cookies.delete(SESSION_COOKIE_NAME);
 }
 
-/**
- * Get current user from request headers (set by middleware)
- */
-export function getUserFromRequest(request: NextRequest): { id: string; email: string } | null {
-  const userId = request.headers.get('x-user-id');
-  const userEmail = request.headers.get('x-user-email');
-
-  if (!userId || !userEmail) {
-    return null;
+export class UnauthorizedError extends Error {
+  constructor(message = 'Unauthorized') {
+    super(message);
+    this.name = 'UnauthorizedError';
   }
+}
 
-  return { id: userId, email: userEmail };
+export class ForbiddenError extends Error {
+  constructor(
+    public readonly userId: string,
+    public readonly role: string | null,
+  ) {
+    super('Forbidden');
+    this.name = 'ForbiddenError';
+  }
+}
+
+export class AuthenticationServiceError extends Error {
+  constructor() {
+    super('Authentication service unavailable');
+    this.name = 'AuthenticationServiceError';
+  }
 }
 
 /**
@@ -54,36 +92,37 @@ export function getUserFromRequest(request: NextRequest): { id: string; email: s
  * }
  */
 export async function requireAuth(request: NextRequest): Promise<{ id: string; email: string }> {
-  // Try to get user from headers first (set by middleware)
-  const userFromHeaders = getUserFromRequest(request);
-
-  if (userFromHeaders) {
-    return userFromHeaders;
-  }
-
-  // Fallback: get token from cookie and verify
   const token = getSessionToken(request);
-
   if (!token) {
-    throw new Error('Unauthorized');
+    throw new UnauthorizedError();
   }
-
-  const user = await getUserFromToken(token);
-
+  let user;
+  try {
+    user = await getUserFromToken(token);
+  } catch (error) {
+    if (error instanceof JwtConfigurationError) {
+      throw new AuthenticationServiceError();
+    }
+    throw error;
+  }
   if (!user) {
-    throw new Error('Unauthorized');
+    throw new UnauthorizedError();
   }
-
   return { id: user.id, email: user.email };
 }
 
-/**
- * Optional authentication - returns user if authenticated, null otherwise
- */
-export async function optionalAuth(request: NextRequest): Promise<{ id: string; email: string } | null> {
-  try {
-    return await requireAuth(request);
-  } catch {
-    return null;
+export async function requireRole(
+  request: NextRequest,
+  allowedRoles: string[],
+): Promise<{ id: string; email: string; role: string }> {
+  const user = await requireAuth(request);
+  const profile = await query<{ role: string }>(
+    'SELECT role FROM public.profiles WHERE id = $1',
+    [user.id],
+  );
+  const role = profile.rows[0]?.role;
+  if (!role || !allowedRoles.includes(role)) {
+    throw new ForbiddenError(user.id, role || null);
   }
+  return { ...user, role };
 }
