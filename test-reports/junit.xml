@@ -1,757 +1,819 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuites name="jest tests" tests="454" failures="1" errors="0" time="12.713">
-  <testsuite name="escapeLikePattern" errors="0" failures="0" skipped="0" timestamp="2026-02-19T06:56:16" time="2.349" tests="51">
-    <testcase classname="escapeLikePattern" name="should return empty string for null/undefined/empty" time="0.018">
+<testsuites name="jest tests" tests="626" failures="0" errors="0" time="114.116">
+  <testsuite name="private uploads with disposable PostgreSQL" errors="0" failures="0" skipped="10" timestamp="2026-11-27T17:11:06" time="6.487" tests="10">
+    <testcase classname="private uploads with disposable PostgreSQL" name="serves an active linked resource to authenticated campus members with ranges" time="0">
+      <skipped/>
     </testcase>
-    <testcase classname="escapeLikePattern" name="should return empty for non-string inputs" time="0.001">
+    <testcase classname="private uploads with disposable PostgreSQL" name="retries pending deletions and expired temporary files with the cron database role" time="0">
+      <skipped/>
     </testcase>
-    <testcase classname="escapeLikePattern" name="should not modify safe strings" time="0.003">
+    <testcase classname="private uploads with disposable PostgreSQL" name="reconciles and removes a stale orphan lost-item asset retryably" time="0">
+      <skipped/>
     </testcase>
-    <testcase classname="escapeLikePattern" name="should escape % wildcard" time="0.003">
+    <testcase classname="private uploads with disposable PostgreSQL" name="uploads, validates ownership, and transactionally attaches resource and lost-item files" time="0">
+      <skipped/>
     </testcase>
-    <testcase classname="escapeLikePattern" name="should escape _ wildcard" time="0.003">
+    <testcase classname="private uploads with disposable PostgreSQL" name="allows authenticated students, moderators, and admins to read linked lost-item images" time="0">
+      <skipped/>
     </testcase>
-    <testcase classname="escapeLikePattern" name="should escape backslashes first to prevent double-escaping" time="0.001">
+    <testcase classname="private uploads with disposable PostgreSQL" name="enforces owner-only visibility for expired lost-item images and JSON detail" time="0">
+      <skipped/>
     </testcase>
-    <testcase classname="escapeLikePattern" name="should handle combined special chars correctly" time="0.001">
+    <testcase classname="private uploads with disposable PostgreSQL" name="archives a live expired lost item and queues then deletes its image retryably" time="0">
+      <skipped/>
     </testcase>
-    <testcase classname="escapeLikePattern" name="should handle very long strings" time="0.004">
+    <testcase classname="private uploads with disposable PostgreSQL" name="allows an owner to read a temporary upload but denies another signed-in member" time="0">
+      <skipped/>
     </testcase>
-    <testcase classname="sanitizeSearchQuery" name="should return null for falsy inputs" time="0.001">
+    <testcase classname="private uploads with disposable PostgreSQL" name="dry-runs and migrates a legacy reference transactionally while retaining its source" time="0">
+      <skipped/>
     </testcase>
-    <testcase classname="sanitizeSearchQuery" name="should trim whitespace" time="0.003">
-    </testcase>
-    <testcase classname="sanitizeSearchQuery" name="should truncate to 100 characters" time="0.002">
-    </testcase>
-    <testcase classname="sanitizeSearchQuery" name="should allow alphanumeric and common punctuation" time="0.001">
-    </testcase>
-    <testcase classname="sanitizeSearchQuery" name="should strip XSS characters" time="0">
-    </testcase>
-    <testcase classname="sanitizeSearchQuery" name="should strip SQL injection patterns" time="0">
-    </testcase>
-    <testcase classname="sanitizeSearchQuery" name="should return null if empty after sanitization" time="0.001">
-    </testcase>
-    <testcase classname="sanitizeSearchQuery" name="should handle unicode by stripping non-word chars" time="0.002">
-    </testcase>
-    <testcase classname="validateCategory" name="should return null for falsy input" time="0.001">
-    </testcase>
-    <testcase classname="validateCategory" name="should return valid categories" time="0.002">
-    </testcase>
-    <testcase classname="validateCategory" name="should reject invalid categories (case-sensitive)" time="0.001">
-    </testcase>
-    <testcase classname="validateCategory" name="should reject injection attempts" time="0.001">
-    </testcase>
-    <testcase classname="validateCategory" name="should work with different category lists" time="0.001">
-    </testcase>
-    <testcase classname="sanitizeInteger" name="should return null for falsy input" time="0.001">
-    </testcase>
-    <testcase classname="sanitizeInteger" name="should parse valid integers" time="0">
-    </testcase>
-    <testcase classname="sanitizeInteger" name="should return null for non-numeric strings" time="0.003">
-    </testcase>
-    <testcase classname="sanitizeInteger" name="should enforce min boundary" time="0">
-    </testcase>
-    <testcase classname="sanitizeInteger" name="should enforce max boundary" time="0.001">
-    </testcase>
-    <testcase classname="sanitizeInteger" name="should enforce both min and max (semester range)" time="0.001">
-    </testcase>
-    <testcase classname="validateEnum" name="should return null for falsy input" time="0.001">
-    </testcase>
-    <testcase classname="validateEnum" name="should validate all feedback types" time="0">
-    </testcase>
-    <testcase classname="validateEnum" name="should validate all assignment statuses" time="0.001">
-    </testcase>
-    <testcase classname="validateEnum" name="should validate all lost item statuses" time="0.002">
-    </testcase>
-    <testcase classname="validateEnum" name="should reject invalid enum values (case-sensitive)" time="0">
-    </testcase>
-    <testcase classname="sanitizeFileName" name="should allow safe file names" time="0.001">
-    </testcase>
-    <testcase classname="sanitizeFileName" name="should replace spaces and unsafe chars" time="0.001">
-    </testcase>
-    <testcase classname="sanitizeFileName" name="should prevent path traversal" time="0.001">
-    </testcase>
-    <testcase classname="sanitizeFileName" name="should remove leading dots" time="0">
-    </testcase>
-    <testcase classname="sanitizeFileName" name="should collapse multiple dots" time="0.005">
-    </testcase>
-    <testcase classname="sanitizeFileName" name="should truncate to 255 characters" time="0.001">
-    </testcase>
-    <testcase classname="sanitizeFileName" name="should handle empty string" time="0.001">
-    </testcase>
-    <testcase classname="isValidInternalRedirect" name="should allow valid internal paths" time="0">
-    </testcase>
-    <testcase classname="isValidInternalRedirect" name="should reject protocol-relative URLs" time="0">
-    </testcase>
-    <testcase classname="isValidInternalRedirect" name="should reject external URLs" time="0.001">
-    </testcase>
-    <testcase classname="isValidInternalRedirect" name="should reject paths not starting with /" time="0">
-    </testcase>
-    <testcase classname="isValidInternalRedirect" name="should reject encoded bypass attempts" time="0.001">
-    </testcase>
-    <testcase classname="isValidInternalRedirect" name="should reject @ symbol bypass" time="0">
-    </testcase>
-    <testcase classname="isValidInternalRedirect" name="should handle malformed URIs gracefully" time="0.001">
-    </testcase>
-    <testcase classname="Constants" name="should have correct resource categories" time="0.003">
-    </testcase>
-    <testcase classname="Constants" name="should have correct assignment priorities" time="0.001">
-    </testcase>
-    <testcase classname="Constants" name="should have correct assignment statuses" time="0.001">
-    </testcase>
-    <testcase classname="Constants" name="should have correct feedback types" time="0">
-    </testcase>
-    <testcase classname="Constants" name="should have correct branches count" time="0.002">
+    <testcase classname="private uploads with disposable PostgreSQL" name="revokes the owner session and rejects the old token on the protected file API" time="0">
+      <skipped/>
     </testcase>
   </testsuite>
-  <testsuite name="Database: Connection &amp; Client" errors="0" failures="0" skipped="0" timestamp="2026-02-19T06:56:19" time="0.393" tests="29">
-    <testcase classname="Database: Connection &amp; Client" name="should create Supabase client successfully" time="0.003">
+  <testsuite name="Performance: Sanitization Functions" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:11:17" time="4.007" tests="20">
+    <testcase classname="Performance: Sanitization Functions" name="should handle 10000 escapeLikePattern calls under 100ms" time="0.039">
     </testcase>
-    <testcase classname="Database: Connection &amp; Client" name="should have all required database methods" time="0.003">
+    <testcase classname="Performance: Sanitization Functions" name="should handle 10000 sanitizeSearchQuery calls under 200ms" time="0.049">
     </testcase>
-    <testcase classname="Database: Profiles Table" name="should query profiles table" time="0.002">
+    <testcase classname="Performance: Sanitization Functions" name="should handle 10000 sanitizeFileName calls under 200ms" time="0.013">
     </testcase>
-    <testcase classname="Database: Profiles Table" name="should insert into profiles table" time="0.002">
+    <testcase classname="Performance: Sanitization Functions" name="should handle 10000 validateCategory calls under 50ms" time="0.003">
     </testcase>
-    <testcase classname="Database: Profiles Table" name="should update profile data" time="0.004">
+    <testcase classname="Performance: Sanitization Functions" name="should handle 10000 sanitizeInteger calls under 50ms" time="0.011">
     </testcase>
-    <testcase classname="Database: Profiles Table" name="should validate required profile fields" time="0.007">
+    <testcase classname="Performance: Zod Schema Validation" name="should validate 5000 resource schemas under 500ms" time="0.182">
     </testcase>
-    <testcase classname="Database: Resources Table" name="should query resources with filters" time="0.003">
+    <testcase classname="Performance: Zod Schema Validation" name="should validate 5000 assignment schemas under 500ms" time="0.281">
     </testcase>
-    <testcase classname="Database: Resources Table" name="should search resources with ILIKE" time="0.001">
+    <testcase classname="Performance: Zod Schema Validation" name="should validate 5000 signUp schemas under 500ms" time="0.165">
     </testcase>
-    <testcase classname="Database: Resources Table" name="should insert resource with required fields" time="0.001">
+    <testcase classname="Performance: Zod Schema Validation" name="should reject 5000 invalid schemas quickly (under 500ms)" time="0.318">
     </testcase>
-    <testcase classname="Database: Resources Table" name="should validate resource categories" time="0">
+    <testcase classname="Performance: File Validation" name="should validate 10000 file types under 100ms" time="0.038">
     </testcase>
-    <testcase classname="Database: Assignments Table" name="should query user assignments" time="0.002">
+    <testcase classname="Performance: File Validation" name="should validate 10000 file sizes under 50ms" time="0.017">
     </testcase>
-    <testcase classname="Database: Assignments Table" name="should filter assignments by status" time="0.001">
+    <testcase classname="Performance: File Validation" name="should generate 10000 safe file paths under 200ms" time="0.112">
     </testcase>
-    <testcase classname="Database: Assignments Table" name="should update assignment status" time="0.004">
+    <testcase classname="Performance: File Validation" name="should verify file signatures efficiently" time="0.043">
     </testcase>
-    <testcase classname="Database: Assignments Table" name="should validate assignment statuses" time="0.001">
+    <testcase classname="Performance: UUID Validation" name="should validate 10000 valid UUIDs under 100ms" time="0.045">
     </testcase>
-    <testcase classname="Database: Lost Items Table" name="should query lost items with status filter" time="0.002">
+    <testcase classname="Performance: UUID Validation" name="should reject 10000 invalid UUIDs under 100ms" time="0.203">
     </testcase>
-    <testcase classname="Database: Lost Items Table" name="should insert lost item" time="0">
+    <testcase classname="Performance: Rate Limiter Under Load" name="should handle 1000 concurrent rate limit checks under 200ms" time="0.004">
     </testcase>
-    <testcase classname="Database: Claims Table" name="should insert claim for lost item" time="0">
+    <testcase classname="Performance: Rate Limiter Under Load" name="should clean up stale tokens efficiently" time="0.158">
     </testcase>
-    <testcase classname="Database: Claims Table" name="should query claims for an item" time="0.001">
+    <testcase classname="Performance: Rate Limiter Under Load" name="should not degrade with many unique tokens" time="0.045">
     </testcase>
-    <testcase classname="Database: Feedback Table" name="should insert feedback" time="0.001">
+    <testcase classname="Performance: Memory Usage" name="should not leak memory during repeated sanitization" time="0.556">
     </testcase>
-    <testcase classname="Database: Feedback Table" name="should query feedback by type" time="0.002">
-    </testcase>
-    <testcase classname="Database: Ratings Table" name="should insert resource rating" time="0">
-    </testcase>
-    <testcase classname="Database: Ratings Table" name="should validate rating range" time="0.001">
-    </testcase>
-    <testcase classname="Database: Storage Operations" name="should have storage bucket methods" time="0.001">
-    </testcase>
-    <testcase classname="Database: Storage Operations" name="should support multiple storage buckets" time="0.001">
-    </testcase>
-    <testcase classname="Database: Data Integrity" name="should enforce foreign key relationships" time="0.001">
-    </testcase>
-    <testcase classname="Database: Data Integrity" name="should validate enum constraints" time="0.002">
-    </testcase>
-    <testcase classname="Database: Data Integrity" name="should enforce NOT NULL constraints" time="0.001">
-    </testcase>
-    <testcase classname="Database: Query Performance" name="should use indexed columns for filtering" time="0.003">
-    </testcase>
-    <testcase classname="Database: Query Performance" name="should use composite indexes for common queries" time="0">
+    <testcase classname="Performance: Memory Usage" name="should cleanup rate limiter memory properly" time="0.012">
     </testcase>
   </testsuite>
-  <testsuite name="Regression: HTML/Accessibility Fixes" errors="0" failures="0" skipped="0" timestamp="2026-02-19T06:56:16" time="2.783" tests="17">
-    <testcase classname="Regression: HTML/Accessibility Fixes" name="should not allow dangerous HTML characters in sanitized search" time="0.019">
+  <testsuite name="Phase 03 PostgreSQL runtime role boundaries" errors="0" failures="0" skipped="6" timestamp="2026-11-27T17:11:21" time="1.63" tests="6">
+    <testcase classname="Phase 03 PostgreSQL runtime role boundaries" name="uses non-superuser roles without database or RLS bypass privileges" time="0">
+      <skipped/>
     </testcase>
-    <testcase classname="Regression: HTML/Accessibility Fixes" name="should strip HTML tags from file names (alt text source)" time="0.001">
+    <testcase classname="Phase 03 PostgreSQL runtime role boundaries" name="keeps app profile role mutation and role creation unavailable" time="0">
+      <skipped/>
     </testcase>
-    <testcase classname="Regression: AlertDialog aria-describedby" name="DeleteConfirmationDialog has AlertDialogDescription (tested in component tests)" time="0.003">
+    <testcase classname="Phase 03 PostgreSQL runtime role boundaries" name="creates a profile through the auth trigger without app profile INSERT privilege" time="0">
+      <skipped/>
     </testcase>
-    <testcase classname="Regression: PDF Canvas Concurrency" name="should not call getContext twice on same canvas (mock test)" time="0.004">
+    <testcase classname="Phase 03 PostgreSQL runtime role boundaries" name="rolls back signup when a duplicate roll number conflicts" time="0">
+      <skipped/>
     </testcase>
-    <testcase classname="Regression: Token Security (httpOnly cookies)" name="should never store tokens in localStorage (conceptual check)" time="0.012">
+    <testcase classname="Phase 03 PostgreSQL runtime role boundaries" name="limits cron writes and keeps backup access read-only" time="0">
+      <skipped/>
     </testcase>
-    <testcase classname="Regression: Token Security (httpOnly cookies)" name="fetchWithCSRF should include credentials for cookie-based auth" time="0.002">
-    </testcase>
-    <testcase classname="Regression: CSRF Token on Claim Form" name="fetchWithCSRF should add x-csrf-token header to POST requests" time="0.008">
-    </testcase>
-    <testcase classname="Regression: CSRF Token on Claim Form" name="fetchWithCSRF should add CSRF header to PUT requests" time="0.003">
-    </testcase>
-    <testcase classname="Regression: CSRF Token on Claim Form" name="fetchWithCSRF should add CSRF header to DELETE requests" time="0.005">
-    </testcase>
-    <testcase classname="Regression: Self-Claim Prevention" name="should identify owner vs non-owner correctly for claim display" time="0.001">
-    </testcase>
-    <testcase classname="Regression: Self-Claim Prevention" name="should block self-claim at API level (ownership check in claims route)" time="0.002">
-    </testcase>
-    <testcase classname="Regression: Rate Limiter Edge Cases" name="should not crash on rapid sequential checks" time="0.024">
-    </testcase>
-    <testcase classname="Regression: Rate Limiter Edge Cases" name="should reset properly after destroy and re-create" time="0.001">
-    </testcase>
-    <testcase classname="Regression: Input Validation Edge Cases" name="should handle null/undefined in sanitizeSearchQuery" time="0.002">
-    </testcase>
-    <testcase classname="Regression: Input Validation Edge Cases" name="should handle UUID with correct format but wrong version" time="0.001">
-    </testcase>
-    <testcase classname="Regression: Input Validation Edge Cases" name="should prevent path traversal in every sanitizeFileName call" time="0.002">
-    </testcase>
-    <testcase classname="Regression: Input Validation Edge Cases" name="should block protocol handlers in redirect validation" time="0.001">
+    <testcase classname="Phase 03 verified PostgreSQL TLS" name="accepts a trusted CA and rejects an untrusted CA or unverifiable IP host" time="0">
+      <skipped/>
     </testcase>
   </testsuite>
-  <testsuite name="Claims API" errors="0" failures="0" skipped="0" timestamp="2026-02-19T06:56:16" time="2.849" tests="7">
-    <testcase classname="Claims API › POST /api/claims" name="should reject unauthenticated requests (401)" time="0.067">
-    </testcase>
-    <testcase classname="Claims API › POST /api/claims" name="should reject rate-limited requests (429)" time="0.004">
-    </testcase>
-    <testcase classname="Claims API › POST /api/claims" name="should reject missing required fields (400)" time="0.004">
-    </testcase>
-    <testcase classname="Claims API › POST /api/claims" name="should reject empty claim description (400)" time="0.004">
-    </testcase>
-    <testcase classname="Claims API › POST /api/claims" name="should reject claiming own item (403)" time="0.006">
-    </testcase>
-    <testcase classname="Claims API › POST /api/claims" name="should reject when item not found (404)" time="0.002">
-    </testcase>
-    <testcase classname="Claims API › POST /api/claims" name="should create claim successfully (201)" time="0.004">
+  <testsuite name="UpcomingDeadlines" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:11:23" time="4.13" tests="1">
+    <testcase classname="UpcomingDeadlines" name="labels deadlines by calendar date rather than elapsed 24-hour periods" time="0.165">
     </testcase>
   </testsuite>
-  <testsuite name="Integration: Resource Upload Flow" errors="0" failures="0" skipped="0" timestamp="2026-02-19T06:56:16" time="2.951" tests="12">
-    <testcase classname="Integration: Resource Upload Flow" name="should validate UUID → validate file → validate metadata → generate path" time="0.039">
+  <testsuite name="revoked-session API route matrix" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:11:27" time="2.986" tests="27">
+    <testcase classname="revoked-session API route matrix" name="GET /api/auth/session rejects a revoked session" time="0.048">
     </testcase>
-    <testcase classname="Integration: Resource Upload Flow" name="should reject invalid file type in the pipeline" time="0.005">
+    <testcase classname="revoked-session API route matrix" name="POST /api/assignments rejects a revoked session" time="0.07">
     </testcase>
-    <testcase classname="Integration: Resource Upload Flow" name="should reject invalid metadata even with valid file" time="0.005">
+    <testcase classname="revoked-session API route matrix" name="GET /api/assignments/[id] rejects a revoked session" time="0.007">
     </testcase>
-    <testcase classname="Integration: Search &amp; Filter Flow" name="should sanitize search → validate category → sanitize semester → escape LIKE pattern" time="0.006">
+    <testcase classname="revoked-session API route matrix" name="PATCH /api/assignments/[id] rejects a revoked session" time="0.005">
     </testcase>
-    <testcase classname="Integration: Search &amp; Filter Flow" name="should handle malicious search input gracefully" time="0.006">
+    <testcase classname="revoked-session API route matrix" name="DELETE /api/assignments/[id] rejects a revoked session" time="0.008">
     </testcase>
-    <testcase classname="Integration: Search &amp; Filter Flow" name="should reject out-of-range semester values" time="0.001">
+    <testcase classname="revoked-session API route matrix" name="POST /api/claims rejects a revoked session" time="0.004">
     </testcase>
-    <testcase classname="Integration: Assignment Lifecycle" name="should validate creation → track status transitions" time="0.003">
+    <testcase classname="revoked-session API route matrix" name="PATCH /api/claims/[id] rejects a revoked session" time="0.047">
     </testcase>
-    <testcase classname="Integration: Lost &amp; Found Claim Flow" name="should validate item creation → claim submission → status check" time="0.005">
+    <testcase classname="revoked-session API route matrix" name="POST /api/feedback rejects a revoked session" time="0.005">
     </testcase>
-    <testcase classname="Integration: Lost &amp; Found Claim Flow" name="should reject claim with short description" time="0.001">
+    <testcase classname="revoked-session API route matrix" name="POST /api/lost-items rejects a revoked session" time="0.009">
     </testcase>
-    <testcase classname="Integration: Authentication Flow" name="should validate signup → normalize email → enforce password rules" time="0.003">
+    <testcase classname="revoked-session API route matrix" name="PATCH /api/lost-items/[id] rejects a revoked session" time="0.005">
     </testcase>
-    <testcase classname="Integration: Authentication Flow" name="should reject weak passwords in signup flow" time="0.004">
+    <testcase classname="revoked-session API route matrix" name="DELETE /api/lost-items/[id] rejects a revoked session" time="0.003">
     </testcase>
-    <testcase classname="Integration: Rate Limiting" name="should rate limit API calls then allow after reset" time="0.003">
+    <testcase classname="revoked-session API route matrix" name="GET /api/lost-items/[id] rejects a revoked session" time="0.004">
     </testcase>
-  </testsuite>
-  <testsuite name="AuthorizationError" errors="0" failures="0" skipped="0" timestamp="2026-02-19T06:56:16" time="3.018" tests="36">
-    <testcase classname="AuthorizationError" name="should create error with default message" time="0.019">
+    <testcase classname="revoked-session API route matrix" name="GET /api/lost-items/messages rejects a revoked session" time="0.019">
     </testcase>
-    <testcase classname="AuthorizationError" name="should create error with custom message" time="0.004">
+    <testcase classname="revoked-session API route matrix" name="POST /api/lost-items/messages rejects a revoked session" time="0.005">
     </testcase>
-    <testcase classname="ResourceNotFoundError" name="should create error with default message" time="0.004">
+    <testcase classname="revoked-session API route matrix" name="POST /api/profile/revalidate rejects a revoked session" time="0.016">
     </testcase>
-    <testcase classname="ResourceNotFoundError" name="should create error with custom message" time="0.001">
+    <testcase classname="revoked-session API route matrix" name="PATCH /api/profile rejects a revoked session" time="0.005">
     </testcase>
-    <testcase classname="validateUUID" name="should accept valid UUID v4" time="0.001">
+    <testcase classname="revoked-session API route matrix" name="POST /api/resources rejects a revoked session" time="0.004">
     </testcase>
-    <testcase classname="validateUUID" name="should accept lowercase UUIDs" time="0.002">
+    <testcase classname="revoked-session API route matrix" name="PATCH /api/resources/[id] rejects a revoked session" time="0.005">
     </testcase>
-    <testcase classname="validateUUID" name="should accept uppercase UUIDs" time="0">
+    <testcase classname="revoked-session API route matrix" name="DELETE /api/resources/[id] rejects a revoked session" time="0.004">
     </testcase>
-    <testcase classname="validateUUID" name="should reject empty string" time="0.066">
+    <testcase classname="revoked-session API route matrix" name="GET /api/resources/[id] rejects a revoked session" time="0.005">
     </testcase>
-    <testcase classname="validateUUID" name="should reject non-UUID strings" time="0.003">
+    <testcase classname="revoked-session API route matrix" name="GET /api/resources/[id]/preview rejects a revoked session" time="0.004">
     </testcase>
-    <testcase classname="validateUUID" name="should reject UUID-like SQL injection" time="0.001">
+    <testcase classname="revoked-session API route matrix" name="POST /api/resources/[id]/download rejects a revoked session" time="0.003">
     </testcase>
-    <testcase classname="validateUUID" name="should reject UUID with extra characters" time="0">
+    <testcase classname="revoked-session API route matrix" name="POST /api/resources/[id]/ratings rejects a revoked session" time="0.003">
     </testcase>
-    <testcase classname="validateUUID" name="should reject UUID with wrong segment lengths" time="0.004">
+    <testcase classname="revoked-session API route matrix" name="PATCH /api/resources/[id]/ratings rejects a revoked session" time="0.005">
     </testcase>
-    <testcase classname="verifyResourceOwnership" name="should pass when user owns the resource" time="0.006">
+    <testcase classname="revoked-session API route matrix" name="POST /api/upload rejects a revoked session" time="0.005">
     </testcase>
-    <testcase classname="verifyResourceOwnership" name="should throw when user doesn&apos;t own the resource" time="0.002">
+    <testcase classname="revoked-session API route matrix" name="DELETE /api/upload rejects a revoked session" time="0.003">
     </testcase>
-    <testcase classname="verifyResourceOwnership" name="should throw when resource doesn&apos;t exist" time="0.003">
-    </testcase>
-    <testcase classname="verifyResourceOwnership" name="should return consistent error regardless of reason (IDOR protection)" time="0.001">
-    </testcase>
-    <testcase classname="verifyAssignmentOwnership" name="should pass when user owns the assignment" time="0.004">
-    </testcase>
-    <testcase classname="verifyAssignmentOwnership" name="should throw when user doesn&apos;t own the assignment" time="0.001">
-    </testcase>
-    <testcase classname="verifyLostItemOwnership" name="should pass when user owns the item" time="0.001">
-    </testcase>
-    <testcase classname="verifyLostItemOwnership" name="should throw when user doesn&apos;t own the item" time="0.003">
-    </testcase>
-    <testcase classname="verifyFeedbackOwnership" name="should pass when user owns the feedback" time="0">
-    </testcase>
-    <testcase classname="verifyFeedbackOwnership" name="should throw for non-owner" time="0.005">
-    </testcase>
-    <testcase classname="verifyAdminRole" name="should pass for admin users" time="0.006">
-    </testcase>
-    <testcase classname="verifyAdminRole" name="should pass for moderator users" time="0.001">
-    </testcase>
-    <testcase classname="verifyAdminRole" name="should throw for student users" time="0.003">
-    </testcase>
-    <testcase classname="verifyAdminRole" name="should throw when profile not found" time="0">
-    </testcase>
-    <testcase classname="verifyResourceOwnershipOrAdmin" name="should pass for resource owner (even if not admin)" time="0.006">
-    </testcase>
-    <testcase classname="verifyResourceOwnershipOrAdmin" name="should pass for admin (even if not owner)" time="0.005">
-    </testcase>
-    <testcase classname="verifyResourceOwnershipOrAdmin" name="should throw for non-owner non-admin" time="0">
-    </testcase>
-    <testcase classname="verifyFeedbackAccess" name="should pass for feedback owner" time="0.005">
-    </testcase>
-    <testcase classname="verifyFeedbackAccess" name="should pass for admin viewing any feedback" time="0.001">
-    </testcase>
-    <testcase classname="verifyFeedbackAccess" name="should throw for non-owner non-admin" time="0.005">
-    </testcase>
-    <testcase classname="authorizeResourceAccess" name="should validate UUID format first" time="0.007">
-    </testcase>
-    <testcase classname="authorizeResourceAccess" name="should check ownership when requireOwnership=true" time="0">
-    </testcase>
-    <testcase classname="authorizeResourceAccess" name="should just check existence when requireOwnership=false" time="0.001">
-    </testcase>
-    <testcase classname="authorizeResourceAccess" name="should throw ResourceNotFoundError when resource not found and ownership not required" time="0.001">
+    <testcase classname="revoked-session API route matrix" name="GET /api/files/[id] rejects a revoked session" time="0.003">
     </testcase>
   </testsuite>
-  <testsuite name="API Route Patterns" errors="0" failures="0" skipped="0" timestamp="2026-02-19T06:56:16" time="3.048" tests="10">
-    <testcase classname="API Route Patterns › Authentication" name="should return 401 when user not authenticated" time="0.04">
+  <testsuite name="Smoke: Application Health" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:11:30" time="2.847" tests="28">
+    <testcase classname="Smoke: Application Health" name="should export all required sanitization functions" time="0.022">
     </testcase>
-    <testcase classname="API Route Patterns › Authentication" name="should continue when user is authenticated" time="0.002">
+    <testcase classname="Smoke: Application Health" name="should export all required validation schemas" time="0.37">
     </testcase>
-    <testcase classname="API Route Patterns › Rate Limiting" name="should allow requests within rate limit" time="0.001">
+    <testcase classname="Smoke: Application Health" name="should export all required authorization functions" time="0.092">
     </testcase>
-    <testcase classname="API Route Patterns › Input Validation" name="should validate required fields in request body" time="0.007">
+    <testcase classname="Smoke: Application Health" name="should export all required file validation functions" time="0.006">
     </testcase>
-    <testcase classname="API Route Patterns › Input Validation" name="should handle malformed JSON gracefully" time="0.054">
+    <testcase classname="Smoke: Critical Security Functions" name="should sanitize malicious input (XSS protection)" time="0.012">
     </testcase>
-    <testcase classname="API Route Patterns › Error Handling" name="should return 500 for database errors" time="0.007">
+    <testcase classname="Smoke: Critical Security Functions" name="should validate UUID format (IDOR protection)" time="0.097">
     </testcase>
-    <testcase classname="CSRF Protection" name="should wrap handlers with CSRF validation" time="0.008">
+    <testcase classname="Smoke: Critical Security Functions" name="should validate file types (upload security)" time="0.001">
     </testcase>
-    <testcase classname="API Response Format" name="should return error responses with error field" time="0.001">
+    <testcase classname="Smoke: Critical Security Functions" name="should enforce file size limits" time="0.002">
     </testcase>
-    <testcase classname="API Response Format" name="should return success responses with data" time="0.001">
+    <testcase classname="Smoke: Critical Security Functions" name="should escape SQL LIKE patterns" time="0.001">
     </testcase>
-    <testcase classname="API Response Format" name="should include rate limit headers on 429" time="0.006">
+    <testcase classname="Smoke: Critical Data Validation" name="should validate signup data correctly" time="0.005">
+    </testcase>
+    <testcase classname="Smoke: Critical Data Validation" name="should reject weak passwords" time="0.001">
+    </testcase>
+    <testcase classname="Smoke: Critical Data Validation" name="should validate resource creation data" time="0.003">
+    </testcase>
+    <testcase classname="Smoke: Critical Data Validation" name="should validate assignment creation data" time="0.002">
+    </testcase>
+    <testcase classname="Smoke: Rate Limiting" name="should enforce rate limits" time="0.005">
+    </testcase>
+    <testcase classname="Smoke: Rate Limiting" name="should allow requests after reset" time="0.165">
+    </testcase>
+    <testcase classname="Smoke: Cache Tags" name="should export all cache tags" time="0.005">
+    </testcase>
+    <testcase classname="Smoke: Type Definitions" name="should export all required types" time="0.017">
+    </testcase>
+    <testcase classname="Smoke: Build Verification" name="should successfully import all critical modules" time="0.003">
+    </testcase>
+    <testcase classname="Smoke: Build Verification" name="should have all constants defined" time="0.003">
+    </testcase>
+    <testcase classname="Smoke: Component Availability" name="should export DeleteConfirmationDialog component" time="0.527">
+    </testcase>
+    <testcase classname="Smoke: Component Availability" name="should export ThemeToggle component" time="0.025">
+    </testcase>
+    <testcase classname="Smoke: Component Availability" name="should export Pagination component" time="0.035">
+    </testcase>
+    <testcase classname="Smoke: Authentication Critical Path" name="should validate login credentials" time="0.003">
+    </testcase>
+    <testcase classname="Smoke: Authentication Critical Path" name="should validate signup credentials" time="0.001">
+    </testcase>
+    <testcase classname="Smoke: Resource Management Critical Path" name="should validate resource categories" time="0.001">
+    </testcase>
+    <testcase classname="Smoke: Resource Management Critical Path" name="should validate semester range" time="0.002">
+    </testcase>
+    <testcase classname="Smoke: Error Handling" name="should create AuthorizationError correctly" time="0.001">
+    </testcase>
+    <testcase classname="Smoke: Error Handling" name="should create ResourceNotFoundError correctly" time="0.001">
     </testcase>
   </testsuite>
-  <testsuite name="UAT: User Registration" errors="0" failures="0" skipped="0" timestamp="2026-02-19T06:56:16" time="3.17" tests="53">
-    <testcase classname="UAT: User Registration" name="AC-1.1: Accept valid email, strong password, name" time="0.049">
+  <testsuite name="PostgreSQL lost-item conversations and claims" errors="0" failures="0" skipped="2" timestamp="2026-11-27T17:11:33" time="2.043" tests="2">
+    <testcase classname="PostgreSQL lost-item conversations and claims" name="isolates two claimant threads and allows only one atomic approval" time="0">
+      <skipped/>
     </testcase>
-    <testcase classname="UAT: User Registration" name="AC-1.2: Reject weak password (no uppercase)" time="0.006">
+    <testcase classname="PostgreSQL lost-item conversations and claims" name="leaves expired decisions unchanged and rolls back a failed notification insert" time="0">
+      <skipped/>
     </testcase>
-    <testcase classname="UAT: User Registration" name="AC-1.3: Reject mismatched passwords" time="0.007">
+  </testsuite>
+  <testsuite name="hosted direct database connection settings" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:11:35" time="1.466" tests="2">
+    <testcase classname="hosted direct database connection settings" name="uses explicit role credentials and verifies the direct endpoint certificate" time="0.006">
     </testcase>
-    <testcase classname="UAT: User Registration" name="AC-1.4: Reject invalid email format" time="0.006">
+    <testcase classname="hosted direct database connection settings" name="rejects embedded credentials, pooler endpoints, and unverified TLS modes" time="0.043">
     </testcase>
-    <testcase classname="UAT: User Registration" name="AC-1.5: Require name (non-empty)" time="0.007">
+  </testsuite>
+  <testsuite name="ClaimForm" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:11:37" time="2.645" tests="15">
+    <testcase classname="ClaimForm › when user is the owner" name="should show &apos;This is Your Item&apos; info box" time="0.045">
     </testcase>
-    <testcase classname="UAT: User Login" name="AC-2.1: Accept valid email and password" time="0">
+    <testcase classname="ClaimForm › when user is the owner" name="should not show the claim form" time="0.013">
+    </testcase>
+    <testcase classname="ClaimForm › when user is the owner" name="should show explanation that owner cannot claim" time="0.022">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should render the claim form" time="0.025">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should render textarea for claim description" time="0.019">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should disable submit button when textarea is empty" time="0.102">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should enable submit button when text is entered" time="0.035">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should still disable submit for whitespace-only input" time="0.026">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should call fetchWithCSRF on submit" time="0.062">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should show success toast on successful submit" time="0.062">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should clear textarea after successful submit" time="0.046">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should refresh router after successful submit" time="0.066">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should show error toast on failed submit" time="0.081">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should show error message in form on failure" time="0.055">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should show loading state during submit" time="0.063">
+    </testcase>
+  </testsuite>
+  <testsuite name="lost-item message access" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:11:39" time="2.032" tests="8">
+    <testcase classname="lost-item message access" name="returns 401 for a logged-out user" time="0.063">
+    </testcase>
+    <testcase classname="lost-item message access" name="preserves the before-fix disclosure as a regression assertion" time="0.01">
+    </testcase>
+    <testcase classname="lost-item message access" name="allows the owner to read the conversation" time="0.006">
+    </testcase>
+    <testcase classname="lost-item message access" name="allows an established participant and scopes the query to their conversation" time="0.007">
+    </testcase>
+    <testcase classname="lost-item message access" name="rejects a participant from another claim thread when starting a message" time="0.027">
+    </testcase>
+    <testcase classname="lost-item message access" name="creates a message for an owner-claimer pair with valid CSRF" time="0.01">
+    </testcase>
+    <testcase classname="lost-item message access" name="rejects expired conversations before inserting messages" time="0.01">
+    </testcase>
+    <testcase classname="lost-item message access" name="rejects a mutation with missing CSRF" time="0.018">
+    </testcase>
+  </testsuite>
+  <testsuite name="POST /api/feedback authorization" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:11:41" time="2.34" tests="5">
+    <testcase classname="POST /api/feedback authorization" name="denies moderators before writing or returning feedback" time="0.014">
+    </testcase>
+    <testcase classname="POST /api/feedback authorization › /feedback/create page authorization" name="redirects moderators away before rendering the feedback form" time="0.029">
+    </testcase>
+    <testcase classname="POST /api/feedback authorization › /feedback/create page authorization" name="redirects anonymous visitors to login without querying a profile" time="0.003">
+    </testcase>
+    <testcase classname="POST /api/feedback authorization" name="allows student feedback submission without returning admin notes" time="0.012">
+    </testcase>
+    <testcase classname="POST /api/feedback authorization" name="allows admin feedback submission without returning admin notes" time="0.007">
+    </testcase>
+  </testsuite>
+  <testsuite name="resource rating APIs" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:11:44" time="2.02" tests="4">
+    <testcase classname="resource rating APIs" name="rejects ratings outside the integer 1–5 range" time="0.003">
+    </testcase>
+    <testcase classname="resource rating APIs" name="returns 409 for an existing user/resource rating" time="0.004">
+    </testcase>
+    <testcase classname="resource rating APIs" name="rejects a malformed rating ID before updating" time="0.005">
+    </testcase>
+    <testcase classname="resource rating APIs" name="updates only the owner&apos;s rating and reads the trigger-maintained aggregate" time="0.002">
+    </testcase>
+  </testsuite>
+  <testsuite name="UAT: User Registration" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:11:46" time="2.192" tests="53">
+    <testcase classname="UAT: User Registration" name="AC-1.1: Accept valid email, strong password, name" time="0.002">
+    </testcase>
+    <testcase classname="UAT: User Registration" name="AC-1.2: Reject weak password (no uppercase)" time="0.004">
+    </testcase>
+    <testcase classname="UAT: User Registration" name="AC-1.3: Reject mismatched passwords" time="0.004">
+    </testcase>
+    <testcase classname="UAT: User Registration" name="AC-1.4: Reject invalid email format" time="0.003">
+    </testcase>
+    <testcase classname="UAT: User Registration" name="AC-1.5: Require name (non-empty)" time="0.002">
+    </testcase>
+    <testcase classname="UAT: User Login" name="AC-2.1: Accept valid email and password" time="0.003">
     </testcase>
     <testcase classname="UAT: User Login" name="AC-2.2: Reject empty email" time="0.001">
     </testcase>
-    <testcase classname="UAT: User Login" name="AC-2.3: Reject empty password" time="0">
+    <testcase classname="UAT: User Login" name="AC-2.3: Reject empty password" time="0.002">
     </testcase>
     <testcase classname="UAT: Resource Upload" name="AC-3.1: Accept valid resource with all required fields" time="0.004">
     </testcase>
-    <testcase classname="UAT: Resource Upload" name="AC-3.2: Accept all valid categories (notes, pyq, assignment, books)" time="0.002">
+    <testcase classname="UAT: Resource Upload" name="AC-3.2: Accept all valid categories (notes, pyq, assignment, books)" time="0.005">
     </testcase>
-    <testcase classname="UAT: Resource Upload" name="AC-3.3: Reject invalid category" time="0.001">
+    <testcase classname="UAT: Resource Upload" name="AC-3.3: Reject invalid category" time="0.002">
     </testcase>
-    <testcase classname="UAT: Resource Upload" name="AC-3.4: Accept PDF files for upload" time="0.004">
+    <testcase classname="UAT: Resource Upload" name="AC-3.4: Accept PDF files for upload" time="0.001">
     </testcase>
     <testcase classname="UAT: Resource Upload" name="AC-3.5: Accept DOCX files for upload" time="0.001">
     </testcase>
-    <testcase classname="UAT: Resource Upload" name="AC-3.6: Reject executable files" time="0">
+    <testcase classname="UAT: Resource Upload" name="AC-3.6: Reject executable files" time="0.002">
     </testcase>
     <testcase classname="UAT: Resource Upload" name="AC-3.7: Enforce 50MB max file size" time="0.005">
     </testcase>
-    <testcase classname="UAT: Resource Upload" name="AC-3.8: Resource must have a title" time="0.001">
+    <testcase classname="UAT: Resource Upload" name="AC-3.8: Resource must have a title" time="0.002">
     </testcase>
-    <testcase classname="UAT: Resource Search &amp; Filter" name="AC-4.1: Accept valid search query" time="0.008">
+    <testcase classname="UAT: Resource Search &amp; Filter" name="AC-4.1: Accept valid search query" time="0.001">
     </testcase>
     <testcase classname="UAT: Resource Search &amp; Filter" name="AC-4.2: Strip dangerous characters from search" time="0.002">
     </testcase>
-    <testcase classname="UAT: Resource Search &amp; Filter" name="AC-4.3: Accept valid category filter" time="0.001">
+    <testcase classname="UAT: Resource Search &amp; Filter" name="AC-4.3: Accept valid category filter" time="0.003">
     </testcase>
-    <testcase classname="UAT: Resource Search &amp; Filter" name="AC-4.4: Accept valid semester filter (1-8)" time="0.007">
+    <testcase classname="UAT: Resource Search &amp; Filter" name="AC-4.4: Accept valid semester filter (1-8)" time="0.003">
     </testcase>
     <testcase classname="UAT: Resource Search &amp; Filter" name="AC-4.5: Reject semester 0 and 9" time="0.001">
     </testcase>
     <testcase classname="UAT: Resource Search &amp; Filter" name="AC-4.6: Accept valid branch filter" time="0.001">
     </testcase>
-    <testcase classname="UAT: Assignment Management" name="AC-5.1: Create assignment with required fields" time="0.002">
+    <testcase classname="UAT: Assignment Management" name="AC-5.1: Create assignment with required fields" time="0.003">
     </testcase>
     <testcase classname="UAT: Assignment Management" name="AC-5.2: Accept all valid priorities" time="0.001">
     </testcase>
-    <testcase classname="UAT: Assignment Management" name="AC-5.3: Accept all valid statuses" time="0.005">
+    <testcase classname="UAT: Assignment Management" name="AC-5.3: Accept all valid statuses" time="0.002">
     </testcase>
-    <testcase classname="UAT: Assignment Management" name="AC-5.4: Reject empty title" time="0.002">
+    <testcase classname="UAT: Assignment Management" name="AC-5.4: Reject empty title" time="0.001">
     </testcase>
-    <testcase classname="UAT: Assignment Management" name="AC-5.5: Accept valid filter combinations" time="0">
+    <testcase classname="UAT: Assignment Management" name="AC-5.5: Accept valid filter combinations" time="0.001">
     </testcase>
-    <testcase classname="UAT: Lost &amp; Found" name="AC-6.1: Post lost item with required fields" time="0">
+    <testcase classname="UAT: Lost &amp; Found" name="AC-6.1: Post lost item with required fields" time="0.002">
     </testcase>
-    <testcase classname="UAT: Lost &amp; Found" name="AC-6.2: Post found item" time="0.001">
+    <testcase classname="UAT: Lost &amp; Found" name="AC-6.2: Post found item" time="0.002">
     </testcase>
     <testcase classname="UAT: Lost &amp; Found" name="AC-6.3: Accept all valid item statuses" time="0.001">
     </testcase>
-    <testcase classname="UAT: Lost &amp; Found" name="AC-6.4: Submit claim with description" time="0.004">
+    <testcase classname="UAT: Lost &amp; Found" name="AC-6.4: Submit claim with description" time="0.001">
     </testcase>
     <testcase classname="UAT: Lost &amp; Found" name="AC-6.5: Reject claim without item_id" time="0.001">
     </testcase>
-    <testcase classname="UAT: Lost &amp; Found" name="AC-6.6: Accept image uploads for lost items (JPG, PNG)" time="0">
+    <testcase classname="UAT: Lost &amp; Found" name="AC-6.6: Accept image uploads for lost items (JPG, PNG)" time="0.001">
     </testcase>
-    <testcase classname="UAT: Lost &amp; Found" name="AC-6.7: Enforce 5MB max for item images" time="0.005">
+    <testcase classname="UAT: Lost &amp; Found" name="AC-6.7: Enforce 5MB max for item images" time="0.001">
     </testcase>
-    <testcase classname="UAT: Feedback System" name="AC-7.1: Submit bug report" time="0.001">
+    <testcase classname="UAT: Feedback System" name="AC-7.1: Submit bug report" time="0.002">
     </testcase>
     <testcase classname="UAT: Feedback System" name="AC-7.2: Submit feature request" time="0.001">
     </testcase>
-    <testcase classname="UAT: Feedback System" name="AC-7.3: Accept all valid feedback types" time="0">
+    <testcase classname="UAT: Feedback System" name="AC-7.3: Accept all valid feedback types" time="0.001">
     </testcase>
-    <testcase classname="UAT: Feedback System" name="AC-7.4: Accept all valid feedback statuses" time="0.004">
+    <testcase classname="UAT: Feedback System" name="AC-7.4: Accept all valid feedback statuses" time="0.006">
     </testcase>
-    <testcase classname="UAT: Feedback System" name="AC-7.5: Require subject and description" time="0.001">
+    <testcase classname="UAT: Feedback System" name="AC-7.5: Require subject and description" time="0.002">
     </testcase>
-    <testcase classname="UAT: Resource Rating" name="AC-8.1: Accept rating 1-5" time="0.015">
+    <testcase classname="UAT: Resource Rating" name="AC-8.1: Accept rating 1-5" time="0.005">
     </testcase>
     <testcase classname="UAT: Resource Rating" name="AC-8.2: Reject rating 0" time="0.001">
     </testcase>
-    <testcase classname="UAT: Resource Rating" name="AC-8.3: Reject rating 6" time="0.002">
+    <testcase classname="UAT: Resource Rating" name="AC-8.3: Reject rating 6" time="0.001">
     </testcase>
-    <testcase classname="UAT: Resource Rating" name="AC-8.4: Require resource_id for rating" time="0.001">
+    <testcase classname="UAT: Resource Rating" name="AC-8.4: Require resource_id for rating" time="0.002">
     </testcase>
-    <testcase classname="UAT: Profile Management" name="AC-9.1: Update profile name" time="0.001">
+    <testcase classname="UAT: Profile Management" name="AC-9.1: Update profile name" time="0.003">
     </testcase>
-    <testcase classname="UAT: Profile Management" name="AC-9.2: Update semester (1-8)" time="0.001">
+    <testcase classname="UAT: Profile Management" name="AC-9.2: Update semester (1-8)" time="0.004">
     </testcase>
-    <testcase classname="UAT: Profile Management" name="AC-9.3: Update branch to valid value" time="0.002">
+    <testcase classname="UAT: Profile Management" name="AC-9.3: Update branch to valid value" time="0.003">
     </testcase>
-    <testcase classname="UAT: Profile Management" name="AC-9.4: Reject invalid semester" time="0.001">
+    <testcase classname="UAT: Profile Management" name="AC-9.4: Reject invalid semester" time="0.002">
     </testcase>
-    <testcase classname="UAT: Platform Business Rules" name="BR-1: Valid branches are CSE, ECE, EEE, ME, CE, IT, AI/ML, Data Science" time="0.004">
+    <testcase classname="UAT: Platform Business Rules" name="BR-1: Valid branches are CSE, ECE, EEE, ME, CE, IT, AI/ML, Data Science" time="0.002">
     </testcase>
-    <testcase classname="UAT: Platform Business Rules" name="BR-2: Valid resource categories are notes, pyq, assignment, books" time="0.002">
+    <testcase classname="UAT: Platform Business Rules" name="BR-2: Valid resource categories are notes, pyq, assignment, books" time="0.001">
     </testcase>
     <testcase classname="UAT: Platform Business Rules" name="BR-3: Valid assignment priorities are low, medium, high" time="0.001">
     </testcase>
-    <testcase classname="UAT: Platform Business Rules" name="BR-4: Valid assignment statuses are pending, in-progress, completed" time="0">
+    <testcase classname="UAT: Platform Business Rules" name="BR-4: Valid assignment statuses are pending, in-progress, completed" time="0.001">
     </testcase>
     <testcase classname="UAT: Platform Business Rules" name="BR-5: Valid feedback types are bug, feature, report, other" time="0">
     </testcase>
-    <testcase classname="UAT: Platform Business Rules" name="BR-6: Valid lost item statuses are lost, found, claimed" time="0.003">
+    <testcase classname="UAT: Platform Business Rules" name="BR-6: Valid lost item statuses are lost, found, claimed" time="0">
     </testcase>
   </testsuite>
-  <testsuite name="RateLimiter" errors="0" failures="0" skipped="0" timestamp="2026-02-19T06:56:16" time="3.062" tests="20">
-    <testcase classname="RateLimiter › check" name="should allow first request" time="0.033">
+  <testsuite name="RateLimiter" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:11:48" time="1.621" tests="20">
+    <testcase classname="RateLimiter › check" name="should allow first request" time="0.004">
     </testcase>
-    <testcase classname="RateLimiter › check" name="should decrement remaining count" time="0.003">
+    <testcase classname="RateLimiter › check" name="should decrement remaining count" time="0.002">
     </testcase>
-    <testcase classname="RateLimiter › check" name="should block when limit exceeded" time="0.001">
+    <testcase classname="RateLimiter › check" name="should block when limit exceeded" time="0.002">
     </testcase>
-    <testcase classname="RateLimiter › check" name="should track different identifiers separately" time="0.004">
+    <testcase classname="RateLimiter › check" name="should track different identifiers separately" time="0.001">
     </testcase>
-    <testcase classname="RateLimiter › check" name="should reset after interval expires" time="0.072">
+    <testcase classname="RateLimiter › check" name="should reset after interval expires" time="0.076">
     </testcase>
-    <testcase classname="RateLimiter › check" name="should handle concurrent requests correctly" time="0.002">
+    <testcase classname="RateLimiter › check" name="should handle concurrent requests correctly" time="0.003">
     </testcase>
-    <testcase classname="RateLimiter › reset" name="should reset rate limit for identifier" time="0.007">
+    <testcase classname="RateLimiter › reset" name="should reset rate limit for identifier" time="0.002">
     </testcase>
-    <testcase classname="RateLimiter › reset" name="should not affect other identifiers" time="0.001">
+    <testcase classname="RateLimiter › reset" name="should not affect other identifiers" time="0.002">
     </testcase>
-    <testcase classname="RateLimiter › getStatus" name="should return null for unknown identifier" time="0.005">
+    <testcase classname="RateLimiter › getStatus" name="should return null for unknown identifier" time="0.001">
     </testcase>
     <testcase classname="RateLimiter › getStatus" name="should return current count and resetAt" time="0.002">
     </testcase>
-    <testcase classname="RateLimiter › destroy" name="should clear all records" time="0.003">
+    <testcase classname="RateLimiter › destroy" name="should clear all records" time="0.001">
     </testcase>
     <testcase classname="getRequestIdentifier" name="should prefer userId when provided" time="0.006">
     </testcase>
-    <testcase classname="getRequestIdentifier" name="should fallback to x-forwarded-for IP" time="0.003">
+    <testcase classname="getRequestIdentifier" name="should fallback to x-forwarded-for IP" time="0.007">
     </testcase>
-    <testcase classname="getRequestIdentifier" name="should take first IP from comma-separated x-forwarded-for" time="0.001">
+    <testcase classname="getRequestIdentifier" name="should take first IP from comma-separated x-forwarded-for" time="0.004">
     </testcase>
-    <testcase classname="getRequestIdentifier" name="should fallback to x-real-ip" time="0.001">
+    <testcase classname="getRequestIdentifier" name="should fallback to x-real-ip" time="0.004">
     </testcase>
-    <testcase classname="getRequestIdentifier" name="should return &apos;unknown&apos; when no IP available" time="0.001">
+    <testcase classname="getRequestIdentifier" name="should return &apos;unknown&apos; when no IP available" time="0.003">
     </testcase>
     <testcase classname="Rate limiter security scenarios" name="should not allow negative limits" time="0.002">
     </testcase>
-    <testcase classname="Rate limiter security scenarios" name="should handle empty identifier" time="0.001">
+    <testcase classname="Rate limiter security scenarios" name="should handle empty identifier" time="0.002">
     </testcase>
-    <testcase classname="Rate limiter security scenarios" name="should handle very long identifiers" time="0">
+    <testcase classname="Rate limiter security scenarios" name="should handle very long identifiers" time="0.001">
     </testcase>
-    <testcase classname="Rate limiter security scenarios" name="should count consistently under high load" time="0.014">
-    </testcase>
-  </testsuite>
-  <testsuite name="validateFileType" errors="0" failures="0" skipped="0" timestamp="2026-02-19T06:56:16" time="3.093" tests="47">
-    <testcase classname="validateFileType › document types" name="should accept PDF files" time="0.029">
-    </testcase>
-    <testcase classname="validateFileType › document types" name="should accept Word documents (.doc)" time="0.001">
-    </testcase>
-    <testcase classname="validateFileType › document types" name="should accept Word documents (.docx)" time="0.006">
-    </testcase>
-    <testcase classname="validateFileType › document types" name="should accept PowerPoint (.ppt)" time="0">
-    </testcase>
-    <testcase classname="validateFileType › document types" name="should accept PowerPoint (.pptx)" time="0">
-    </testcase>
-    <testcase classname="validateFileType › document types" name="should accept text files" time="0.007">
-    </testcase>
-    <testcase classname="validateFileType › document types" name="should accept Excel files (.xls, .xlsx)" time="0.001">
-    </testcase>
-    <testcase classname="validateFileType › rejection of dangerous files" name="should reject executable files" time="0.005">
-    </testcase>
-    <testcase classname="validateFileType › rejection of dangerous files" name="should reject JavaScript files" time="0.001">
-    </testcase>
-    <testcase classname="validateFileType › rejection of dangerous files" name="should reject HTML files" time="0.001">
-    </testcase>
-    <testcase classname="validateFileType › rejection of dangerous files" name="should reject PHP files" time="0.001">
-    </testcase>
-    <testcase classname="validateFileType › rejection of dangerous files" name="should reject SVG files (XSS vector)" time="0">
-    </testcase>
-    <testcase classname="validateFileType › rejection of dangerous files" name="should reject ZIP files" time="0">
-    </testcase>
-    <testcase classname="validateFileType › image types with allowImages flag" name="should reject images when allowImages=false" time="0.003">
-    </testcase>
-    <testcase classname="validateFileType › image types with allowImages flag" name="should accept images when allowImages=true" time="0.002">
-    </testcase>
-    <testcase classname="validateFileType › image types with allowImages flag" name="should still accept documents when allowImages=true" time="0">
-    </testcase>
-    <testcase classname="validateFileType › MIME type mismatch" name="should reject extension/MIME mismatch" time="0.002">
-    </testcase>
-    <testcase classname="validateFileType › case sensitivity" name="should handle uppercase extensions" time="0">
-    </testcase>
-    <testcase classname="validateFileSize" name="should accept files within size limit" time="0.003">
-    </testcase>
-    <testcase classname="validateFileSize" name="should accept files at exactly max size" time="0.001">
-    </testcase>
-    <testcase classname="validateFileSize" name="should reject files exceeding default 50MB limit" time="0.001">
-    </testcase>
-    <testcase classname="validateFileSize" name="should reject empty files (0 bytes)" time="0">
-    </testcase>
-    <testcase classname="validateFileSize" name="should respect custom max size" time="0.002">
-    </testcase>
-    <testcase classname="validateFileSize" name="should handle 1 byte file" time="0.001">
-    </testcase>
-    <testcase classname="verifyFileSignature" name="should verify PDF signature (%PDF)" time="0.001">
-    </testcase>
-    <testcase classname="verifyFileSignature" name="should reject fake PDF (wrong bytes)" time="0">
-    </testcase>
-    <testcase classname="verifyFileSignature" name="should verify JPEG signature" time="0.001">
-    </testcase>
-    <testcase classname="verifyFileSignature" name="should verify PNG signature" time="0.001">
-    </testcase>
-    <testcase classname="verifyFileSignature" name="should verify GIF87a signature" time="0">
-    </testcase>
-    <testcase classname="verifyFileSignature" name="should verify GIF89a signature" time="0.001">
-    </testcase>
-    <testcase classname="verifyFileSignature" name="should allow unknown MIME types (with warning)" time="0.003">
-    </testcase>
-    <testcase classname="verifyFileSignature" name="should detect renamed executable disguised as PDF" time="0">
-    </testcase>
-    <testcase classname="scanForMaliciousContent" name="should accept clean text content" time="0.001">
-    </testcase>
-    <testcase classname="scanForMaliciousContent" name="should detect &lt;script&gt; tags" time="0.001">
-    </testcase>
-    <testcase classname="scanForMaliciousContent" name="should detect javascript: protocol" time="0.003">
-    </testcase>
-    <testcase classname="scanForMaliciousContent" name="should detect onerror event handlers" time="0.001">
-    </testcase>
-    <testcase classname="scanForMaliciousContent" name="should detect onload event handlers" time="0">
-    </testcase>
-    <testcase classname="scanForMaliciousContent" name="should detect SQL injection patterns (DROP TABLE)" time="0.001">
-    </testcase>
-    <testcase classname="scanForMaliciousContent" name="should detect SQL injection (DELETE FROM)" time="0">
-    </testcase>
-    <testcase classname="scanForMaliciousContent" name="should not flag normal text with SQL-like words" time="0">
-    </testcase>
-    <testcase classname="generateSafeFilePath" name="should include userId in path" time="0.003">
-    </testcase>
-    <testcase classname="generateSafeFilePath" name="should include prefix in path" time="0">
-    </testcase>
-    <testcase classname="generateSafeFilePath" name="should default prefix to resources" time="0">
-    </testcase>
-    <testcase classname="generateSafeFilePath" name="should preserve file extension" time="0.004">
-    </testcase>
-    <testcase classname="generateSafeFilePath" name="should add timestamp for uniqueness" time="0.001">
-    </testcase>
-    <testcase classname="generateSafeFilePath" name="should prevent path traversal in file names" time="0.001">
-    </testcase>
-    <testcase classname="generateSafeFilePath" name="should handle files with no extension" time="0.002">
+    <testcase classname="Rate limiter security scenarios" name="should count consistently under high load" time="0.039">
     </testcase>
   </testsuite>
-  <testsuite name="Security: XSS Prevention" errors="0" failures="0" skipped="0" timestamp="2026-02-19T06:56:16" time="3.218" tests="29">
-    <testcase classname="Security: XSS Prevention" name="should strip all script-related content from search queries" time="0.035">
+  <testsuite name="PostgreSQL-backed authentication session validation" errors="0" failures="0" skipped="4" timestamp="2026-11-27T17:11:50" time="1.482" tests="4">
+    <testcase classname="PostgreSQL-backed authentication session validation" name="accepts an active DB session, then denies the same JWT after sign-out" time="0">
+      <skipped/>
+    </testcase>
+    <testcase classname="PostgreSQL-backed authentication session validation" name="rejects a JWT whose stored session belongs to a different user" time="0">
+      <skipped/>
+    </testcase>
+    <testcase classname="PostgreSQL-backed authentication session validation" name="revokes only one of two sessions issued in the same second" time="0">
+      <skipped/>
+    </testcase>
+    <testcase classname="PostgreSQL-backed authentication session validation" name="runs expired-item cleanup idempotently" time="0">
+      <skipped/>
+    </testcase>
+  </testsuite>
+  <testsuite name="PostgreSQL auth token lifecycle" errors="0" failures="0" skipped="4" timestamp="2026-11-27T17:11:51" time="1.477" tests="4">
+    <testcase classname="PostgreSQL auth token lifecycle" name="stores resent confirmation tokens as digests and consumes them once" time="0">
+      <skipped/>
+    </testcase>
+    <testcase classname="PostgreSQL auth token lifecycle" name="accepts only unexpired legacy raw confirmation links during transition" time="0">
+      <skipped/>
+    </testcase>
+    <testcase classname="PostgreSQL auth token lifecycle" name="stores reset digests and revokes every session in the password transaction" time="0">
+      <skipped/>
+    </testcase>
+    <testcase classname="PostgreSQL auth token lifecycle" name="rejects expired recovery tokens without changing the user" time="0">
+      <skipped/>
+    </testcase>
+  </testsuite>
+  <testsuite name="Security: XSS Prevention" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:11:53" time="2.041" tests="29">
+    <testcase classname="Security: XSS Prevention" name="should strip all script-related content from search queries" time="0.027">
     </testcase>
     <testcase classname="Security: XSS Prevention" name="should detect malicious content in uploaded text files" time="0.004">
     </testcase>
-    <testcase classname="Security: XSS Prevention" name="should sanitize file names to prevent stored XSS" time="0.001">
+    <testcase classname="Security: XSS Prevention" name="should sanitize file names to prevent stored XSS" time="0.002">
     </testcase>
-    <testcase classname="Security: SQL Injection Prevention" name="should strip SQL metacharacters from search queries" time="0.007">
+    <testcase classname="Security: SQL Injection Prevention" name="should strip SQL metacharacters from search queries" time="0.004">
     </testcase>
-    <testcase classname="Security: SQL Injection Prevention" name="should escape LIKE wildcards to prevent extraction" time="0.003">
+    <testcase classname="Security: SQL Injection Prevention" name="should escape LIKE wildcards to prevent extraction" time="0.001">
     </testcase>
-    <testcase classname="Security: SQL Injection Prevention" name="should reject SQL in UUID validation" time="0.147">
+    <testcase classname="Security: SQL Injection Prevention" name="should reject SQL in UUID validation" time="0.112">
     </testcase>
-    <testcase classname="Security: IDOR Prevention" name="should validate UUID format before any DB lookup" time="0.017">
+    <testcase classname="Security: IDOR Prevention" name="should validate UUID format before any DB lookup" time="0.01">
     </testcase>
     <testcase classname="Security: IDOR Prevention" name="should return consistent errors for not-found vs unauthorized (no enumeration)" time="0.001">
     </testcase>
-    <testcase classname="Security: IDOR Prevention" name="should use AuthorizationError, not generic 404" time="0.001">
+    <testcase classname="Security: IDOR Prevention" name="should use AuthorizationError, not generic 404" time="0">
     </testcase>
-    <testcase classname="Security: Open Redirect Prevention" name="should block all open redirect attempts" time="0.006">
+    <testcase classname="Security: Open Redirect Prevention" name="should block all open redirect attempts" time="0.001">
     </testcase>
-    <testcase classname="Security: Open Redirect Prevention" name="should only allow paths starting with single /" time="0.005">
+    <testcase classname="Security: Open Redirect Prevention" name="should only allow paths starting with single /" time="0.001">
     </testcase>
-    <testcase classname="Security: Path Traversal Prevention" name="should sanitize path traversal attempts in file names" time="0.006">
+    <testcase classname="Security: Path Traversal Prevention" name="should sanitize path traversal attempts in file names" time="0.001">
     </testcase>
-    <testcase classname="Security: Path Traversal Prevention" name="should generate safe file paths without traversal" time="0.004">
+    <testcase classname="Security: Path Traversal Prevention" name="should generate safe file paths without traversal" time="0.001">
     </testcase>
-    <testcase classname="Security: File Upload" name="should reject dangerous file extensions" time="0.004">
+    <testcase classname="Security: File Upload" name="should reject dangerous file extensions" time="0.001">
     </testcase>
-    <testcase classname="Security: File Upload" name="should detect file signature mismatch (exe disguised as pdf)" time="0.003">
+    <testcase classname="Security: File Upload" name="should detect file signature mismatch (exe disguised as pdf)" time="0">
     </testcase>
     <testcase classname="Security: File Upload" name="should reject zero-byte files" time="0.001">
     </testcase>
-    <testcase classname="Security: File Upload" name="should reject files exceeding size limit" time="0.001">
+    <testcase classname="Security: File Upload" name="should reject files exceeding size limit" time="0">
     </testcase>
-    <testcase classname="Security: Rate Limiting" name="should enforce rate limits to prevent brute force" time="0.003">
+    <testcase classname="Security: Rate Limiting" name="should enforce rate limits to prevent brute force" time="0.001">
     </testcase>
-    <testcase classname="Security: Rate Limiting" name="should track separate identifiers for different IPs" time="0.003">
+    <testcase classname="Security: Rate Limiting" name="should track separate identifiers for different IPs" time="0">
     </testcase>
-    <testcase classname="Security: Rate Limiting" name="should extract IP correctly from x-forwarded-for" time="0.006">
+    <testcase classname="Security: Rate Limiting" name="should extract IP correctly from x-forwarded-for" time="0.001">
     </testcase>
-    <testcase classname="Security: Password Validation" name="should require minimum 8 characters" time="0.007">
+    <testcase classname="Security: Password Validation" name="should require minimum 8 characters" time="0.001">
     </testcase>
-    <testcase classname="Security: Password Validation" name="should require uppercase letter" time="0.001">
+    <testcase classname="Security: Password Validation" name="should require uppercase letter" time="0">
     </testcase>
-    <testcase classname="Security: Password Validation" name="should require number" time="0.001">
+    <testcase classname="Security: Password Validation" name="should require number" time="0">
     </testcase>
-    <testcase classname="Security: Password Validation" name="should require special character" time="0.001">
+    <testcase classname="Security: Password Validation" name="should require special character" time="0">
     </testcase>
-    <testcase classname="Security: Password Validation" name="should accept strong password" time="0.005">
+    <testcase classname="Security: Password Validation" name="should accept strong password" time="0.001">
     </testcase>
-    <testcase classname="Security: Input Length Limits" name="should truncate search queries to 100 chars" time="0">
+    <testcase classname="Security: Input Length Limits" name="should truncate search queries to 100 chars" time="0.001">
     </testcase>
-    <testcase classname="Security: Input Length Limits" name="should truncate file names to 255 chars" time="0.004">
+    <testcase classname="Security: Input Length Limits" name="should truncate file names to 255 chars" time="0">
     </testcase>
-    <testcase classname="Security: Input Length Limits" name="should reject overly long resource titles" time="0.004">
+    <testcase classname="Security: Input Length Limits" name="should reject overly long resource titles" time="0.001">
     </testcase>
     <testcase classname="Security: Input Length Limits" name="should reject overly long descriptions" time="0.001">
     </testcase>
   </testsuite>
-  <testsuite name="createResourceSchema" errors="0" failures="0" skipped="0" timestamp="2026-02-19T06:56:16" time="3.309" tests="68">
-    <testcase classname="createResourceSchema" name="should accept valid resource data" time="0.042">
+  <testsuite name="JWT secret configuration and authentication" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:11:55" time="1.733" tests="17">
+    <testcase classname="JWT secret configuration and authentication" name="does not sign tokens or authenticate protected requests when the secret is missing" time="0.02">
     </testcase>
-    <testcase classname="createResourceSchema" name="should accept with optional fields" time="0.01">
+    <testcase classname="JWT secret configuration and authentication" name="fails closed with a configuration-specific log for an invalid secret" time="0.004">
     </testcase>
-    <testcase classname="createResourceSchema" name="should reject title shorter than 3 chars" time="0.046">
+    <testcase classname="JWT secret configuration and authentication" name="rejects empty or whitespace-only secrets" time="0.046">
     </testcase>
-    <testcase classname="createResourceSchema" name="should reject title longer than 200 chars" time="0.005">
+    <testcase classname="JWT secret configuration and authentication" name="rejects empty or whitespace-only secrets" time="0.002">
     </testcase>
-    <testcase classname="createResourceSchema" name="should reject invalid category" time="0.005">
+    <testcase classname="JWT secret configuration and authentication" name="rejects empty or whitespace-only secrets" time="0.004">
     </testcase>
-    <testcase classname="createResourceSchema" name="should accept all valid categories" time="0.009">
+    <testcase classname="JWT secret configuration and authentication" name="rejects short secrets" time="0.002">
     </testcase>
-    <testcase classname="createResourceSchema" name="should reject subject shorter than 2 chars" time="0.003">
+    <testcase classname="JWT secret configuration and authentication" name="rejects known placeholder secrets" time="0.003">
     </testcase>
-    <testcase classname="createResourceSchema" name="should reject invalid semester range" time="0.008">
+    <testcase classname="JWT secret configuration and authentication" name="rejects known placeholder secrets" time="0.003">
     </testcase>
-    <testcase classname="createResourceSchema" name="should reject invalid branch" time="0.006">
+    <testcase classname="JWT secret configuration and authentication" name="rejects known placeholder secrets" time="0.003">
     </testcase>
-    <testcase classname="createResourceSchema" name="should reject file_size &gt; 50MB" time="0.013">
+    <testcase classname="JWT secret configuration and authentication" name="rejects known placeholder secrets" time="0.004">
     </testcase>
-    <testcase classname="createResourceSchema" name="should reject negative file_size" time="0.004">
+    <testcase classname="JWT secret configuration and authentication" name="rejects known placeholder secrets" time="0.004">
     </testcase>
-    <testcase classname="createResourceSchema" name="should reject too many tags" time="0.004">
+    <testcase classname="JWT secret configuration and authentication" name="signs and verifies with one configured key in Node and Edge-compatible paths" time="0.005">
+    </testcase>
+    <testcase classname="JWT secret configuration and authentication" name="rejects a token signed with a different secret" time="0.006">
+    </testcase>
+    <testcase classname="JWT secret configuration and authentication" name="rejects expired JWTs" time="0.006">
+    </testcase>
+    <testcase classname="JWT secret configuration and authentication" name="rejects JWTs with missing required claims or a non-HS256 algorithm" time="0.116">
+    </testcase>
+    <testcase classname="JWT secret configuration and authentication" name="still requires a valid database session and revokes it on sign-out" time="0.01">
+    </testcase>
+    <testcase classname="JWT secret configuration and authentication" name="does not allow forged identity headers to authenticate without a session cookie" time="0.003">
+    </testcase>
+  </testsuite>
+  <testsuite name="local environment secret generation" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:11:57" time="1.581" tests="2">
+    <testcase classname="local environment secret generation" name="writes distinct role passwords and a JWT secret accepted by app policy" time="0.154">
+    </testcase>
+    <testcase classname="local environment secret generation" name="refuses to overwrite an existing environment file" time="0.136">
+    </testcase>
+  </testsuite>
+  <testsuite name="sign-out revocation contract" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:11:58" time="1.5" tests="2">
+    <testcase classname="sign-out revocation contract" name="revokes the session and clears the local cookie" time="0.021">
+    </testcase>
+    <testcase classname="sign-out revocation contract" name="clears the cookie and reports revocation failure" time="0.049">
+    </testcase>
+  </testsuite>
+  <testsuite name="getDatabaseConfig TLS" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:00" time="1.588" tests="7">
+    <testcase classname="getDatabaseConfig TLS" name="uses a credential-free pooled Neon endpoint with the restricted app login" time="0.003">
+    </testcase>
+    <testcase classname="getDatabaseConfig TLS" name="rejects pooled URLs containing credentials or a direct endpoint" time="0.075">
+    </testcase>
+    <testcase classname="getDatabaseConfig TLS" name="verifies TLS certificates and accepts a configured CA" time="0.001">
+    </testcase>
+    <testcase classname="getDatabaseConfig TLS" name="keeps TLS disabled only when explicitly not enabled" time="0.001">
+    </testcase>
+    <testcase classname="getDatabaseConfig TLS" name="rejects IP-literal database hosts when TLS hostname validation is enabled" time="0.002">
+    </testcase>
+    <testcase classname="getDatabaseConfig TLS" name="requires a separate runtime login in production" time="0.001">
+    </testcase>
+    <testcase classname="getDatabaseConfig TLS" name="requires the restricted app credentials for a pooled connection" time="0.002">
+    </testcase>
+  </testsuite>
+  <testsuite name="requireAuth" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:01" time="1.387" tests="7">
+    <testcase classname="requireAuth" name="does not accept caller identity headers without a session cookie" time="0.015">
+    </testcase>
+    <testcase classname="requireAuth" name="uses the validated session identity instead of forged identity headers" time="0.01">
+    </testcase>
+    <testcase classname="requireAuth › setSessionCookie" name="allows explicit insecure cookies for the local HTTP demo" time="0.009">
+    </testcase>
+    <testcase classname="requireAuth › setSessionCookie" name="keeps production cookies secure when no local override is configured" time="0.007">
+    </testcase>
+    <testcase classname="requireAuth" name="rejects a token whose session is revoked or invalid" time="0.006">
+    </testcase>
+    <testcase classname="requireAuth" name="uses the database role and ignores forged role identity headers" time="0.004">
+    </testcase>
+    <testcase classname="requireAuth" name="returns an allowed role only after database validation" time="0.003">
+    </testcase>
+  </testsuite>
+  <testsuite name="private upload database failure cleanup" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:03" time="1.636" tests="4">
+    <testcase classname="private upload database failure cleanup" name="removes uploaded bytes when the inventory insert fails" time="0.058">
+    </testcase>
+    <testcase classname="private upload database failure cleanup" name="returns the typed private asset reference from the upload API" time="0.008">
+    </testcase>
+    <testcase classname="" name="rejects missing file and malformed upload parts" time="0.005">
+    </testcase>
+    <testcase classname="" name="returns 415 for unsupported or mismatched file formats" time="0.006">
+    </testcase>
+  </testsuite>
+  <testsuite name="private file streaming" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:04" time="1.391" tests="3">
+    <testcase classname="private file streaming" name="streams only the requested byte range with private cache headers" time="0.083">
+    </testcase>
+    <testcase classname="private file streaming" name="serves an image and rejects an unsatisfiable range" time="0.054">
+    </testcase>
+    <testcase classname="private file streaming" name="rejects traversal keys and refuses to follow a storage-category symlink" time="0.106">
+    </testcase>
+  </testsuite>
+  <testsuite name="paired private-file backups" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:06" time="1.659" tests="5">
+    <testcase classname="paired private-file backups" name="writes a manifest that binds both archives to one backup ID and checksums" time="0.151">
+    </testcase>
+    <testcase classname="paired private-file backups" name="removes both partial archives when either side of the pair fails" time="0.062">
+    </testcase>
+    <testcase classname="paired private-file backups" name="removes expired complete sets as a unit and retains recent sets" time="0.111">
+    </testcase>
+    <testcase classname="paired private-file backups" name="preserves the last good set when a later database dump fails" time="0.076">
+    </testcase>
+    <testcase classname="paired private-file backups" name="requires an explicit write-pause confirmation" time="0.037">
+    </testcase>
+  </testsuite>
+  <testsuite name="setSecurityHeaders" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:08" time="1.478" tests="1">
+    <testcase classname="setSecurityHeaders" name="allows local script and connection sources outside production" time="0.004">
+    </testcase>
+  </testsuite>
+  <testsuite name="safe error logging" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:09" time="1.41" tests="1">
+    <testcase classname="safe error logging" name="omits error messages and unapproved query context" time="0.004">
+    </testcase>
+  </testsuite>
+  <testsuite name="internal API error responses" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:10" time="1.312" tests="1">
+    <testcase classname="internal API error responses" name="returns a generic response and redacts the server error message" time="0.009">
+    </testcase>
+  </testsuite>
+  <testsuite name="DeleteConfirmationDialog" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:12" time="1.96" tests="11">
+    <testcase classname="DeleteConfirmationDialog" name="should render when open=true" time="0.027">
+    </testcase>
+    <testcase classname="DeleteConfirmationDialog" name="should not render when open=false" time="0.005">
+    </testcase>
+    <testcase classname="DeleteConfirmationDialog" name="should display item name when provided" time="0.012">
+    </testcase>
+    <testcase classname="DeleteConfirmationDialog" name="should show &apos;This action cannot be undone&apos; warning" time="0.009">
+    </testcase>
+    <testcase classname="DeleteConfirmationDialog" name="should display custom confirm/cancel text" time="0.014">
+    </testcase>
+    <testcase classname="DeleteConfirmationDialog" name="should default to Delete/Cancel text" time="0.014">
+    </testcase>
+    <testcase classname="DeleteConfirmationDialog" name="should call onConfirm when confirm button clicked" time="0.03">
+    </testcase>
+    <testcase classname="DeleteConfirmationDialog" name="should call onOpenChange(false) after successful confirm" time="0.034">
+    </testcase>
+    <testcase classname="DeleteConfirmationDialog" name="should show Deleting... text during async confirmation" time="0.028">
+    </testcase>
+    <testcase classname="DeleteConfirmationDialog" name="should disable buttons when isLoading=true" time="0.011">
+    </testcase>
+    <testcase classname="DeleteConfirmationDialog" name="should have aria-describedby for accessibility" time="0.014">
+    </testcase>
+  </testsuite>
+  <testsuite name="temporary private-file deletion input" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:14" time="1.485" tests="6">
+    <testcase classname="temporary private-file deletion input" name="rejects malformed or traversal-shaped file IDs: ../secret.pdf" time="0.013">
+    </testcase>
+    <testcase classname="temporary private-file deletion input" name="rejects malformed or traversal-shaped file IDs: %2e%2e%2fsecret.pdf" time="0.002">
+    </testcase>
+    <testcase classname="temporary private-file deletion input" name="rejects malformed or traversal-shaped file IDs: resources\secret.pdf" time="0.002">
+    </testcase>
+    <testcase classname="temporary private-file deletion input" name="rejects malformed or traversal-shaped file IDs: 000000000000000000000000000000000000" time="0.003">
+    </testcase>
+    <testcase classname="temporary private-file deletion input" name="rejects malformed or traversal-shaped file IDs: 00000000-0000-4000-8000-00000000000g" time="0.002">
+    </testcase>
+    <testcase classname="temporary private-file deletion input" name="does not interpret a legacy path query as a deletable file ID" time="0.002">
+    </testcase>
+  </testsuite>
+  <testsuite name="assignment and profile validation" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:15" time="1.771" tests="6">
+    <testcase classname="assignment and profile validation" name="returns 400 for malformed assignment IDs without querying" time="0.006">
+    </testcase>
+    <testcase classname="assignment and profile validation" name="returns 400 for an empty patch" time="0.009">
+    </testcase>
+    <testcase classname="assignment and profile validation" name="returns 400 for an invalid due date" time="0.003">
+    </testcase>
+    <testcase classname="assignment and profile validation" name="sets completion time on the server and scopes the update to its owner" time="0.004">
+    </testcase>
+    <testcase classname="assignment and profile validation" name="returns 400 for malformed assignment IDs on deletion" time="0.003">
+    </testcase>
+    <testcase classname="assignment and profile validation" name="accepts nullable profile fields and reports duplicate roll numbers as conflicts" time="0.022">
+    </testcase>
+  </testsuite>
+  <testsuite name="createResourceSchema" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:17" time="2.063" tests="66">
+    <testcase classname="createResourceSchema" name="should accept valid resource data" time="0.004">
+    </testcase>
+    <testcase classname="createResourceSchema" name="should accept with optional fields" time="0.003">
+    </testcase>
+    <testcase classname="createResourceSchema" name="should reject title shorter than 3 chars" time="0.067">
+    </testcase>
+    <testcase classname="createResourceSchema" name="should reject title longer than 200 chars" time="0.003">
+    </testcase>
+    <testcase classname="createResourceSchema" name="should reject invalid category" time="0.002">
+    </testcase>
+    <testcase classname="createResourceSchema" name="should accept all valid categories" time="0.002">
+    </testcase>
+    <testcase classname="createResourceSchema" name="should reject subject shorter than 2 chars" time="0.002">
+    </testcase>
+    <testcase classname="createResourceSchema" name="should reject invalid semester range" time="0.004">
+    </testcase>
+    <testcase classname="createResourceSchema" name="should reject invalid branch" time="0.002">
+    </testcase>
+    <testcase classname="createResourceSchema" name="should reject too many tags" time="0.002">
     </testcase>
     <testcase classname="createResourceSchema" name="should reject invalid file_url" time="0.002">
     </testcase>
-    <testcase classname="updateResourceSchema" name="should allow partial updates" time="0.006">
+    <testcase classname="updateResourceSchema" name="should allow partial updates" time="0.003">
     </testcase>
-    <testcase classname="updateResourceSchema" name="should not allow file_url, file_name, file_size, file_type updates" time="0.006">
+    <testcase classname="updateResourceSchema" name="should not allow file_url, file_name, file_size, file_type updates" time="0.017">
     </testcase>
     <testcase classname="createAssignmentSchema" name="should accept valid assignment" time="0.001">
     </testcase>
-    <testcase classname="createAssignmentSchema" name="should default priority to medium" time="0.004">
+    <testcase classname="createAssignmentSchema" name="should default priority to medium" time="0">
     </testcase>
-    <testcase classname="createAssignmentSchema" name="should accept all priority levels" time="0.001">
+    <testcase classname="createAssignmentSchema" name="should accept all priority levels" time="0.002">
     </testcase>
-    <testcase classname="createAssignmentSchema" name="should reject missing title" time="0.005">
+    <testcase classname="createAssignmentSchema" name="should reject missing title" time="0.003">
     </testcase>
-    <testcase classname="createAssignmentSchema" name="should reject missing due_date" time="0.001">
+    <testcase classname="createAssignmentSchema" name="should reject missing due_date" time="0.002">
     </testcase>
-    <testcase classname="createAssignmentSchema" name="should reject invalid due_date format" time="0.005">
+    <testcase classname="createAssignmentSchema" name="should reject invalid due_date format" time="0.002">
     </testcase>
-    <testcase classname="createAssignmentSchema" name="should reject title shorter than 3 chars" time="0.006">
+    <testcase classname="createAssignmentSchema" name="should reject title shorter than 3 chars" time="0.002">
     </testcase>
-    <testcase classname="createFeedbackSchema" name="should accept valid feedback" time="0.002">
+    <testcase classname="createFeedbackSchema" name="should accept valid feedback" time="0.001">
     </testcase>
-    <testcase classname="createFeedbackSchema" name="should accept all feedback types" time="0.001">
+    <testcase classname="createFeedbackSchema" name="should accept all feedback types" time="0.002">
     </testcase>
-    <testcase classname="createFeedbackSchema" name="should accept all priority levels" time="0.004">
+    <testcase classname="createFeedbackSchema" name="should accept all priority levels" time="0.002">
     </testcase>
-    <testcase classname="createFeedbackSchema" name="should reject subject shorter than 5 chars" time="0.001">
+    <testcase classname="createFeedbackSchema" name="should reject subject shorter than 5 chars" time="0.002">
     </testcase>
-    <testcase classname="createFeedbackSchema" name="should reject description shorter than 10 chars" time="0.006">
+    <testcase classname="createFeedbackSchema" name="should reject description shorter than 10 chars" time="0.002">
     </testcase>
     <testcase classname="createFeedbackSchema" name="should reject description longer than 2000 chars" time="0.003">
     </testcase>
-    <testcase classname="updateFeedbackSchema" name="should accept valid status updates" time="0.008">
+    <testcase classname="updateFeedbackSchema" name="should accept valid status updates" time="0.003">
     </testcase>
-    <testcase classname="updateFeedbackSchema" name="should reject invalid status" time="0.001">
+    <testcase classname="updateFeedbackSchema" name="should reject invalid status" time="0.002">
     </testcase>
     <testcase classname="updateFeedbackSchema" name="should accept optional admin_notes" time="0.001">
     </testcase>
-    <testcase classname="createLostItemSchema" name="should accept valid lost item" time="0.001">
+    <testcase classname="createLostItemSchema" name="should accept valid lost item" time="0.002">
     </testcase>
     <testcase classname="createLostItemSchema" name="should default status to lost" time="0.001">
     </testcase>
-    <testcase classname="createLostItemSchema" name="should accept all statuses" time="0.002">
+    <testcase classname="createLostItemSchema" name="should accept all statuses" time="0.003">
     </testcase>
-    <testcase classname="createLostItemSchema" name="should reject title shorter than 3 chars" time="0.001">
+    <testcase classname="createLostItemSchema" name="should reject title shorter than 3 chars" time="0.002">
     </testcase>
-    <testcase classname="createLostItemSchema" name="should reject description shorter than 10 chars" time="0.002">
+    <testcase classname="createLostItemSchema" name="should reject description shorter than 10 chars" time="0.001">
     </testcase>
-    <testcase classname="createLostItemSchema" name="should reject location shorter than 3 chars" time="0.002">
+    <testcase classname="createLostItemSchema" name="should reject location shorter than 3 chars" time="0.001">
     </testcase>
     <testcase classname="createClaimSchema" name="should accept valid claim" time="0.001">
     </testcase>
-    <testcase classname="createClaimSchema" name="should reject invalid UUID for item_id" time="0.003">
+    <testcase classname="createClaimSchema" name="should reject invalid UUID for item_id" time="0.001">
     </testcase>
-    <testcase classname="createClaimSchema" name="should reject claim_description shorter than 10 chars" time="0.002">
+    <testcase classname="createClaimSchema" name="should reject claim_description shorter than 10 chars" time="0.001">
     </testcase>
-    <testcase classname="createClaimSchema" name="should reject missing item_id" time="0.004">
+    <testcase classname="createClaimSchema" name="should reject missing item_id" time="0.001">
     </testcase>
-    <testcase classname="createRatingSchema" name="should accept valid rating (1-5)" time="0.003">
+    <testcase classname="createRatingSchema" name="should accept valid rating (1-5)" time="0.001">
     </testcase>
-    <testcase classname="createRatingSchema" name="should reject rating outside 1-5" time="0.002">
+    <testcase classname="createRatingSchema" name="should reject rating outside 1-5" time="0.004">
     </testcase>
     <testcase classname="createRatingSchema" name="should reject decimal ratings" time="0.002">
     </testcase>
-    <testcase classname="createRatingSchema" name="should accept optional comment" time="0">
+    <testcase classname="createRatingSchema" name="should accept optional comment" time="0.001">
     </testcase>
-    <testcase classname="signUpSchema" name="should accept valid sign-up data" time="0.001">
+    <testcase classname="signUpSchema" name="should accept valid sign-up data" time="0.002">
     </testcase>
-    <testcase classname="signUpSchema" name="should reject invalid email" time="0.003">
+    <testcase classname="signUpSchema" name="should reject invalid email" time="0.002">
     </testcase>
     <testcase classname="signUpSchema" name="should reject password shorter than 8 chars" time="0.001">
     </testcase>
-    <testcase classname="signUpSchema" name="should reject password without uppercase" time="0.002">
+    <testcase classname="signUpSchema" name="should reject password without uppercase" time="0.001">
     </testcase>
-    <testcase classname="signUpSchema" name="should reject password without number" time="0.003">
+    <testcase classname="signUpSchema" name="should reject password without number" time="0.001">
     </testcase>
-    <testcase classname="signUpSchema" name="should reject password without special character" time="0.001">
+    <testcase classname="signUpSchema" name="should reject password without special character" time="0.002">
     </testcase>
-    <testcase classname="signUpSchema" name="should reject mismatching passwords" time="0.003">
+    <testcase classname="signUpSchema" name="should reject mismatching passwords" time="0.012">
     </testcase>
-    <testcase classname="signUpSchema" name="should reject name shorter than 2 chars" time="0.002">
+    <testcase classname="signUpSchema" name="should reject name shorter than 2 chars" time="0.004">
     </testcase>
-    <testcase classname="signUpSchema" name="should normalize email to lowercase" time="0">
+    <testcase classname="signUpSchema" name="should normalize email to lowercase" time="0.001">
     </testcase>
     <testcase classname="loginSchema" name="should accept valid login" time="0.001">
     </testcase>
@@ -759,204 +821,571 @@
     </testcase>
     <testcase classname="loginSchema" name="should reject empty password" time="0.001">
     </testcase>
-    <testcase classname="passwordResetSchema" name="should accept valid password reset" time="0">
+    <testcase classname="passwordResetSchema" name="should accept valid password reset" time="0.001">
     </testcase>
-    <testcase classname="passwordResetSchema" name="should reject mismatching passwords" time="0.001">
+    <testcase classname="passwordResetSchema" name="should reject mismatching passwords" time="0.002">
     </testcase>
-    <testcase classname="passwordResetSchema" name="should apply same password rules as signup" time="0.004">
+    <testcase classname="passwordResetSchema" name="should apply same password rules as signup" time="0.001">
     </testcase>
-    <testcase classname="resourceFilterSchema" name="should accept empty filters with defaults" time="0.001">
+    <testcase classname="resourceFilterSchema" name="should accept empty filters with defaults" time="0.002">
     </testcase>
-    <testcase classname="resourceFilterSchema" name="should accept valid filters" time="0.001">
+    <testcase classname="resourceFilterSchema" name="should accept valid filters" time="0.002">
     </testcase>
     <testcase classname="resourceFilterSchema" name="should reject invalid page size" time="0.003">
     </testcase>
-    <testcase classname="validateData" name="should return parsed data for valid input" time="0.003">
+    <testcase classname="validateData" name="should return parsed data for valid input" time="0.001">
     </testcase>
-    <testcase classname="validateData" name="should throw for invalid input" time="0.018">
+    <testcase classname="validateData" name="should throw for invalid input" time="0.029">
     </testcase>
-    <testcase classname="safeValidate" name="should return success for valid data" time="0.001">
+    <testcase classname="safeValidate" name="should return success for valid data" time="0.002">
     </testcase>
-    <testcase classname="safeValidate" name="should return error message for invalid data" time="0.001">
+    <testcase classname="safeValidate" name="should return error message for invalid data" time="0.002">
     </testcase>
     <testcase classname="safeValidate" name="should concatenate multiple errors" time="0.002">
     </testcase>
   </testsuite>
-  <testsuite name="Smoke: Application Health" errors="0" failures="0" skipped="0" timestamp="2026-02-19T06:56:17" time="3.839" tests="29">
-    <testcase classname="Smoke: Application Health" name="should have required environment variables defined" time="0.023">
+  <testsuite name="POST /api/auth/signin" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:19" time="1.878" tests="4">
+    <testcase classname="POST /api/auth/signin" name="returns a generic 401 for invalid credentials" time="0.045">
     </testcase>
-    <testcase classname="Smoke: Application Health" name="should export all required sanitization functions" time="0.024">
+    <testcase classname="POST /api/auth/signin" name="returns 403 with resend support for an unconfirmed account" time="0.006">
     </testcase>
-    <testcase classname="Smoke: Application Health" name="should export all required validation schemas" time="0.078">
+    <testcase classname="POST /api/auth/signin" name="returns 503 for authentication database failure" time="0.004">
     </testcase>
-    <testcase classname="Smoke: Application Health" name="should export all required authorization functions" time="0.029">
-    </testcase>
-    <testcase classname="Smoke: Application Health" name="should export all required file validation functions" time="0.02">
-    </testcase>
-    <testcase classname="Smoke: Critical Security Functions" name="should sanitize malicious input (XSS protection)" time="0.005">
-    </testcase>
-    <testcase classname="Smoke: Critical Security Functions" name="should validate UUID format (IDOR protection)" time="0.056">
-    </testcase>
-    <testcase classname="Smoke: Critical Security Functions" name="should validate file types (upload security)" time="0.002">
-    </testcase>
-    <testcase classname="Smoke: Critical Security Functions" name="should enforce file size limits" time="0.001">
-    </testcase>
-    <testcase classname="Smoke: Critical Security Functions" name="should escape SQL LIKE patterns" time="0.001">
-    </testcase>
-    <testcase classname="Smoke: Critical Data Validation" name="should validate signup data correctly" time="0.005">
-    </testcase>
-    <testcase classname="Smoke: Critical Data Validation" name="should reject weak passwords" time="0.003">
-    </testcase>
-    <testcase classname="Smoke: Critical Data Validation" name="should validate resource creation data" time="0.003">
-    </testcase>
-    <testcase classname="Smoke: Critical Data Validation" name="should validate assignment creation data" time="0.002">
-    </testcase>
-    <testcase classname="Smoke: Rate Limiting" name="should enforce rate limits" time="0.006">
-    </testcase>
-    <testcase classname="Smoke: Rate Limiting" name="should allow requests after reset" time="0.152">
-    </testcase>
-    <testcase classname="Smoke: Cache Tags" name="should export all cache tags" time="0.015">
-    </testcase>
-    <testcase classname="Smoke: Type Definitions" name="should export all required types" time="0.008">
-    </testcase>
-    <testcase classname="Smoke: Build Verification" name="should successfully import all critical modules" time="0.003">
-    </testcase>
-    <testcase classname="Smoke: Build Verification" name="should have all constants defined" time="0.002">
-    </testcase>
-    <testcase classname="Smoke: Component Availability" name="should export DeleteConfirmationDialog component" time="0.383">
-    </testcase>
-    <testcase classname="Smoke: Component Availability" name="should export ThemeToggle component" time="0.085">
-    </testcase>
-    <testcase classname="Smoke: Component Availability" name="should export Pagination component" time="0.008">
-    </testcase>
-    <testcase classname="Smoke: Authentication Critical Path" name="should validate login credentials" time="0.001">
-    </testcase>
-    <testcase classname="Smoke: Authentication Critical Path" name="should validate signup credentials" time="0.001">
-    </testcase>
-    <testcase classname="Smoke: Resource Management Critical Path" name="should validate resource categories" time="0.001">
-    </testcase>
-    <testcase classname="Smoke: Resource Management Critical Path" name="should validate semester range" time="0.003">
-    </testcase>
-    <testcase classname="Smoke: Error Handling" name="should create AuthorizationError correctly" time="0.001">
-    </testcase>
-    <testcase classname="Smoke: Error Handling" name="should create ResourceNotFoundError correctly" time="0.001">
+    <testcase classname="POST /api/auth/signin" name="returns 200 and a session token on successful sign-in" time="0.007">
     </testcase>
   </testsuite>
-  <testsuite name="DeleteConfirmationDialog" errors="0" failures="0" skipped="0" timestamp="2026-02-19T06:56:17" time="4.034" tests="11">
-    <testcase classname="DeleteConfirmationDialog" name="should render when open=true" time="0.067">
+  <testsuite name="POST /api/auth/signup" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:21" time="1.951" tests="4">
+    <testcase classname="POST /api/auth/signup" name="reports a duplicate email or roll number as a conflict" time="0.05">
     </testcase>
-    <testcase classname="DeleteConfirmationDialog" name="should not render when open=false" time="0.005">
+    <testcase classname="POST /api/auth/signup" name="redacts unexpected database errors" time="0.005">
     </testcase>
-    <testcase classname="DeleteConfirmationDialog" name="should display item name when provided" time="0.007">
+    <testcase classname="POST /api/auth/signup" name="offers a resend path when initial email delivery fails" time="0.006">
     </testcase>
-    <testcase classname="DeleteConfirmationDialog" name="should show &apos;This action cannot be undone&apos; warning" time="0.005">
-    </testcase>
-    <testcase classname="DeleteConfirmationDialog" name="should display custom confirm/cancel text" time="0.007">
-    </testcase>
-    <testcase classname="DeleteConfirmationDialog" name="should default to Delete/Cancel text" time="0.004">
-    </testcase>
-    <testcase classname="DeleteConfirmationDialog" name="should call onConfirm when confirm button clicked" time="0.019">
-    </testcase>
-    <testcase classname="DeleteConfirmationDialog" name="should call onOpenChange(false) after successful confirm" time="0.024">
-    </testcase>
-    <testcase classname="DeleteConfirmationDialog" name="should show Deleting... text during async confirmation" time="0.01">
-    </testcase>
-    <testcase classname="DeleteConfirmationDialog" name="should disable buttons when isLoading=true" time="0.005">
-    </testcase>
-    <testcase classname="DeleteConfirmationDialog" name="should have aria-describedby for accessibility" time="0.004">
+    <testcase classname="POST /api/auth/signup" name="does not create an account when required mail configuration is invalid" time="0.003">
     </testcase>
   </testsuite>
-  <testsuite name="ClaimForm" errors="0" failures="0" skipped="0" timestamp="2026-02-19T06:56:17" time="4.71" tests="15">
-    <testcase classname="ClaimForm › when user is the owner" name="should show &apos;This is Your Item&apos; info box" time="0.074">
+  <testsuite name="Integration: Resource Upload Flow" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:23" time="1.53" tests="12">
+    <testcase classname="Integration: Resource Upload Flow" name="should validate UUID → validate file → validate metadata → generate path" time="0.006">
     </testcase>
-    <testcase classname="ClaimForm › when user is the owner" name="should not show the claim form" time="0.01">
+    <testcase classname="Integration: Resource Upload Flow" name="should reject invalid file type in the pipeline" time="0.001">
     </testcase>
-    <testcase classname="ClaimForm › when user is the owner" name="should show explanation that owner cannot claim" time="0.005">
+    <testcase classname="Integration: Resource Upload Flow" name="should reject invalid metadata even with valid file" time="0.001">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should render the claim form" time="0.011">
+    <testcase classname="Integration: Search &amp; Filter Flow" name="should sanitize search → validate category → sanitize semester → escape LIKE pattern" time="0.004">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should render textarea for claim description" time="0.008">
+    <testcase classname="Integration: Search &amp; Filter Flow" name="should handle malicious search input gracefully" time="0.003">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should disable submit button when textarea is empty" time="0.093">
+    <testcase classname="Integration: Search &amp; Filter Flow" name="should reject out-of-range semester values" time="0.001">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should enable submit button when text is entered" time="0.066">
+    <testcase classname="Integration: Assignment Lifecycle" name="should validate creation → track status transitions" time="0.002">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should still disable submit for whitespace-only input" time="0.057">
+    <testcase classname="Integration: Lost &amp; Found Claim Flow" name="should validate item creation → claim submission → status check" time="0.002">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should call fetchWithCSRF on submit" time="0.062">
+    <testcase classname="Integration: Lost &amp; Found Claim Flow" name="should reject claim with short description" time="0.001">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should show success toast on successful submit" time="0.065">
+    <testcase classname="Integration: Authentication Flow" name="should validate signup → normalize email → enforce password rules" time="0.001">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should clear textarea after successful submit" time="0.055">
+    <testcase classname="Integration: Authentication Flow" name="should reject weak passwords in signup flow" time="0.004">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should refresh router after successful submit" time="0.057">
-    </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should show error toast on failed submit" time="0.062">
-    </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should show error message in form on failure" time="0.07">
-    </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should show loading state during submit" time="0.062">
+    <testcase classname="Integration: Rate Limiting" name="should rate limit API calls then allow after reset" time="0.002">
     </testcase>
   </testsuite>
-  <testsuite name="Performance: Sanitization Functions" errors="0" failures="1" skipped="0" timestamp="2026-02-19T06:56:16" time="5.71" tests="20">
-    <testcase classname="Performance: Sanitization Functions" name="should handle 10000 escapeLikePattern calls under 100ms" time="0.098">
+  <testsuite name="authenticated private-file route" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:25" time="1.604" tests="9">
+    <testcase classname="authenticated private-file route" name="serves a linked file to an authenticated campus member" time="0.005">
     </testcase>
-    <testcase classname="Performance: Sanitization Functions" name="should handle 10000 sanitizeSearchQuery calls under 200ms" time="0.098">
+    <testcase classname="authenticated private-file route" name="returns not found when an unrelated member has no linked-file access" time="0.004">
     </testcase>
-    <testcase classname="Performance: Sanitization Functions" name="should handle 10000 sanitizeFileName calls under 200ms" time="0.035">
+    <testcase classname="authenticated private-file route" name="fails closed when the session is missing or revoked" time="0.003">
     </testcase>
-    <testcase classname="Performance: Sanitization Functions" name="should handle 10000 validateCategory calls under 50ms" time="0.008">
+    <testcase classname="authenticated private-file route" name="rejects malformed or traversal-shaped file IDs: ../secret.pdf" time="0.002">
     </testcase>
-    <testcase classname="Performance: Sanitization Functions" name="should handle 10000 sanitizeInteger calls under 50ms" time="0.016">
+    <testcase classname="authenticated private-file route" name="rejects malformed or traversal-shaped file IDs: %2e%2e%2fsecret.pdf" time="0.001">
     </testcase>
-    <testcase classname="Performance: Zod Schema Validation" name="should validate 5000 resource schemas under 500ms" time="0.669">
-      <failure>Error: expect(received).toBeLessThan(expected)
-
-Expected: &lt; 500
-Received:   666.1943999999999
-    at Object.toBeLessThan (C:\Project_Files\campus\tests\performance\performance.test.ts:143:18)
-    at Promise.then.completed (C:\Project_Files\campus\node_modules\jest-circus\build\utils.js:298:28)
-    at new Promise (&lt;anonymous&gt;)
-    at callAsyncCircusFn (C:\Project_Files\campus\node_modules\jest-circus\build\utils.js:231:10)
-    at _callCircusTest (C:\Project_Files\campus\node_modules\jest-circus\build\run.js:316:40)
-    at processTicksAndRejections (node:internal/process/task_queues:105:5)
-    at _runTest (C:\Project_Files\campus\node_modules\jest-circus\build\run.js:252:3)
-    at _runTestsForDescribeBlock (C:\Project_Files\campus\node_modules\jest-circus\build\run.js:126:9)
-    at _runTestsForDescribeBlock (C:\Project_Files\campus\node_modules\jest-circus\build\run.js:121:9)
-    at run (C:\Project_Files\campus\node_modules\jest-circus\build\run.js:71:3)
-    at runAndTransformResultsToJestFormat (C:\Project_Files\campus\node_modules\jest-circus\build\legacy-code-todo-rewrite\jestAdapterInit.js:122:21)
-    at jestAdapter (C:\Project_Files\campus\node_modules\jest-circus\build\legacy-code-todo-rewrite\jestAdapter.js:79:19)
-    at runTestInternal (C:\Project_Files\campus\node_modules\jest-runner\build\runTest.js:367:16)
-    at runTest (C:\Project_Files\campus\node_modules\jest-runner\build\runTest.js:444:34)
-    at Object.worker (C:\Project_Files\campus\node_modules\jest-runner\build\testWorker.js:106:12)</failure>
+    <testcase classname="authenticated private-file route" name="rejects malformed or traversal-shaped file IDs: resources\secret.pdf" time="0.001">
     </testcase>
-    <testcase classname="Performance: Zod Schema Validation" name="should validate 5000 assignment schemas under 500ms" time="0.173">
+    <testcase classname="authenticated private-file route" name="rejects malformed or traversal-shaped file IDs: not-a-uuid" time="0.003">
     </testcase>
-    <testcase classname="Performance: Zod Schema Validation" name="should validate 5000 signUp schemas under 500ms" time="0.14">
+    <testcase classname="authenticated private-file route" name="reports storage permission failures as server errors without leaking paths" time="0.015">
     </testcase>
-    <testcase classname="Performance: Zod Schema Validation" name="should reject 5000 invalid schemas quickly (under 500ms)" time="0.423">
+    <testcase classname="authenticated private-file route" name="does not convert database failures into not-found authorization results" time="0.003">
     </testcase>
-    <testcase classname="Performance: File Validation" name="should validate 10000 file types under 100ms" time="0.02">
+  </testsuite>
+  <testsuite name="API route rate limits" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:26" time="1.49" tests="2">
+    <testcase classname="API route rate limits" name="keeps request counts isolated by route for the same client" time="0.007">
     </testcase>
-    <testcase classname="Performance: File Validation" name="should validate 10000 file sizes under 50ms" time="0.016">
+    <testcase classname="API route rate limits" name="does not change quota identity when browser user-agent changes" time="0.003">
     </testcase>
-    <testcase classname="Performance: File Validation" name="should generate 10000 safe file paths under 200ms" time="0.056">
+  </testsuite>
+  <testsuite name="POST /api/auth/resend-confirmation" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:28" time="1.793" tests="2">
+    <testcase classname="POST /api/auth/resend-confirmation" name="returns an enumeration-safe response when no pending account exists" time="0.007">
     </testcase>
-    <testcase classname="Performance: File Validation" name="should verify file signatures efficiently" time="0.011">
+    <testcase classname="POST /api/auth/resend-confirmation" name="resends using the pending account and its latest token" time="0.004">
     </testcase>
-    <testcase classname="Performance: UUID Validation" name="should validate 10000 valid UUIDs under 100ms" time="0.006">
+  </testsuite>
+  <testsuite name="API authentication middleware" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:30" time="1.585" tests="5">
+    <testcase classname="API authentication middleware" name="allows the public landing page in a fresh browser" time="0.006">
     </testcase>
-    <testcase classname="Performance: UUID Validation" name="should reject 10000 invalid UUIDs under 100ms" time="0.164">
+    <testcase classname="API authentication middleware" name="returns JSON 401 for unauthenticated API requests" time="0.004">
     </testcase>
-    <testcase classname="Performance: Rate Limiter Under Load" name="should handle 1000 concurrent rate limit checks under 200ms" time="0.008">
+    <testcase classname="API authentication middleware" name="does not accept forged identity headers for API requests" time="0.002">
     </testcase>
-    <testcase classname="Performance: Rate Limiter Under Load" name="should clean up stale tokens efficiently" time="0.161">
+    <testcase classname="API authentication middleware" name="blocks legacy public upload URLs, including static image paths" time="0.003">
     </testcase>
-    <testcase classname="Performance: Rate Limiter Under Load" name="should not degrade with many unique tokens" time="0.023">
+    <testcase classname="API authentication middleware" name="continues to redirect unauthenticated page requests to login" time="0.005">
     </testcase>
-    <testcase classname="Performance: Memory Usage" name="should not leak memory during repeated sanitization" time="0.459">
+  </testsuite>
+  <testsuite name="confirmation email configuration" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:31" time="1.826" tests="3">
+    <testcase classname="confirmation email configuration" name="allows unauthenticated local Mailpit with the local HTTP origin" time="0.012">
     </testcase>
-    <testcase classname="Performance: Memory Usage" name="should cleanup rate limiter memory properly" time="0.005">
+    <testcase classname="confirmation email configuration" name="requires HTTPS and SMTP credentials for hosted confirmation" time="0.1">
+    </testcase>
+    <testcase classname="confirmation email configuration" name="rejects non-origin APP_URL values" time="0.002">
+    </testcase>
+  </testsuite>
+  <testsuite name="private item read data minimization" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:33" time="1.574" tests="2">
+    <testcase classname="private item read data minimization" name="does not select or serialize uploader email" time="0.008">
+    </testcase>
+    <testcase classname="private item read data minimization" name="does not select or serialize lost-item owner email" time="0.004">
+    </testcase>
+  </testsuite>
+  <testsuite name="private upload migration helpers" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:35" time="1.453" tests="11">
+    <testcase classname="private upload migration helpers" name="accepts only the known owner-scoped legacy URL layout" time="0.003">
+    </testcase>
+    <testcase classname="private upload migration helpers" name="rejects malformed or traversal-shaped legacy references: /uploads/resources/00000000-0000-4000-8000-000000000001/../secret.pdf" time="0.001">
+    </testcase>
+    <testcase classname="private upload migration helpers" name="rejects malformed or traversal-shaped legacy references: /uploads/resources/00000000-0000-4000-8000-000000000001/%2e%2e%2fsecret.pdf" time="0.001">
+    </testcase>
+    <testcase classname="private upload migration helpers" name="rejects malformed or traversal-shaped legacy references: /uploads/resources/00000000-0000-4000-8000-000000000001/%2f..%2fsecret.pdf" time="0">
+    </testcase>
+    <testcase classname="private upload migration helpers" name="rejects malformed or traversal-shaped legacy references: /uploads/resources/00000000-0000-4000-8000-000000000001/%5c..%5csecret.pdf" time="0">
+    </testcase>
+    <testcase classname="private upload migration helpers" name="rejects malformed or traversal-shaped legacy references: /uploads//resources/00000000-0000-4000-8000-000000000001/secret.pdf" time="0.001">
+    </testcase>
+    <testcase classname="private upload migration helpers" name="rejects malformed or traversal-shaped legacy references: /uploads/resources/00000000-0000-4000-8000-000000000001/secret.pdf/extra" time="0.009">
+    </testcase>
+    <testcase classname="private upload migration helpers" name="rejects malformed or traversal-shaped legacy references: /uploads/resources/00000000-0000-4000-8000-000000000001/secret%00.pdf" time="0.001">
+    </testcase>
+    <testcase classname="private upload migration helpers" name="rejects malformed or traversal-shaped legacy references: C:\uploads\resources\00000000-0000-4000-8000-000000000001\secret.pdf" time="0">
+    </testcase>
+    <testcase classname="private upload migration helpers" name="copies verified bytes, records the new link, and retains the original" time="0.059">
+    </testcase>
+    <testcase classname="private upload migration helpers" name="rejects a missing legacy object without modifying references" time="0.008">
+    </testcase>
+  </testsuite>
+  <testsuite name="authenticated operation quotas" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:36" time="1.518" tests="2">
+    <testcase classname="authenticated operation quotas" name="isolates user A threshold from user B" time="0.024">
+    </testcase>
+    <testcase classname="authenticated operation quotas" name="allows the same user again after its operation window is reset" time="0.009">
+    </testcase>
+  </testsuite>
+  <testsuite name="/api/auth/confirm" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:38" time="1.535" tests="3">
+    <testcase classname="/api/auth/confirm" name="only redirects on GET and preserves the canonical confirmation destination" time="0.006">
+    </testcase>
+    <testcase classname="/api/auth/confirm" name="confirms by explicit POST, creates a session, and returns a 303 dashboard redirect" time="0.032">
+    </testcase>
+    <testcase classname="/api/auth/confirm" name="returns expired or reused browser links to the confirmation page" time="0.003">
+    </testcase>
+  </testsuite>
+  <testsuite name="transactional claims API" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:39" time="1.703" tests="7">
+    <testcase classname="transactional claims API" name="rejects missing fields before opening a transaction" time="0.014">
+    </testcase>
+    <testcase classname="transactional claims API" name="rejects claiming an owned item" time="0.053">
+    </testcase>
+    <testcase classname="transactional claims API" name="creates one claim and opening message in the transaction" time="0.003">
+    </testcase>
+    <testcase classname="transactional claims API" name="returns an identical retry as 200" time="0.003">
+    </testcase>
+    <testcase classname="transactional claims API" name="rejects new claims for an already claimed item" time="0.017">
+    </testcase>
+    <testcase classname="transactional claims API" name="returns an identical decision retry without writing another notification" time="0.015">
+    </testcase>
+    <testcase classname="transactional claims API" name="does not change an expired item&apos;s pending claim" time="0.019">
+    </testcase>
+  </testsuite>
+  <testsuite name="Regression: HTML/Accessibility Fixes" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:41" time="1.494" tests="15">
+    <testcase classname="Regression: HTML/Accessibility Fixes" name="should not allow dangerous HTML characters in sanitized search" time="0.002">
+    </testcase>
+    <testcase classname="Regression: HTML/Accessibility Fixes" name="should strip HTML tags from file names (alt text source)" time="0.001">
+    </testcase>
+    <testcase classname="Regression: PDF Canvas Concurrency" name="should not call getContext twice on same canvas (mock test)" time="0.001">
+    </testcase>
+    <testcase classname="Regression: Token Security (httpOnly cookies)" name="fetchWithCSRF uses the CSRF cookie and same-origin credentials" time="0.015">
+    </testcase>
+    <testcase classname="Regression: CSRF Token on Claim Form" name="fetchWithCSRF should add x-csrf-token header to POST requests" time="0.006">
+    </testcase>
+    <testcase classname="Regression: CSRF Token on Claim Form" name="fetchWithCSRF should add CSRF header to PUT requests" time="0.005">
+    </testcase>
+    <testcase classname="Regression: CSRF Token on Claim Form" name="fetchWithCSRF should add CSRF header to DELETE requests" time="0.006">
+    </testcase>
+    <testcase classname="Regression: Self-Claim Prevention" name="should identify owner vs non-owner correctly for claim display" time="0.001">
+    </testcase>
+    <testcase classname="Regression: Self-Claim Prevention" name="should block self-claim at API level (ownership check in claims route)" time="0.001">
+    </testcase>
+    <testcase classname="Regression: Rate Limiter Edge Cases" name="should not crash on rapid sequential checks" time="0.036">
+    </testcase>
+    <testcase classname="Regression: Rate Limiter Edge Cases" name="should reset properly after destroy and re-create" time="0.001">
+    </testcase>
+    <testcase classname="Regression: Input Validation Edge Cases" name="should handle null/undefined in sanitizeSearchQuery" time="0.001">
+    </testcase>
+    <testcase classname="Regression: Input Validation Edge Cases" name="should handle UUID with correct format but wrong version" time="0">
+    </testcase>
+    <testcase classname="Regression: Input Validation Edge Cases" name="should prevent path traversal in every sanitizeFileName call" time="0.001">
+    </testcase>
+    <testcase classname="Regression: Input Validation Edge Cases" name="should block protocol handlers in redirect validation" time="0.001">
+    </testcase>
+  </testsuite>
+  <testsuite name="baseline Node route primitives" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:43" time="1.529" tests="1">
+    <testcase classname="baseline Node route primitives" name="sets a cookie and returns a parsed non-200 JSON response" time="0.016">
+    </testcase>
+  </testsuite>
+  <testsuite name="withAuth response handling" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:44" time="1.624" tests="5">
+    <testcase classname="withAuth response handling" name="preserves a handler Response status and body" time="0.007">
+    </testcase>
+    <testcase classname="withAuth response handling" name="serializes ordinary data returned by a handler" time="0.004">
+    </testcase>
+    <testcase classname="withAuth response handling" name="requires a database-authorized role for admin handlers" time="0.004">
+    </testcase>
+    <testcase classname="withAuth response handling" name="returns a non-cacheable 403 for authenticated student" time="0.003">
+    </testcase>
+    <testcase classname="withAuth response handling" name="returns a non-cacheable 403 for authenticated moderator" time="0.005">
+    </testcase>
+  </testsuite>
+  <testsuite name="AuthorizationError" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:46" time="1.412" tests="36">
+    <testcase classname="AuthorizationError" name="should create error with default message" time="0.004">
+    </testcase>
+    <testcase classname="AuthorizationError" name="should create error with custom message" time="0.002">
+    </testcase>
+    <testcase classname="ResourceNotFoundError" name="should create error with default message" time="0.001">
+    </testcase>
+    <testcase classname="ResourceNotFoundError" name="should create error with custom message" time="0.001">
+    </testcase>
+    <testcase classname="validateUUID" name="should accept valid UUID v4" time="0.001">
+    </testcase>
+    <testcase classname="validateUUID" name="should accept lowercase UUIDs" time="0.001">
+    </testcase>
+    <testcase classname="validateUUID" name="should accept uppercase UUIDs" time="0">
+    </testcase>
+    <testcase classname="validateUUID" name="should reject empty string" time="0.082">
+    </testcase>
+    <testcase classname="validateUUID" name="should reject non-UUID strings" time="0.005">
+    </testcase>
+    <testcase classname="validateUUID" name="should reject UUID-like SQL injection" time="0.002">
+    </testcase>
+    <testcase classname="validateUUID" name="should reject UUID with extra characters" time="0.002">
+    </testcase>
+    <testcase classname="validateUUID" name="should reject UUID with wrong segment lengths" time="0.002">
+    </testcase>
+    <testcase classname="verifyResourceOwnership" name="should pass when user owns the resource" time="0.002">
+    </testcase>
+    <testcase classname="verifyResourceOwnership" name="should throw when user doesn&apos;t own the resource" time="0.002">
+    </testcase>
+    <testcase classname="verifyResourceOwnership" name="should throw when resource doesn&apos;t exist" time="0.002">
+    </testcase>
+    <testcase classname="verifyResourceOwnership" name="should return consistent error regardless of reason (IDOR protection)" time="0.002">
+    </testcase>
+    <testcase classname="verifyAssignmentOwnership" name="should pass when user owns the assignment" time="0.016">
+    </testcase>
+    <testcase classname="verifyAssignmentOwnership" name="should throw when user doesn&apos;t own the assignment" time="0.002">
+    </testcase>
+    <testcase classname="verifyLostItemOwnership" name="should pass when user owns the item" time="0.002">
+    </testcase>
+    <testcase classname="verifyLostItemOwnership" name="should throw when user doesn&apos;t own the item" time="0.002">
+    </testcase>
+    <testcase classname="verifyFeedbackOwnership" name="should pass when user owns the feedback" time="0.002">
+    </testcase>
+    <testcase classname="verifyFeedbackOwnership" name="should throw for non-owner" time="0.002">
+    </testcase>
+    <testcase classname="verifyAdminRole" name="should pass for admin users" time="0.002">
+    </testcase>
+    <testcase classname="verifyAdminRole" name="should pass for moderator users" time="0.001">
+    </testcase>
+    <testcase classname="verifyAdminRole" name="should throw for student users" time="0.003">
+    </testcase>
+    <testcase classname="verifyAdminRole" name="should throw when profile not found" time="0.002">
+    </testcase>
+    <testcase classname="verifyResourceOwnershipOrAdmin" name="should pass for resource owner (even if not admin)" time="0.002">
+    </testcase>
+    <testcase classname="verifyResourceOwnershipOrAdmin" name="should pass for admin (even if not owner)" time="0.001">
+    </testcase>
+    <testcase classname="verifyResourceOwnershipOrAdmin" name="should throw for non-owner non-admin" time="0.001">
+    </testcase>
+    <testcase classname="verifyFeedbackAccess" name="should pass for feedback owner" time="0.002">
+    </testcase>
+    <testcase classname="verifyFeedbackAccess" name="should pass for admin viewing any feedback" time="0.001">
+    </testcase>
+    <testcase classname="verifyFeedbackAccess" name="should throw for non-owner non-admin" time="0.002">
+    </testcase>
+    <testcase classname="authorizeResourceAccess" name="should validate UUID format first" time="0.003">
+    </testcase>
+    <testcase classname="authorizeResourceAccess" name="should check ownership when requireOwnership=true" time="0.002">
+    </testcase>
+    <testcase classname="authorizeResourceAccess" name="should just check existence when requireOwnership=false" time="0.001">
+    </testcase>
+    <testcase classname="authorizeResourceAccess" name="should throw ResourceNotFoundError when resource not found and ownership not required" time="0.002">
+    </testcase>
+  </testsuite>
+  <testsuite name="private file cleanup" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:47" time="1.414" tests="6">
+    <testcase classname="private file cleanup" name="deletes only an inventoried key under the configured category" time="0.019">
+    </testcase>
+    <testcase classname="private file cleanup" name="deletes generated upload keys as well as migrated UUID-only keys" time="0.017">
+    </testcase>
+    <testcase classname="private file cleanup" name="rejects traversal-shaped and absolute storage keys" time="0.04">
+    </testcase>
+    <testcase classname="private file cleanup" name="treats a previously removed file as an idempotent retry" time="0.011">
+    </testcase>
+    <testcase classname="private file cleanup" name="fails closed when the configured storage root is missing" time="0.006">
+    </testcase>
+    <testcase classname="private file cleanup" name="refuses to follow a category symlink outside the storage root" time="0.012">
+    </testcase>
+  </testsuite>
+  <testsuite name="DELETE /api/resources/[id] private file cleanup" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:49" time="2.065" tests="1">
+    <testcase classname="DELETE /api/resources/[id] private file cleanup" name="deletes private file data without requiring Supabase credentials" time="0.007">
+    </testcase>
+  </testsuite>
+  <testsuite name="undefined" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:51" time="1.309" tests="1">
+    <testcase classname="" name="returns null when document is unavailable during server rendering" time="0.001">
+    </testcase>
+  </testsuite>
+  <testsuite name="getCSRFTokenFromCookie" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:52" time="1.49" tests="18">
+    <testcase classname="getCSRFTokenFromCookie" name="should return null when document is undefined (SSR)" time="0.003">
+    </testcase>
+    <testcase classname="getCSRFTokenFromCookie" name="should return null when no csrf cookie exists" time="0.001">
+    </testcase>
+    <testcase classname="getCSRFTokenFromCookie" name="should extract csrf_token_value from cookies" time="0.001">
+    </testcase>
+    <testcase classname="getCSRFTokenFromCookie" name="should decode URI-encoded cookie values" time="0.001">
+    </testcase>
+    <testcase classname="fetchWithCSRF" name="should add CSRF token header for POST requests" time="0.003">
+    </testcase>
+    <testcase classname="fetchWithCSRF" name="should add CSRF token for PUT requests" time="0.001">
+    </testcase>
+    <testcase classname="fetchWithCSRF" name="should add CSRF token for DELETE requests" time="0.002">
+    </testcase>
+    <testcase classname="fetchWithCSRF" name="should add CSRF token for PATCH requests" time="0.001">
+    </testcase>
+    <testcase classname="fetchWithCSRF" name="should NOT add CSRF token for GET requests" time="0.001">
+    </testcase>
+    <testcase classname="fetchWithCSRF" name="should auto-set Content-Type for JSON body" time="0.001">
+    </testcase>
+    <testcase classname="fetchWithCSRF" name="should not override existing Content-Type" time="0.001">
+    </testcase>
+    <testcase classname="fetchWithCSRF" name="should normalize lowercase mutation methods" time="0.001">
+    </testcase>
+    <testcase classname="fetchWithCSRF" name="should not set JSON content type for FormData" time="0.002">
+    </testcase>
+    <testcase classname="fetchWithCSRF" name="should reject off-origin mutation URLs" time="0.042">
+    </testcase>
+    <testcase classname="fetchWithCSRF" name="should throw when CSRF token missing for state-changing request" time="0.003">
+    </testcase>
+    <testcase classname="fetchWithCSRF" name="should always include credentials: same-origin" time="0.001">
+    </testcase>
+    <testcase classname="CSRF_CONFIG" name="should export correct token cookie name" time="0">
+    </testcase>
+    <testcase classname="CSRF_CONFIG" name="should export correct header name" time="0.001">
+    </testcase>
+  </testsuite>
+  <testsuite name="validateFileType" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:54" time="1.56" tests="49">
+    <testcase classname="validateFileType › document types" name="should accept PDF files" time="0.002">
+    </testcase>
+    <testcase classname="validateFileType › document types" name="should accept Word documents (.doc)" time="0.001">
+    </testcase>
+    <testcase classname="validateFileType › document types" name="should accept Word documents (.docx)" time="0">
+    </testcase>
+    <testcase classname="validateFileType › document types" name="should accept PowerPoint (.ppt)" time="0.001">
+    </testcase>
+    <testcase classname="validateFileType › document types" name="should accept PowerPoint (.pptx)" time="0.001">
+    </testcase>
+    <testcase classname="validateFileType › document types" name="should accept text files" time="0.001">
+    </testcase>
+    <testcase classname="validateFileType › document types" name="should accept Excel files (.xls, .xlsx)" time="0.001">
+    </testcase>
+    <testcase classname="validateFileType › rejection of dangerous files" name="should reject executable files" time="0.001">
+    </testcase>
+    <testcase classname="validateFileType › rejection of dangerous files" name="should reject JavaScript files" time="0.001">
+    </testcase>
+    <testcase classname="validateFileType › rejection of dangerous files" name="should reject HTML files" time="0.012">
+    </testcase>
+    <testcase classname="validateFileType › rejection of dangerous files" name="should reject PHP files" time="0.001">
+    </testcase>
+    <testcase classname="validateFileType › rejection of dangerous files" name="should reject SVG files (XSS vector)" time="0.002">
+    </testcase>
+    <testcase classname="validateFileType › rejection of dangerous files" name="should reject ZIP files" time="0.001">
+    </testcase>
+    <testcase classname="validateFileType › image types with allowImages flag" name="should reject images when allowImages=false" time="0.002">
+    </testcase>
+    <testcase classname="validateFileType › image types with allowImages flag" name="should accept images when allowImages=true" time="0.002">
+    </testcase>
+    <testcase classname="validateFileType › image types with allowImages flag" name="should reject documents when allowImages=true" time="0.002">
+    </testcase>
+    <testcase classname="validateFileType › MIME type mismatch" name="should reject extension/MIME mismatch" time="0.001">
+    </testcase>
+    <testcase classname="validateFileType › case sensitivity" name="should handle uppercase extensions" time="0.001">
+    </testcase>
+    <testcase classname="validateFileSize" name="should accept files within size limit" time="0.001">
+    </testcase>
+    <testcase classname="validateFileSize" name="should accept files at exactly max size" time="0.001">
+    </testcase>
+    <testcase classname="validateFileSize" name="should reject files exceeding default 50MB limit" time="0.002">
+    </testcase>
+    <testcase classname="validateFileSize" name="should reject empty files (0 bytes)" time="0.001">
+    </testcase>
+    <testcase classname="validateFileSize" name="should respect custom max size" time="0.001">
+    </testcase>
+    <testcase classname="validateFileSize" name="should handle 1 byte file" time="0.001">
+    </testcase>
+    <testcase classname="verifyFileSignature" name="should verify PDF signature (%PDF)" time="0.001">
+    </testcase>
+    <testcase classname="verifyFileSignature" name="should reject fake PDF (wrong bytes)" time="0.001">
+    </testcase>
+    <testcase classname="verifyFileSignature" name="should verify JPEG signature" time="0.001">
+    </testcase>
+    <testcase classname="verifyFileSignature" name="should verify PNG signature" time="0.004">
+    </testcase>
+    <testcase classname="verifyFileSignature" name="should verify GIF87a signature" time="0.002">
+    </testcase>
+    <testcase classname="verifyFileSignature" name="should verify GIF89a signature" time="0.001">
+    </testcase>
+    <testcase classname="verifyFileSignature" name="should verify the complete WebP RIFF header" time="0.001">
+    </testcase>
+    <testcase classname="verifyFileSignature" name="should reject a RIFF file that is not WebP" time="0.001">
+    </testcase>
+    <testcase classname="verifyFileSignature" name="should allow unknown MIME types (with warning)" time="0.001">
+    </testcase>
+    <testcase classname="verifyFileSignature" name="should detect renamed executable disguised as PDF" time="0.002">
+    </testcase>
+    <testcase classname="scanForMaliciousContent" name="should accept clean text content" time="0.004">
+    </testcase>
+    <testcase classname="scanForMaliciousContent" name="should detect &lt;script&gt; tags" time="0.001">
+    </testcase>
+    <testcase classname="scanForMaliciousContent" name="should detect javascript: protocol" time="0.001">
+    </testcase>
+    <testcase classname="scanForMaliciousContent" name="should detect onerror event handlers" time="0.001">
+    </testcase>
+    <testcase classname="scanForMaliciousContent" name="should detect onload event handlers" time="0.001">
+    </testcase>
+    <testcase classname="scanForMaliciousContent" name="should detect SQL injection patterns (DROP TABLE)" time="0.001">
+    </testcase>
+    <testcase classname="scanForMaliciousContent" name="should detect SQL injection (DELETE FROM)" time="0.001">
+    </testcase>
+    <testcase classname="scanForMaliciousContent" name="should not flag normal text with SQL-like words" time="0.001">
+    </testcase>
+    <testcase classname="generateSafeFilePath" name="should include userId in path" time="0.002">
+    </testcase>
+    <testcase classname="generateSafeFilePath" name="should include prefix in path" time="0.001">
+    </testcase>
+    <testcase classname="generateSafeFilePath" name="should default prefix to resources" time="0.001">
+    </testcase>
+    <testcase classname="generateSafeFilePath" name="should preserve file extension" time="0.001">
+    </testcase>
+    <testcase classname="generateSafeFilePath" name="should add timestamp for uniqueness" time="0.001">
+    </testcase>
+    <testcase classname="generateSafeFilePath" name="should prevent path traversal in file names" time="0.001">
+    </testcase>
+    <testcase classname="generateSafeFilePath" name="should handle files with no extension" time="0">
+    </testcase>
+  </testsuite>
+  <testsuite name="escapeLikePattern" errors="0" failures="0" skipped="0" timestamp="2026-11-27T17:12:55" time="1.554" tests="51">
+    <testcase classname="escapeLikePattern" name="should return empty string for null/undefined/empty" time="0.003">
+    </testcase>
+    <testcase classname="escapeLikePattern" name="should return empty for non-string inputs" time="0.001">
+    </testcase>
+    <testcase classname="escapeLikePattern" name="should not modify safe strings" time="0.001">
+    </testcase>
+    <testcase classname="escapeLikePattern" name="should escape % wildcard" time="0.001">
+    </testcase>
+    <testcase classname="escapeLikePattern" name="should escape _ wildcard" time="0.001">
+    </testcase>
+    <testcase classname="escapeLikePattern" name="should escape backslashes first to prevent double-escaping" time="0.001">
+    </testcase>
+    <testcase classname="escapeLikePattern" name="should handle combined special chars correctly" time="0.001">
+    </testcase>
+    <testcase classname="escapeLikePattern" name="should handle very long strings" time="0.002">
+    </testcase>
+    <testcase classname="sanitizeSearchQuery" name="should return null for falsy inputs" time="0.001">
+    </testcase>
+    <testcase classname="sanitizeSearchQuery" name="should trim whitespace" time="0.001">
+    </testcase>
+    <testcase classname="sanitizeSearchQuery" name="should truncate to 100 characters" time="0.001">
+    </testcase>
+    <testcase classname="sanitizeSearchQuery" name="should allow alphanumeric and common punctuation" time="0.001">
+    </testcase>
+    <testcase classname="sanitizeSearchQuery" name="should strip XSS characters" time="0.001">
+    </testcase>
+    <testcase classname="sanitizeSearchQuery" name="should strip SQL injection patterns" time="0">
+    </testcase>
+    <testcase classname="sanitizeSearchQuery" name="should return null if empty after sanitization" time="0">
+    </testcase>
+    <testcase classname="sanitizeSearchQuery" name="should handle unicode by stripping non-word chars" time="0.002">
+    </testcase>
+    <testcase classname="validateCategory" name="should return null for falsy input" time="0.001">
+    </testcase>
+    <testcase classname="validateCategory" name="should return valid categories" time="0.009">
+    </testcase>
+    <testcase classname="validateCategory" name="should reject invalid categories (case-sensitive)" time="0.002">
+    </testcase>
+    <testcase classname="validateCategory" name="should reject injection attempts" time="0">
+    </testcase>
+    <testcase classname="validateCategory" name="should work with different category lists" time="0">
+    </testcase>
+    <testcase classname="sanitizeInteger" name="should return null for falsy input" time="0">
+    </testcase>
+    <testcase classname="sanitizeInteger" name="should parse valid integers" time="0.002">
+    </testcase>
+    <testcase classname="sanitizeInteger" name="should return null for non-numeric strings" time="0.001">
+    </testcase>
+    <testcase classname="sanitizeInteger" name="should enforce min boundary" time="0.001">
+    </testcase>
+    <testcase classname="sanitizeInteger" name="should enforce max boundary" time="0.001">
+    </testcase>
+    <testcase classname="sanitizeInteger" name="should enforce both min and max (semester range)" time="0.001">
+    </testcase>
+    <testcase classname="validateEnum" name="should return null for falsy input" time="0.001">
+    </testcase>
+    <testcase classname="validateEnum" name="should validate all feedback types" time="0.001">
+    </testcase>
+    <testcase classname="validateEnum" name="should validate all assignment statuses" time="0.001">
+    </testcase>
+    <testcase classname="validateEnum" name="should validate all lost item statuses" time="0.001">
+    </testcase>
+    <testcase classname="validateEnum" name="should reject invalid enum values (case-sensitive)" time="0.001">
+    </testcase>
+    <testcase classname="sanitizeFileName" name="should allow safe file names" time="0.001">
+    </testcase>
+    <testcase classname="sanitizeFileName" name="should replace spaces and unsafe chars" time="0.001">
+    </testcase>
+    <testcase classname="sanitizeFileName" name="should prevent path traversal" time="0">
+    </testcase>
+    <testcase classname="sanitizeFileName" name="should remove leading dots" time="0.001">
+    </testcase>
+    <testcase classname="sanitizeFileName" name="should collapse multiple dots" time="0.001">
+    </testcase>
+    <testcase classname="sanitizeFileName" name="should truncate to 255 characters" time="0.001">
+    </testcase>
+    <testcase classname="sanitizeFileName" name="should handle empty string" time="0.001">
+    </testcase>
+    <testcase classname="isValidInternalRedirect" name="should allow valid internal paths" time="0.002">
+    </testcase>
+    <testcase classname="isValidInternalRedirect" name="should reject protocol-relative URLs" time="0.001">
+    </testcase>
+    <testcase classname="isValidInternalRedirect" name="should reject external URLs" time="0.002">
+    </testcase>
+    <testcase classname="isValidInternalRedirect" name="should reject paths not starting with /" time="0.001">
+    </testcase>
+    <testcase classname="isValidInternalRedirect" name="should reject encoded bypass attempts" time="0.001">
+    </testcase>
+    <testcase classname="isValidInternalRedirect" name="should reject @ symbol bypass" time="0.001">
+    </testcase>
+    <testcase classname="isValidInternalRedirect" name="should handle malformed URIs gracefully" time="0.001">
+    </testcase>
+    <testcase classname="Constants" name="should have correct resource categories" time="0.001">
+    </testcase>
+    <testcase classname="Constants" name="should have correct assignment priorities" time="0.001">
+    </testcase>
+    <testcase classname="Constants" name="should have correct assignment statuses" time="0.001">
+    </testcase>
+    <testcase classname="Constants" name="should have correct feedback types" time="0">
+    </testcase>
+    <testcase classname="Constants" name="should have correct branches count" time="0.001">
     </testcase>
   </testsuite>
 </testsuites>
