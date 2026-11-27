@@ -3,7 +3,8 @@
  * Self-hosted database connection pool for CampusConnect
  */
 
-import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
+import { readFileSync } from 'node:fs';
+import { Pool, PoolClient, PoolConfig, QueryResult, QueryResultRow } from 'pg';
 
 // Singleton pool instance
 let pool: Pool | null = null;
@@ -11,29 +12,116 @@ let pool: Pool | null = null;
 /**
  * Database configuration from environment variables
  */
-const config = {
-  host: process.env.DB_HOST || 'localhost',
-  port: parseInt(process.env.DB_PORT || '5432', 10),
-  database: process.env.DB_NAME || 'campusconnect',
-  user: process.env.DB_USER || 'campusconnect',
-  password: process.env.DB_PASSWORD,
-  max: 20, // Maximum number of clients in the pool
-  idleTimeoutMillis: 30000, // Close idle clients after 30 seconds
-  connectionTimeoutMillis: 5000, // Return error after 5 seconds if connection not established
-  ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
-};
+export function getDatabaseConfig(
+  env: Record<string, string | undefined> = process.env,
+): PoolConfig {
+  if (env.DATABASE_URL) {
+    let databaseUrl: URL;
+    try {
+      databaseUrl = new URL(env.DATABASE_URL);
+    } catch {
+      throw new Error('DATABASE_URL must be a valid PostgreSQL connection URL');
+    }
+
+    if (
+      !['postgres:', 'postgresql:'].includes(databaseUrl.protocol) ||
+      !databaseUrl.hostname.includes('-pooler.') ||
+      databaseUrl.username ||
+      databaseUrl.password
+    ) {
+      throw new Error(
+        'DATABASE_URL must be a credential-free Neon pooled endpoint; supply DB_APP_USER and DB_APP_PASSWORD separately',
+      );
+    }
+
+    return {
+      connectionString: env.DATABASE_URL,
+      user: env.DB_APP_USER,
+      password: env.DB_APP_PASSWORD,
+      max: 10,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 10000,
+      ssl: { rejectUnauthorized: true },
+    };
+  }
+
+  const sslEnabled = env.DB_SSL === 'true';
+  const host = env.DB_HOST || 'localhost';
+  if (sslEnabled && /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) {
+    throw new Error(
+      'DB_HOST must be a DNS hostname when DB_SSL=true so the server certificate name can be verified',
+    );
+  }
+
+  let ssl: PoolConfig['ssl'];
+  if (sslEnabled) {
+    let ca = env.DB_SSL_CA;
+    if (!ca && env.DB_SSL_CA_FILE) {
+      ca = readFileSync(env.DB_SSL_CA_FILE, 'utf8');
+    }
+    if (!ca) {
+      throw new Error('DB_SSL_CA or DB_SSL_CA_FILE is required when DB_SSL=true');
+    }
+    ssl = { rejectUnauthorized: true, ca };
+  }
+
+  return {
+    host,
+    port: parseInt(env.DB_PORT || '5432', 10),
+    database: env.DB_NAME || 'campusconnect',
+    user:
+      env.NODE_ENV === 'production'
+        ? env.DB_APP_USER || env.DB_USER
+        : env.DB_USER || 'campusconnect',
+    password:
+      env.NODE_ENV === 'production'
+        ? env.DB_APP_PASSWORD || env.DB_PASSWORD
+        : env.DB_PASSWORD,
+    max: 20,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 5000,
+    ssl,
+  };
+}
 
 /**
  * Validate database configuration
  */
-function validateConfig() {
+export function validateDatabaseConfig(
+  config: PoolConfig,
+  env: Record<string, string | undefined> = process.env,
+): PoolConfig {
+  if (
+    config.connectionString &&
+    (!env.DB_APP_USER || !env.DB_APP_PASSWORD)
+  ) {
+    throw new Error(
+      'DB_APP_USER and DB_APP_PASSWORD are required for pooled database access',
+    );
+  }
+
   if (!config.password) {
+    if (env.NODE_ENV === 'production') {
+      throw new Error(
+        'DB_APP_USER and DB_APP_PASSWORD are required for production database access',
+      );
+    }
     throw new Error('DB_PASSWORD environment variable is required');
   }
 
-  if (!config.host || !config.database || !config.user) {
+  if (
+    (!config.connectionString && !config.host) ||
+    (!config.connectionString && !config.database) ||
+    !config.user
+  ) {
     throw new Error('Database configuration incomplete. Check DB_HOST, DB_NAME, DB_USER environment variables.');
   }
+  if (env.NODE_ENV === 'production' && (!env.DB_APP_USER || !env.DB_APP_PASSWORD)) {
+    throw new Error(
+      'DB_APP_USER and DB_APP_PASSWORD are required for production database access',
+    );
+  }
+  return config;
 }
 
 /**
@@ -41,8 +129,7 @@ function validateConfig() {
  */
 export function getPool(): Pool {
   if (!pool) {
-    validateConfig();
-
+    const config = validateDatabaseConfig(getDatabaseConfig());
     pool = new Pool(config);
 
     // Handle pool errors
@@ -51,7 +138,8 @@ export function getPool(): Pool {
     });
 
     // Log pool connection
-    console.log(`✅ Database pool created: ${config.user}@${config.host}:${config.port}/${config.database}`);
+    const host = config.host || 'configured connection string';
+    console.log(`✅ Database pool created: ${config.user}@${host}`);
   }
 
   return pool;
@@ -84,7 +172,6 @@ export async function query<T extends QueryResultRow = any>(
   } catch (error) {
     console.error('Database query error:', error);
     console.error('Query:', text);
-    console.error('Params:', params);
     throw error;
   }
 }
@@ -140,34 +227,12 @@ export async function transaction<T>(
 }
 
 /**
- * Check if database connection is healthy
- */
-export async function healthCheck(): Promise<{ healthy: boolean; latency: number; error?: string }> {
-  const start = Date.now();
-
-  try {
-    await query('SELECT 1');
-    const latency = Date.now() - start;
-
-    return {
-      healthy: true,
-      latency,
-    };
-  } catch (error) {
-    return {
-      healthy: false,
-      latency: Date.now() - start,
-      error: error instanceof Error ? error.message : 'Unknown error',
-    };
-  }
-}
-
-/**
  * Close the database pool (for graceful shutdown)
  */
 export async function closePool(): Promise<void> {
   if (pool) {
     await pool.end();
+    pool = null;
     pool = null;
     console.log('✅ Database pool closed');
   }
