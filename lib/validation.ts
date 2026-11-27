@@ -35,6 +35,13 @@ const branchSchema = z.enum([
   "Data Science",
 ]);
 
+const privateFileReferenceSchema = z
+  .string()
+  .regex(
+    /^\/api\/files\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    "Invalid private file reference",
+  );
+
 // ============================================
 // RESOURCE SCHEMAS
 // ============================================
@@ -50,21 +57,15 @@ export const createResourceSchema = z.object({
     .string()
     .min(2, "Subject must be at least 2 characters")
     .max(100, "Subject name too long"),
-  semester: semesterSchema.optional(),
-  branch: branchSchema.optional(),
-  file_url: z.string().url("Invalid file URL"),
-  file_name: z.string().min(1).max(255),
-  file_size: z
-    .number()
-    .positive()
-    .max(50 * 1024 * 1024, "File too large"),
-  file_type: z.string(),
+  semester: semesterSchema.nullable().optional(),
+  branch: branchSchema.nullable().optional(),
+  file_url: privateFileReferenceSchema,
   tags: z.array(z.string().max(50)).max(10, "Too many tags").optional(),
 });
 
 export const updateResourceSchema = createResourceSchema
   .partial()
-  .omit({ file_url: true, file_name: true, file_size: true, file_type: true });
+  .omit({ file_url: true });
 
 // ============================================
 // ASSIGNMENT SCHEMAS
@@ -75,8 +76,8 @@ export const createAssignmentSchema = z.object({
     .string()
     .min(3, "Title must be at least 3 characters")
     .max(200, "Title too long"),
-  subject: z.string().max(100).optional(),
-  description: z.string().max(1000).optional(),
+  subject: z.string().max(100).nullable().optional(),
+  description: z.string().max(1000).nullable().optional(),
   due_date: z.string().datetime("Invalid date format"),
   priority: z.enum(["low", "medium", "high"]).default("medium"),
   status: z
@@ -85,7 +86,14 @@ export const createAssignmentSchema = z.object({
     .optional(),
 });
 
-export const updateAssignmentSchema = createAssignmentSchema.partial();
+export const updateAssignmentSchema = z.object({
+  title: createAssignmentSchema.shape.title.optional(),
+  subject: createAssignmentSchema.shape.subject,
+  description: createAssignmentSchema.shape.description,
+  due_date: createAssignmentSchema.shape.due_date.optional(),
+  priority: z.enum(["low", "medium", "high"]).optional(),
+  status: z.enum(["pending", "in-progress", "completed"]).optional(),
+});
 
 // ============================================
 // FEEDBACK SCHEMAS
@@ -129,10 +137,10 @@ export const createLostItemSchema = z.object({
     .string()
     .min(3, "Location must be at least 3 characters")
     .max(255, "Location too long"),
-  item_image_url: z.string().url().optional(),
+  item_image_url: privateFileReferenceSchema.nullable().optional(),
   status: z.enum(["lost", "found", "claimed"]).default("lost"),
-  date_lost: z.string().datetime().optional(),
-  reward_offered: z.string().max(255).optional(),
+  date_lost: z.string().date().nullable().optional(),
+  reward_offered: z.string().max(255).nullable().optional(),
 });
 
 export const updateLostItemSchema = createLostItemSchema
@@ -174,10 +182,10 @@ export const updateRatingSchema = createRatingSchema.omit({
 // ============================================
 
 export const updateProfileSchema = z.object({
-  name: z.string().min(2, "Name too short").max(100, "Name too long"),
-  roll_number: z.string().max(50).optional(),
-  semester: semesterSchema.optional(),
-  branch: branchSchema.optional(),
+  name: z.string().min(2, "Name too short").max(100, "Name too long").optional(),
+  roll_number: z.string().max(50).nullable().optional(),
+  semester: semesterSchema.nullable().optional(),
+  branch: branchSchema.nullable().optional(),
 });
 
 // ============================================

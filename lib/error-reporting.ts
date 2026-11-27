@@ -14,7 +14,7 @@ interface ErrorReportingOptions {
  * Report error to external service
  * This is a wrapper that can be connected to Sentry, LogRocket, etc.
  */
-export async function reportError(
+async function reportError(
   error: Error | string,
   options: ErrorReportingOptions = {},
 ) {
@@ -29,7 +29,6 @@ export async function reportError(
       ...options,
     });
   }
-
   // Send to error reporting service (Sentry, LogRocket, etc.)
   // This is where you'd integrate with your error tracking service
   try {
@@ -60,7 +59,7 @@ export async function reportError(
 /**
  * Report error with context
  */
-export function reportErrorWithContext(
+function reportErrorWithContext(
   error: Error | string,
   context: Record<string, any> = {},
 ) {
@@ -69,7 +68,6 @@ export function reportErrorWithContext(
     level: "error",
   });
 }
-
 /**
  * Report component error
  */
@@ -82,46 +80,4 @@ export function reportComponentError(
     component: componentName,
     errorInfo,
   });
-}
-
-/**
- * Report API error
- */
-export function reportApiError(
-  endpoint: string,
-  error: Error | string,
-  statusCode?: number,
-) {
-  return reportErrorWithContext(error, {
-    endpoint,
-    statusCode,
-    type: "api",
-  });
-}
-
-/**
- * Initialize error reporting (call this on app startup)
- */
-export function initializeErrorReporting() {
-  // Global error handler for uncaught errors
-  if (typeof window !== "undefined") {
-    window.addEventListener("error", (event) => {
-      reportErrorWithContext(event.error, {
-        type: "uncaughtError",
-        filename: event.filename,
-        lineno: event.lineno,
-        colno: event.colno,
-      });
-    });
-
-    // Unhandled Promise rejection
-    window.addEventListener("unhandledrejection", (event) => {
-      reportErrorWithContext(
-        event.reason instanceof Error ? event.reason : String(event.reason),
-        {
-          type: "unhandledRejection",
-        },
-      );
-    });
-  }
 }

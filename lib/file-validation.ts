@@ -9,6 +9,10 @@ export interface FileValidationResult {
   error?: string;
 }
 
+export const RESOURCE_MAX_BYTES = 50 * 1024 * 1024;
+export const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+export const MAX_MULTIPART_BYTES = RESOURCE_MAX_BYTES + 2 * 1024 * 1024;
+
 // Allowed MIME types for resources
 const ALLOWED_MIME_TYPES = new Set([
   "application/pdf",
@@ -58,7 +62,13 @@ const FILE_SIGNATURES: Record<string, number[][]> = {
     [0x47, 0x49, 0x46, 0x38, 0x37, 0x61], // GIF87a
     [0x47, 0x49, 0x46, 0x38, 0x39, 0x61], // GIF89a
   ],
-  "image/webp": [[0x52, 0x49, 0x46, 0x46]], // RIFF (WebP)
+  "image/webp": [[0x52, 0x49, 0x46, 0x46]], // RIFF; byte 8–11 must also be WEBP
+  "application/msword": [[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]],
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [[0x50, 0x4b, 0x03, 0x04]],
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": [[0x50, 0x4b, 0x03, 0x04]],
+  "application/vnd.ms-excel": [[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]],
+  "application/vnd.ms-powerpoint": [[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]],
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [[0x50, 0x4b, 0x03, 0x04]],
 };
 
 /**
@@ -73,7 +83,7 @@ export function validateFileType(
 
   // Check extension whitelist
   const allowedExtensions = allowImages
-    ? new Set([...ALLOWED_EXTENSIONS, ...ALLOWED_IMAGE_EXTENSIONS])
+    ? ALLOWED_IMAGE_EXTENSIONS
     : ALLOWED_EXTENSIONS;
 
   if (!allowedExtensions.has(extension)) {
@@ -87,13 +97,35 @@ export function validateFileType(
 
   // Check MIME type whitelist
   const allowedTypes = allowImages
-    ? new Set([...ALLOWED_MIME_TYPES, ...ALLOWED_IMAGE_TYPES])
+    ? ALLOWED_IMAGE_TYPES
     : ALLOWED_MIME_TYPES;
 
   if (!allowedTypes.has(mimeType)) {
     return {
       valid: false,
       error: "Invalid file MIME type",
+    };
+  }
+
+  const extensionMimePairs: Record<string, string[]> = {
+    ".pdf": ["application/pdf"],
+    ".doc": ["application/msword"],
+    ".docx": ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+    ".ppt": ["application/vnd.ms-powerpoint"],
+    ".pptx": ["application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+    ".xls": ["application/vnd.ms-excel"],
+    ".xlsx": ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+    ".txt": ["text/plain"],
+    ".jpg": ["image/jpeg"],
+    ".jpeg": ["image/jpeg"],
+    ".png": ["image/png"],
+    ".gif": ["image/gif"],
+    ".webp": ["image/webp"],
+  };
+  if (!extensionMimePairs[extension]?.includes(mimeType)) {
+    return {
+      valid: false,
+      error: "File extension and MIME type do not match",
     };
   }
 
@@ -140,6 +172,20 @@ export async function verifyFileSignature(
   }
 
   const bytes = new Uint8Array(fileBuffer.slice(0, 20)); // Read first 20 bytes
+
+  if (mimeType === "image/webp") {
+    const isRiff = bytes[0] === 0x52 && bytes[1] === 0x49 &&
+      bytes[2] === 0x46 && bytes[3] === 0x46;
+    const isWebP = bytes[8] === 0x57 && bytes[9] === 0x45 &&
+      bytes[10] === 0x42 && bytes[11] === 0x50;
+    if (!isRiff || !isWebP) {
+      return {
+        valid: false,
+        error: "File signature does not match declared type",
+      };
+    }
+    return { valid: true };
+  }
 
   // Check if any signature matches
   const matches = signatures.some((signature) =>

@@ -188,6 +188,26 @@ class Logger {
 // Export singleton instance
 export const logger = new Logger();
 
+export function logSafeError(
+  message: string,
+  error: unknown,
+  context?: LogContext,
+): void {
+  const safeContext: LogContext = {};
+  if (context) {
+    for (const [key, value] of Object.entries(context)) {
+      if (!["sql", "params", "query", "binds"].includes(key)) {
+        safeContext[key] = value;
+      }
+    }
+  }
+  logger.error(
+    message,
+    new Error("Internal error"),
+    Object.keys(safeContext).length > 0 ? safeContext : undefined,
+  );
+}
+
 /**
  * Usage Examples:
  *

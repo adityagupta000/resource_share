@@ -4,7 +4,7 @@
  * Uses native Web Vitals API available in modern browsers
  */
 
-import { WEB_VITALS_THRESHOLDS, reportWebVitals } from "./performance";
+import { reportWebVitals } from "./performance";
 
 // ✅ PERFORMANCE: Send metrics to analytics
 async function sendToAnalytics(metric: any) {
@@ -141,27 +141,4 @@ function sendCoreMetrics() {
     timestamp: Date.now(),
   };
   sendToAnalytics(metric);
-}
-
-// ✅ PERFORMANCE: Format metric value for display
-export function formatMetricValue(name: string, value: number): string {
-  if (name === "CLS") {
-    return value.toFixed(2);
-  }
-  return `${Math.round(value)}ms`;
-}
-
-// ✅ PERFORMANCE: Get performance status
-export function getPerformanceStatus(
-  name: string,
-  value: number,
-): "good" | "needs-improvement" | "poor" {
-  const thresholds =
-    WEB_VITALS_THRESHOLDS[name as keyof typeof WEB_VITALS_THRESHOLDS];
-
-  if (!thresholds) return "needs-improvement";
-
-  if (value <= thresholds.GOOD) return "good";
-  if (value <= thresholds.NEEDS_IMPROVEMENT) return "needs-improvement";
-  return "poor";
 }

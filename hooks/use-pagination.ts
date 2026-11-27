@@ -1,7 +1,7 @@
 // hooks/use-pagination.ts
 "use client";
 
-import { useState, useCallback } from "react";
+import { useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 interface PaginationOptions {
@@ -101,34 +101,5 @@ export function useCursorPagination<T>(
     totalPages,
     startIndex,
     endIndex,
-  };
-}
-
-/**
- * Infinite scroll pagination hook
- */
-export function useInfiniteScroll(
-  loadMore: () => Promise<void>,
-  hasMore: boolean
-) {
-  const [isLoading, setIsLoading] = useState(false);
-
-  const handleLoadMore = useCallback(async () => {
-    if (isLoading || !hasMore) return;
-
-    setIsLoading(true);
-    try {
-      await loadMore();
-    } catch (error) {
-      console.error("Failed to load more:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [isLoading, hasMore, loadMore]);
-
-  return {
-    isLoading,
-    handleLoadMore,
-    hasMore,
   };
 }
