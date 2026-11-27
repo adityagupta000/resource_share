@@ -1,0 +1,139 @@
+/** @jest-environment node */
+
+import { NextRequest } from "next/server";
+import {
+  GET,
+  POST,
+} from "@/app/api/auth/confirm/route";
+import {
+  confirmEmail,
+  createUserSession,
+} from "@/lib/auth/self-hosted";
+import { query } from "@/lib/database/client";
+import { setSessionCookie } from "@/lib/auth/middleware";
+
+jest.mock("@/lib/auth/self-hosted", () => ({
+  confirmEmail: jest.fn(),
+  createUserSession: jest.fn(),
+}));
+
+jest.mock("@/lib/auth/middleware", () => ({
+  setSessionCookie: jest.fn((response: Response) => {
+    response.headers.set("x-test-session", "synthetic-session");
+  }),
+}));
+
+jest.mock("@/lib/email/service", () => ({
+  getCanonicalAppUrl: () => "https://demo.example.test",
+  sendWelcomeEmail: jest.fn(),
+}));
+
+jest.mock("@/lib/database/client", () => ({
+  query: jest.fn(),
+}));
+
+const confirmEmailMock = jest.mocked(confirmEmail);
+const createUserSessionMock = jest.mocked(createUserSession);
+const queryMock = jest.mocked(query);
+const setSessionCookieMock = jest.mocked(setSessionCookie);
+
+function request(method: "GET" | "POST", url: string, accept?: string) {
+  return new NextRequest(url, {
+    method,
+    headers: accept ? { accept } : undefined,
+  });
+}
+
+describe("/api/auth/confirm", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("only redirects on GET and preserves the canonical confirmation destination", async () => {
+    const response = await GET(
+      request("GET", "https://demo.example.test/api/auth/confirm?token=synthetic"),
+    );
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      "https://demo.example.test/auth/sign-up-success?token=synthetic",
+    );
+    expect(confirmEmailMock).not.toHaveBeenCalled();
+    expect(createUserSessionMock).not.toHaveBeenCalled();
+    expect(queryMock).not.toHaveBeenCalled();
+  });
+
+  it("confirms by explicit POST, creates a session, and returns a 303 dashboard redirect", async () => {
+    confirmEmailMock.mockResolvedValueOnce({
+      id: "user-id",
+      email: "student@example.test",
+      email_confirmed_at: new Date(),
+      created_at: new Date(),
+      updated_at: new Date(),
+      last_sign_in_at: null,
+      raw_user_meta_data: { name: "Test Student" },
+    });
+    queryMock.mockResolvedValueOnce({
+      command: "SELECT",
+      rowCount: 1,
+      oid: 0,
+      fields: [],
+      rows: [{ name: "Test Student" }],
+    });
+    createUserSessionMock.mockResolvedValueOnce({
+      token: "synthetic-session",
+      session: {
+        id: "session-id",
+        user_id: "user-id",
+        token: "synthetic-session",
+        expires_at: new Date(),
+        created_at: new Date(),
+        ip_address: null,
+        user_agent: null,
+      },
+    });
+
+    const response = await POST(
+      request(
+        "POST",
+        "http://internal-app:3000/api/auth/confirm?token=synthetic",
+        "text/html",
+      ),
+    );
+
+    expect(confirmEmailMock).toHaveBeenCalledWith("synthetic");
+    expect(createUserSessionMock).toHaveBeenCalledWith(
+      "user-id",
+      "student@example.test",
+      undefined,
+      undefined,
+    );
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(
+      "https://demo.example.test/dashboard",
+    );
+    expect(setSessionCookieMock).toHaveBeenCalledWith(
+      response,
+      "synthetic-session",
+    );
+    expect(response.headers.get("x-test-session")).toBe("synthetic-session");
+  });
+
+  it("returns expired or reused browser links to the confirmation page", async () => {
+    confirmEmailMock.mockResolvedValueOnce(null);
+
+    const response = await POST(
+      request(
+        "POST",
+        "https://demo.example.test/api/auth/confirm?token=expired",
+        "text/html",
+      ),
+    );
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(
+      "https://demo.example.test/auth/sign-up-success?error=invalid_token",
+    );
+    expect(createUserSessionMock).not.toHaveBeenCalled();
+  });
+});
