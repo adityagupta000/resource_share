@@ -12,8 +12,12 @@ import { Send, Loader2, CheckCircle, AlertCircle } from "lucide-react";
 interface ClaimFormProps {
   itemId: string;
   isOwner: boolean;
-  itemStatus: "lost" | "found" | "claimed";
-  userClaim?: any; // User's existing claim if any
+  itemStatus?: "lost" | "found" | "claimed";
+  userClaim?: {
+    claim_status?: "pending" | "approved" | "rejected";
+    claim_description?: string;
+    claimed_at?: string;
+  };
 }
 
 export function ClaimForm({ itemId, isOwner, itemStatus, userClaim }: ClaimFormProps) {
@@ -67,7 +71,9 @@ export function ClaimForm({ itemId, isOwner, itemStatus, userClaim }: ClaimFormP
           </p>
         </div>
         <p className="text-xs text-green-700 dark:text-green-300 mt-3">
-          Submitted on {new Date(userClaim.claimed_at).toLocaleDateString()}
+          Submitted on {userClaim.claimed_at
+            ? new Date(userClaim.claimed_at).toLocaleDateString()
+            : "recently"}
         </p>
       </Card>
     );

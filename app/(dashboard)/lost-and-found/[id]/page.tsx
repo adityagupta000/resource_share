@@ -5,6 +5,7 @@ import { getUser } from "@/lib/auth/server";
 import { query } from "@/lib/database/client";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { ClaimForm } from "@/components/lost-and-found/claim-form";
 import { ClaimsList } from "@/components/lost-and-found/claims-list"; // <-- NEW
 import { ItemMessages } from "@/components/lost-and-found/item-messages";
@@ -34,15 +35,26 @@ export default async function ItemDetailPage({
   // Fetch item with profiles
   const itemResult = await query(
     `SELECT
-      li.*,
+      li.id,
+      li.user_id,
+      li.title,
+      li.description,
+      li.category,
+      li.location,
+      li.item_image_url,
+      li.status,
+      li.date_lost,
+      li.reward_offered,
+      li.created_at,
+      li.expires_at,
       p.name,
       p.profile_picture,
-      p.email,
       p.reputation_score
     FROM lost_items li
     LEFT JOIN profiles p ON li.user_id = p.id
-    WHERE li.id = $1`,
-    [itemId]
+    WHERE li.id = $1
+      AND (li.expires_at IS NULL OR li.expires_at > NOW() OR li.user_id = $2)`,
+    [itemId, user.id]
   );
 
   const item = itemResult.rows[0];
@@ -55,15 +67,35 @@ export default async function ItemDetailPage({
 
   // Fetch messages for this item
   const messagesResult = await query(
-    `SELECT
-      im.*,
+    isOwner
+      ? `SELECT
+      im.id,
+      im.item_id,
+      im.sender_id,
+      im.receiver_id,
+      im.message_text,
+      im.sent_at,
       p.name,
       p.profile_picture
     FROM item_messages im
     LEFT JOIN profiles p ON im.sender_id = p.id
     WHERE im.item_id = $1
+    ORDER BY im.sent_at ASC`
+      : `SELECT
+      im.id,
+      im.item_id,
+      im.sender_id,
+      im.receiver_id,
+      im.message_text,
+      im.sent_at,
+      p.name,
+      p.profile_picture
+    FROM item_messages im
+    LEFT JOIN profiles p ON im.sender_id = p.id
+    WHERE im.item_id = $1
+      AND (im.sender_id = $2 OR im.receiver_id = $2)
     ORDER BY im.sent_at ASC`,
-    [itemId]
+    isOwner ? [itemId] : [itemId, user.id],
   );
 
   // Transform messages to match expected structure with nested profiles
@@ -77,15 +109,36 @@ export default async function ItemDetailPage({
 
   // Fetch claims on this item
   const claimsResult = await query(
-    `SELECT
-      c.*,
+    isOwner
+      ? `SELECT
+      c.id,
+      c.item_id,
+      c.claimer_id,
+      c.claim_status,
+      c.claim_description,
+      c.claimed_at,
+      c.resolved_at,
       p.name,
       p.profile_picture
     FROM claims c
     LEFT JOIN profiles p ON c.claimer_id = p.id
     WHERE c.item_id = $1
+    ORDER BY c.claimed_at DESC`
+      : `SELECT
+      c.id,
+      c.item_id,
+      c.claimer_id,
+      c.claim_status,
+      c.claim_description,
+      c.claimed_at,
+      c.resolved_at,
+      p.name,
+      p.profile_picture
+    FROM claims c
+    LEFT JOIN profiles p ON c.claimer_id = p.id
+    WHERE c.item_id = $1 AND c.claimer_id = $2
     ORDER BY c.claimed_at DESC`,
-    [itemId]
+    isOwner ? [itemId] : [itemId, user.id],
   );
 
   const claims = claimsResult.rows;
@@ -110,11 +163,13 @@ export default async function ItemDetailPage({
           <Card className="rounded-xl border-border/50 bg-card/50 overflow-hidden">
             {/* Image Section */}
             {item.item_image_url && (
-              <div className="w-full h-80 bg-muted flex items-center justify-center">
-                <img
+              <div className="relative w-full h-80 bg-muted flex items-center justify-center">
+                <Image
                   src={item.item_image_url}
                   alt={item.title}
-                  className="w-full h-full object-contain"
+                  fill
+                  unoptimized
+                  className="object-contain"
                 />
               </div>
             )}

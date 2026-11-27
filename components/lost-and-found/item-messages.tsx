@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { fetchWithCSRF } from "@/lib/csrf";
@@ -33,36 +33,59 @@ export function ItemMessages({
   const [messageText, setMessageText] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selectedParticipantId, setSelectedParticipantId] = useState<string | null>(null);
   // Optimistic local copy so a sent message shows immediately,
   // instead of waiting on router.refresh() with zero feedback.
   const [localMessages, setLocalMessages] = useState(messages);
 
   const isOwner = userId === itemOwnerId;
 
-  // Calculate how many messages the current user has sent (max 2 for EVERYONE)
-  const userMessageCount = localMessages.filter(
-    (m) => m.sender_id === userId
+  const participants = useMemo(() => {
+    const byId = new Map<string, string>();
+    for (const message of localMessages) {
+      const participantId =
+        message.sender_id === itemOwnerId
+          ? message.receiver_id
+          : message.sender_id;
+      if (participantId !== itemOwnerId) {
+        byId.set(
+          participantId,
+          message.sender_id === participantId
+            ? message.profiles?.name || "Claimant"
+            : byId.get(participantId) || "Claimant",
+        );
+      }
+    }
+    return [...byId.entries()].map(([id, name]) => ({ id, name }));
+  }, [itemOwnerId, localMessages]);
+
+  const mostRecentParticipantId =
+    [...localMessages].reverse().find((message) => message.sender_id !== itemOwnerId)
+      ?.sender_id || null;
+  const activeParticipantId = isOwner
+    ? selectedParticipantId &&
+      participants.some(({ id }) => id === selectedParticipantId)
+      ? selectedParticipantId
+      : mostRecentParticipantId
+    : itemOwnerId;
+  const conversationMessages = isOwner && activeParticipantId
+    ? localMessages.filter(
+        (message) =>
+          message.sender_id === activeParticipantId ||
+          message.receiver_id === activeParticipantId,
+      )
+    : localMessages;
+
+  const userMessageCount = conversationMessages.filter(
+    (message) => message.sender_id === userId,
   ).length;
   const remainingMessages = Math.max(0, 2 - userMessageCount);
-  const canSendMore = remainingMessages > 0;
+  const canSendMore = isOwner || remainingMessages > 0;
 
-  // ============================================
-  // FIX: the item owner previously had NO way to reply at all —
-  // only non-owners got a compose box. Now we figure out who the
-  // "other party" in the conversation is:
-  //   - for a non-owner, it's always the item owner
-  //   - for the owner, it's whoever most recently messaged them
-  //     about this item (since an item can have multiple claimers,
-  //     each with their own thread with the owner)
-  // ============================================
-  const otherPartyId = isOwner
-    ? [...localMessages].reverse().find((m) => m.sender_id !== itemOwnerId)
-        ?.sender_id
-    : itemOwnerId;
+  const otherPartyId = isOwner ? activeParticipantId : itemOwnerId;
 
   const otherPartyName = isOwner
-    ? [...localMessages].reverse().find((m) => m.sender_id !== itemOwnerId)
-        ?.profiles?.name
+    ? participants.find(({ id }) => id === activeParticipantId)?.name
     : undefined;
 
   const canReply = Boolean(userId && otherPartyId);
@@ -70,8 +93,7 @@ export function ItemMessages({
   const handleSendMessage = async () => {
     if (!userId || !otherPartyId || !messageText.trim()) return;
 
-    // Check message limit for everyone (2 messages max)
-    if (remainingMessages <= 0) {
+    if (!isOwner && remainingMessages <= 0) {
       toast.error("Message limit reached. You can only send 2 messages per conversation.");
       return;
     }
@@ -127,19 +149,36 @@ export function ItemMessages({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <MessageSquare className="h-5 w-5" />
-          Messages ({localMessages.length})
+          Messages ({conversationMessages.length})
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
+        {isOwner && participants.length > 1 && (
+          <label className="block space-y-2 text-sm font-medium">
+            Conversation
+            <select
+              aria-label="Conversation participant"
+              className="w-full rounded-lg border border-input bg-background px-3 py-2"
+              value={activeParticipantId || ""}
+              onChange={(event) => setSelectedParticipantId(event.target.value)}
+            >
+              {participants.map((participant) => (
+                <option key={participant.id} value={participant.id}>
+                  {participant.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {/* Messages List */}
         <ScrollArea className="h-96 w-full rounded-lg bg-background/30 p-3">
           <div className="space-y-3">
-            {localMessages.length === 0 ? (
+            {conversationMessages.length === 0 ? (
               <p className="text-center text-muted-foreground py-8 text-sm">
                 No messages yet. Be the first to message the owner!
               </p>
             ) : (
-              localMessages.map((msg) => (
+              conversationMessages.map((msg) => (
                 <div
                   key={msg.id}
                   className={`rounded-lg p-3 ${
@@ -178,9 +217,11 @@ export function ItemMessages({
                   Messaging <span className="font-medium">{itemOwnerName}</span>
                 </p>
               ) : null}
-              <p className="text-xs font-medium text-muted-foreground">
-                {remainingMessages} message{remainingMessages !== 1 ? 's' : ''} remaining
-              </p>
+              {!isOwner && (
+                <p className="text-xs font-medium text-muted-foreground">
+                  {remainingMessages} message{remainingMessages !== 1 ? "s" : ""} remaining
+                </p>
+              )}
             </div>
             {error && (
               <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive border border-destructive/20">

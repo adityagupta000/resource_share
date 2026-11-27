@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Upload, ArrowLeft, Loader2 } from "lucide-react";
+import Image from "next/image";
 import { getUser } from "@/lib/auth/client";
 import { fetchWithCSRF } from "@/lib/csrf";
 import { toast } from "sonner";
@@ -24,7 +25,10 @@ export default function PostItemPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [imageUrl, setImageUrl] = useState<string>("");
+  const [uploadedImage, setUploadedImage] = useState<{
+    assetId: string;
+    reference: string;
+  } | null>(null);
 
   const [formData, setFormData] = useState({
     title: "",
@@ -39,6 +43,16 @@ export default function PostItemPage() {
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size === 0) {
+      toast.error("The selected image is empty");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("Image must not exceed 10 MiB");
+      e.target.value = "";
+      return;
+    }
 
     setUploading(true);
     try {
@@ -57,13 +71,28 @@ export default function PostItemPage() {
 
       const uploadResult = await uploadFile(file, 'image');
 
-      setImageUrl(uploadResult.publicUrl);
+      setUploadedImage({
+        assetId: uploadResult.assetId,
+        reference: uploadResult.reference,
+      });
       toast.success("Image uploaded successfully");
     } catch (err) {
       console.error("Error uploading image:", err);
       toast.error("Failed to upload image");
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleRemoveImage = async () => {
+    if (!uploadedImage) return;
+
+    try {
+      const { deleteFile } = await import("@/lib/storage/client");
+      await deleteFile(uploadedImage.assetId);
+      setUploadedImage(null);
+    } catch {
+      toast.error("Unable to remove the uploaded image");
     }
   };
 
@@ -77,9 +106,6 @@ export default function PostItemPage() {
       // POST /api/lost-items route instead of a direct
       // supabase.from("lost_items").insert(...). That route
       // calls revalidateTag(CACHE_TAGS.LOST_ITEMS) server-side
-      // right after the insert, so the lost-and-found list is
-      // fresh the instant this fetch resolves — no more waiting
-      // up to CACHE_DURATION.SHORT (60s) for it to show up.
       // user_id is set server-side from the authenticated
       // session, so we don't send it in the body.
       // ============================================
@@ -94,7 +120,7 @@ export default function PostItemPage() {
           status: formData.status,
           reward_offered: formData.reward_offered || null,
           date_lost: formData.date_lost || null,
-          item_image_url: imageUrl || null,
+          item_image_url: uploadedImage?.reference || null,
         }),
       });
 
@@ -141,16 +167,18 @@ export default function PostItemPage() {
                 Item Image
               </label>
               <div className="relative">
-                {imageUrl ? (
+                {uploadedImage ? (
                   <div className="relative w-full h-64 rounded-lg overflow-hidden border-2 border-sidebar-border bg-muted flex items-center justify-center">
-                    <img
-                      src={imageUrl}
+                    <Image
+                      src={uploadedImage.reference}
                       alt="Preview"
+                      fill
+                      unoptimized
                       className="w-full h-full object-contain"
                     />
                     <button
                       type="button"
-                      onClick={() => setImageUrl("")}
+                      onClick={handleRemoveImage}
                       className="absolute top-2 right-2 bg-red-500 text-white rounded-md px-3 py-1.5 text-xs font-medium hover:bg-red-600 transition"
                     >
                       Remove
@@ -173,7 +201,7 @@ export default function PostItemPage() {
                             Click to upload or drag and drop
                           </p>
                           <p className="text-xs text-sidebar-foreground/60 mt-1">
-                            PNG, JPG, GIF up to 10MB
+                            PNG, JPG, JPEG, GIF, or WebP up to 10 MiB
                           </p>
                         </>
                       )}
@@ -181,7 +209,7 @@ export default function PostItemPage() {
                     <input
                       type="file"
                       className="hidden"
-                      accept="image/*"
+                      accept=".jpg,.jpeg,.png,.gif,.webp,image/jpeg,image/png,image/gif,image/webp"
                       onChange={handleImageUpload}
                       disabled={uploading}
                     />
