@@ -15,9 +15,11 @@
 $ErrorActionPreference = "Continue"
 
 # ---- Config ------------------------------------------------
-$DB_CONTAINER = "campusconnect-db"
+$COMPOSE_FILE = Join-Path $PSScriptRoot "..\compose.yaml"
+$DB_SERVICE   = "db"
+$APP_SERVICE  = "app"
 $DB_USER      = "campusconnect"
-$DB_NAME      = "campusconnect"
+$DB_NAME      = "campusconnect_demo"
 $REPORTS_DIR  = "$PSScriptRoot\reports"
 $TIMESTAMP    = Get-Date -Format "yyyyMMdd_HHmmss"
 $REPORT_FILE  = "$REPORTS_DIR\verification_$TIMESTAMP.txt"
@@ -38,7 +40,7 @@ function Write-Step($text) {
 function Run-SQL($label, $sqlFile) {
     Write-Step $label
     $sqlContent = Get-Content $sqlFile -Raw
-    $output = ($sqlContent | docker exec -i $DB_CONTAINER psql -U $DB_USER -d $DB_NAME 2>&1) | ForEach-Object { "$_" }
+    $output = ($sqlContent | docker compose -f $COMPOSE_FILE exec -T $DB_SERVICE psql -U $DB_USER -d $DB_NAME 2>&1) | ForEach-Object { "$_" }
     return $output
 }
 
@@ -48,20 +50,21 @@ function Run-SQL($label, $sqlFile) {
 Write-Header "CampusConnect Verification Runner"
 Write-Step "Checking Docker containers..."
 
-$containers = docker compose ps --format json 2>&1
-$appRunning = docker inspect --format '{{.State.Status}}' campusconnect-app 2>&1
-$dbRunning  = docker inspect --format '{{.State.Status}}' $DB_CONTAINER 2>&1
+$dbContainer = docker compose -f $COMPOSE_FILE ps -q $DB_SERVICE
+$appContainer = docker compose -f $COMPOSE_FILE ps -q $APP_SERVICE
+$dbRunning = if ($dbContainer) { docker inspect --format '{{.State.Status}}' $dbContainer 2>&1 } else { "missing" }
+$appRunning = if ($appContainer) { docker inspect --format '{{.State.Status}}' $appContainer 2>&1 } else { "missing" }
 
 if ($dbRunning -ne "running") {
-    Write-Host "ERROR: $DB_CONTAINER is not running. Start with: docker compose up -d" -ForegroundColor Red
+    Write-Host "ERROR: Compose service '$DB_SERVICE' is not running. Start with: docker compose -f compose.yaml up -d" -ForegroundColor Red
     exit 1
 }
 if ($appRunning -ne "running") {
     Write-Host "WARNING: campusconnect-app is not running (DB checks will still work)" -ForegroundColor Yellow
 }
 
-Write-Host "  campusconnect-db  : $dbRunning" -ForegroundColor Green
-Write-Host "  campusconnect-app : $appRunning" -ForegroundColor Green
+Write-Host "  $DB_SERVICE  : $dbRunning" -ForegroundColor Green
+Write-Host "  $APP_SERVICE : $appRunning" -ForegroundColor Green
 
 # ============================================================
 # STEP 1: Create reports directory
@@ -74,7 +77,7 @@ if (-not (Test-Path $REPORTS_DIR)) {
 $reportLines = @()
 $reportLines += "CampusConnect - Verification Report"
 $reportLines += "Generated : $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
-$reportLines += "Container : $DB_CONTAINER"
+$reportLines += "Compose   : $COMPOSE_FILE"
 $reportLines += "Database  : $DB_NAME"
 $reportLines += "=" * 54
 
@@ -83,7 +86,7 @@ $reportLines += "=" * 54
 # ============================================================
 Write-Header "Running Structural Verification (verify-db.sql)"
 
-$verifyOutput = Run-SQL "Structural checks" "$PSScriptRoot\verify-db.sql"
+$verifyOutput = Run-SQL "Structural checks" (Join-Path $PSScriptRoot "verify-db.sql")
 
 Write-Host $verifyOutput
 
@@ -106,7 +109,7 @@ Write-Host "  Structural checks: $passCount PASS  $warnCount WARN  $failCount FA
 # ============================================================
 Write-Header "Running Search Benchmark (benchmark-search.sql)"
 
-$benchOutput = Run-SQL "Performance benchmark" "$PSScriptRoot\benchmark-search.sql"
+$benchOutput = Run-SQL "Performance benchmark" (Join-Path $PSScriptRoot "benchmark-search.sql")
 
 Write-Host $benchOutput
 

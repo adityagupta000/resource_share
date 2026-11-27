@@ -1,59 +1,51 @@
-#!/bin/bash
-# ============================================
-# CampusConnect Manual Backup Script
-# ============================================
+#!/usr/bin/env bash
+set -Eeuo pipefail
 
-set -e
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$repo_root"
 
-# Colors for output
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
-
-echo "============================================"
-echo "  CampusConnect Manual Backup"
-echo "============================================"
-echo ""
-
-# Create backup directory if it doesn't exist
-mkdir -p database/backups
-
-# Generate backup filename
-TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-BACKUP_FILE="database/backups/manual-backup_${TIMESTAMP}.sql.gz"
-
-echo "Creating backup..."
-echo "Target: $BACKUP_FILE"
-echo ""
-
-# Check if database is running
-if ! docker ps | grep -q campusconnect-db; then
-  echo -e "${YELLOW}⚠️  Warning: Database container is not running${NC}"
-  echo "Start it with: docker-compose up -d postgres"
-  exit 1
+project=${COMPOSE_PROJECT_NAME:-campusconnect}
+if [ "$project" = "campusconnect-demo" ]; then
+  echo "Refusing to operate on the protected campusconnect-demo project." >&2
+  exit 2
 fi
 
-# Create backup
-docker exec campusconnect-db pg_dump -U campusconnect -d campusconnect --no-owner --no-acl | gzip > "$BACKUP_FILE"
+compose=(docker compose --file "$repo_root/compose.yaml")
+if [ -n "${COMPOSE_ENV_FILE:-}" ]; then
+  env_file=$COMPOSE_ENV_FILE
+  case "$env_file" in
+    /*|[A-Za-z]:\\*) ;;
+    *) env_file="$repo_root/$env_file" ;;
+  esac
+  compose+=(--env-file "$env_file")
+fi
+compose+=(--project-name "$project")
 
-if [ $? -eq 0 ]; then
-  FILE_SIZE=$(du -h "$BACKUP_FILE" | cut -f1)
-  echo -e "${GREEN}✅ Backup created successfully${NC}"
-  echo ""
-  echo "Backup details:"
-  echo "  File: $BACKUP_FILE"
-  echo "  Size: $FILE_SIZE"
-  echo "  Created: $(date)"
-  echo ""
-  echo "To restore this backup:"
-  echo "  ./scripts/restore-backup.sh $BACKUP_FILE"
-  echo ""
-else
-  echo -e "${RED}❌ Backup failed${NC}"
-  exit 1
+app_was_running=false
+cron_was_running=false
+if "${compose[@]}" ps --status running --services | grep -Fxq app; then
+  app_was_running=true
+fi
+if "${compose[@]}" ps --status running --services | grep -Fxq cron; then
+  cron_was_running=true
 fi
 
-# List recent backups
-echo "Recent backups (5 most recent):"
-ls -lht database/backups/*.sql.gz 2>/dev/null | head -5 | awk '{print "  - " $9 " (" $5 ", " $6 " " $7 " " $8 ")"}'
-echo ""
+resume_writers() {
+  status=$?
+  trap - EXIT
+  if [ "$app_was_running" = true ] && ! "${compose[@]}" start app; then
+    echo "Failed to restart the app after the backup attempt." >&2
+    status=1
+  fi
+  if [ "$cron_was_running" = true ] && ! "${compose[@]}" start cron; then
+    echo "Failed to restart the cleanup worker after the backup attempt." >&2
+    status=1
+  fi
+  exit "$status"
+}
+trap resume_writers EXIT
+
+echo "Pausing app and cleanup-worker writes for Compose project $project."
+"${compose[@]}" stop app cron
+"${compose[@]}" --profile operations run --rm backup \
+  node scripts/backup-service.js --once --confirm-write-pause

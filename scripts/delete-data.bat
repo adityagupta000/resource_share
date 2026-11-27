@@ -1,34 +1,26 @@
 @echo off
-REM Delete all data from database (keeps schema)
+setlocal
 
-echo ==========================================
-echo   WARNING: DELETE ALL DATA
-echo ==========================================
-echo.
-echo This will delete ALL data from the database!
-echo Schema will be preserved, but all data will be lost.
-echo.
-
-set /p confirm="Type 'DELETE ALL DATA' to confirm: "
-
-if not "%confirm%"=="DELETE ALL DATA" (
-  echo.
-  echo Aborted. No data was deleted.
-  exit /b 0
+if /I not "%~1"=="cc-disposable" (
+  echo Refusing: pass the explicit disposable Compose project name cc-disposable.
+  exit /b 2
 )
 
-echo.
-echo Deleting all data...
-echo.
+if not "%~2"=="" (
+  echo Refusing: exactly one project name is required.
+  exit /b 2
+)
 
-docker exec -i campusconnect-db psql -U campusconnect -d campusconnect < scripts\delete-all-data.sql
+set /p "confirm=Type DELETE cc-disposable to clear only that disposable database: "
+if not "%confirm%"=="DELETE cc-disposable" (
+  echo Aborted. No data was deleted.
+  exit /b 1
+)
 
-echo.
-echo ==========================================
-echo   All data deleted successfully!
-echo ==========================================
-echo.
-echo Tables and schema are still intact.
-echo You can now create new users and data.
-echo.
-pause
+set "ROOT_DIR=%~dp0.."
+docker compose --project-name cc-disposable --project-directory "%ROOT_DIR%" -f "%ROOT_DIR%\compose.yaml" exec -T db sh -c "exec psql -v ON_ERROR_STOP=1 -U $POSTGRES_USER -d $POSTGRES_DB" < "%~dp0delete-all-data.sql"
+set "STATUS=%ERRORLEVEL%"
+if not "%STATUS%"=="0" exit /b %STATUS%
+
+echo All data deleted from disposable project cc-disposable; schema preserved.
+exit /b 0

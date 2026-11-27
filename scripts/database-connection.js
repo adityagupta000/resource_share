@@ -1,0 +1,52 @@
+"use strict";
+
+function getDirectDatabaseUrl(env = process.env) {
+  const connectionString = env.DATABASE_DIRECT_URL;
+  if (!connectionString) {
+    return null;
+  }
+
+  let url;
+  try {
+    url = new URL(connectionString);
+  } catch {
+    throw new Error("DATABASE_DIRECT_URL must be a valid PostgreSQL connection URL.");
+  }
+
+  if (
+    !["postgres:", "postgresql:"].includes(url.protocol) ||
+    !url.hostname ||
+    url.hostname.includes("-pooler.") ||
+    url.username ||
+    url.password ||
+    url.searchParams.get("sslmode") !== "verify-full"
+  ) {
+    throw new Error(
+      "DATABASE_DIRECT_URL must be a credential-free direct PostgreSQL endpoint with sslmode=verify-full.",
+    );
+  }
+
+  return connectionString;
+}
+
+function getDirectDatabaseConfig(env, userVariable, passwordVariable) {
+  const connectionString = getDirectDatabaseUrl(env);
+  if (!connectionString) {
+    return null;
+  }
+
+  const user = env[userVariable];
+  const password = env[passwordVariable];
+  if (!user || !password) {
+    throw new Error(`${userVariable} and ${passwordVariable} are required for direct database access.`);
+  }
+
+  return {
+    connectionString,
+    user,
+    password,
+    ssl: { rejectUnauthorized: true },
+  };
+}
+
+module.exports = { getDirectDatabaseUrl, getDirectDatabaseConfig };

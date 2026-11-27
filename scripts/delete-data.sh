@@ -1,23 +1,25 @@
-#!/bin/bash
-# Delete all data from database (keeps schema)
+#!/usr/bin/env bash
+set -euo pipefail
 
-echo "⚠️  WARNING: This will delete ALL data from the database!"
-echo "Schema will be preserved, but all data will be lost."
-echo ""
-read -p "Are you sure? Type 'DELETE ALL DATA' to confirm: " confirm
-
-if [ "$confirm" != "DELETE ALL DATA" ]; then
-  echo "Aborted. No data was deleted."
-  exit 0
+if [[ $# -ne 1 || "$1" != "cc-disposable" ]]; then
+  echo "Refusing: pass the explicit disposable Compose project name 'cc-disposable'." >&2
+  exit 2
 fi
 
-echo ""
-echo "Deleting all data..."
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(dirname "$SCRIPT_DIR")"
 
-docker exec -i campusconnect-db psql -U campusconnect -d campusconnect < scripts/delete-all-data.sql
+read -r -p "Type DELETE cc-disposable to clear only that disposable database: " confirm
+if [[ "$confirm" != "DELETE cc-disposable" ]]; then
+  echo "Aborted. No data was deleted." >&2
+  exit 1
+fi
 
-echo ""
-echo "✅ All data deleted successfully!"
-echo ""
-echo "Tables and schema are still intact."
-echo "You can now create new users and data."
+docker compose \
+  --project-name cc-disposable \
+  --project-directory "$ROOT_DIR" \
+  -f "$ROOT_DIR/compose.yaml" \
+  exec -T db sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < "$SCRIPT_DIR/delete-all-data.sql"
+
+echo "All data deleted from disposable project cc-disposable; schema preserved."

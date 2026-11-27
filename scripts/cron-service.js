@@ -7,14 +7,22 @@
 
 const cron = require("node-cron");
 const { Client } = require("pg");
+const { cleanupExpiredPrivateFiles } = require("./private-file-storage");
+const { getDirectDatabaseConfig } = require("./database-connection");
 
-const DB_CONFIG = {
-  host: process.env.DB_HOST || 'postgres',
-  port: parseInt(process.env.DB_PORT || '5432'),
-  database: process.env.DB_NAME || 'campusconnect',
-  user: process.env.DB_USER || 'campusconnect',
-  password: process.env.DB_PASSWORD,
-};
+const DB_CONFIG =
+  getDirectDatabaseConfig(
+    process.env,
+    "DB_CRON_USER",
+    "DB_CRON_PASSWORD",
+  ) || {
+    host: process.env.DB_HOST || "postgres",
+    port: parseInt(process.env.DB_PORT || "5432"),
+    database: process.env.DB_NAME || "campusconnect",
+    user: process.env.DB_USER || "campusconnect",
+    password: process.env.DB_PASSWORD,
+  };
+const UPLOAD_STORAGE_DIR = process.env.UPLOAD_STORAGE_DIR;
 
 console.log(`[${new Date().toISOString()}] Cron service starting...`);
 console.log(`[${new Date().toISOString()}] Database: ${DB_CONFIG.user}@${DB_CONFIG.host}:${DB_CONFIG.port}/${DB_CONFIG.database}`);
@@ -28,9 +36,14 @@ async function cleanupExpiredItems() {
     await client.connect();
 
     const result = await client.query('SELECT cleanup_expired_items()');
+    const deletedPrivateFiles = await cleanupExpiredPrivateFiles(
+      client,
+      UPLOAD_STORAGE_DIR,
+    );
 
     console.log(`[${new Date().toISOString()}] Cleanup completed successfully`);
     console.log(`[${new Date().toISOString()}] Result:`, JSON.stringify(result.rows[0]));
+    console.log(`[${new Date().toISOString()}] Private files removed: ${deletedPrivateFiles}`);
 
     await client.end();
     return true;
@@ -38,8 +51,11 @@ async function cleanupExpiredItems() {
     console.error(`[${new Date().toISOString()}] Cleanup error:`, error.message);
     try {
       await client.end();
-    } catch (e) {
-      // Ignore close errors
+    } catch (closeError) {
+      console.error(
+        `[${new Date().toISOString()}] Database client close error:`,
+        closeError.message,
+      );
     }
     return false;
   }
@@ -57,15 +73,6 @@ const task = cron.schedule(
   }
 );
 
-// Also run cleanup immediately on startup
-console.log(`[${new Date().toISOString()}] Running initial cleanup...`);
-cleanupExpiredItems().then((success) => {
-  if (success) {
-    console.log(`[${new Date().toISOString()}] Initial cleanup completed successfully`);
-  } else {
-    console.log(`[${new Date().toISOString()}] Initial cleanup failed`);
-  }
-});
 
 console.log(`[${new Date().toISOString()}] Cron service running. Scheduled for 2 AM UTC daily.`);
 

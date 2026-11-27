@@ -1,165 +1,261 @@
 #!/usr/bin/env node
 
-/**
- * CampusConnect Automated Backup Service
- *
- * Features:
- * - Daily automated backups at configurable time (default: 3 AM)
- * - Runs backup on startup
- * - Automatic cleanup of old backups (keeps last N backups)
- * - Compressed backups (gzip)
- * - Health logging
- */
+const { spawn, execFile } = require("child_process");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
+const { createGzip } = require("node:zlib");
+const { pipeline } = require("node:stream/promises");
+const { getDirectDatabaseUrl } = require("./database-connection");
 
-const cron = require('node-cron');
-const { exec } = require('child_process');
-const fs = require('fs');
-const path = require('path');
-
-// Configuration
 const config = {
-  backupTime: process.env.BACKUP_TIME || '0 3 * * *', // 3 AM daily
-  backupDir: '/backups',
-  retentionDays: parseInt(process.env.BACKUP_RETENTION_DAYS) || 30,
-  dbHost: process.env.DB_HOST || 'postgres',
-  dbUser: process.env.DB_USER || 'campusconnect',
-  dbName: process.env.DB_NAME || 'campusconnect',
-  dbPassword: process.env.DB_PASSWORD,
+  backupDir: process.env.BACKUP_DIR || "/backups",
+  retentionDays: Number.parseInt(process.env.BACKUP_RETENTION_DAYS || "30", 10),
+  databaseDirectUrl: getDirectDatabaseUrl(),
+  dbHost: process.env.DB_HOST || "db",
+  dbPort: process.env.DB_PORT || "5432",
+  dbUser:
+    process.env.DB_BACKUP_USER ||
+    process.env.DB_USER ||
+    "campusconnect_backup_login",
+  dbName: process.env.DB_NAME || "campusconnect_demo",
+  dbPassword: process.env.DB_BACKUP_PASSWORD || process.env.DB_PASSWORD,
+  uploadDir: process.env.UPLOAD_STORAGE_DIR || "/app/data/uploads",
 };
 
-// Ensure backup directory exists
-if (!fs.existsSync(config.backupDir)) {
-  fs.mkdirSync(config.backupDir, { recursive: true });
+function assertConfig() {
+  if (!config.dbPassword) {
+    throw new Error("DB_PASSWORD is required for backups.");
+  }
+  if (!Number.isInteger(config.retentionDays) || config.retentionDays < 1) {
+    throw new Error("BACKUP_RETENTION_DAYS must be a positive integer.");
+  }
+  if (!fs.statSync(config.uploadDir).isDirectory()) {
+    throw new Error(`Upload directory is unavailable: ${config.uploadDir}`);
+  }
 }
 
-/**
- * Create a database backup
- */
-function createBackup() {
-  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const filename = `backup_${timestamp}.sql.gz`;
-  const filepath = path.join(config.backupDir, filename);
+async function hashFile(filePath) {
+  const hash = crypto.createHash("sha256");
+  await pipeline(fs.createReadStream(filePath), hash);
+  return hash.digest("hex");
+}
 
-  console.log(`[${new Date().toISOString()}] Starting backup...`);
+async function runPgDump(outputPath) {
+  const child = spawn(
+    "pg_dump",
+    [
+      ...(config.databaseDirectUrl
+        ? ["--dbname", config.databaseDirectUrl]
+        : [
+            "-h",
+            config.dbHost,
+            "-p",
+            config.dbPort,
+            "-d",
+            config.dbName,
+          ]),
+      "-U",
+      config.dbUser,
+      "--no-owner",
+      "--no-acl",
+      "--enable-row-security",
+    ],
+    {
+      env: { ...process.env, PGPASSWORD: config.dbPassword },
+      stdio: ["ignore", "pipe", "inherit"],
+    },
+  );
+  const exit = new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("close", (code, signal) => {
+      if (code === 0) {
+        resolve();
+      } else {
+        reject(
+          new Error(
+            `pg_dump failed (exit ${code === null ? "null" : code}, signal ${signal || "none"}).`,
+          ),
+        );
+      }
+    });
+  });
 
-  const cmd = `PGPASSWORD="${config.dbPassword}" pg_dump -h ${config.dbHost} -U ${config.dbUser} -d ${config.dbName} --no-owner --no-acl | gzip > ${filepath}`;
+  try {
+    await Promise.all([
+      pipeline(child.stdout, createGzip(), fs.createWriteStream(outputPath, { flags: "wx" })),
+      exit,
+    ]);
+  } catch (error) {
+    child.kill("SIGTERM");
+    await exit.catch(() => undefined);
+    throw error;
+  }
+}
 
-  exec(cmd, (error, stdout, stderr) => {
-    if (error) {
-      console.error(`[${new Date().toISOString()}] ❌ Backup failed: ${error.message}`);
-      console.error(stderr);
-      return;
-    }
-
-    // Get file size
-    const stats = fs.statSync(filepath);
-    const fileSizeMB = (stats.size / (1024 * 1024)).toFixed(2);
-
-    console.log(`[${new Date().toISOString()}] ✅ Backup created: ${filename} (${fileSizeMB} MB)`);
-
-    // Cleanup old backups
-    cleanupOldBackups();
+function runTar(outputPath) {
+  return new Promise((resolve, reject) => {
+    execFile(
+      "tar",
+      ["-czf", outputPath, "-C", config.uploadDir, "."],
+      { windowsHide: true },
+      (error) => {
+        if (error) {
+          reject(error);
+        } else {
+          resolve();
+        }
+      },
+    );
   });
 }
 
-/**
- * Remove old backups beyond retention period
- */
-function cleanupOldBackups() {
-  try {
-    const files = fs.readdirSync(config.backupDir)
-      .filter(f => f.startsWith('backup_') && f.endsWith('.sql.gz'))
-      .map(f => ({
-        name: f,
-        path: path.join(config.backupDir, f),
-        time: fs.statSync(path.join(config.backupDir, f)).mtime.getTime()
-      }))
-      .sort((a, b) => b.time - a.time); // Sort newest first
+function readCompleteBackupSets() {
+  return fs
+    .readdirSync(config.backupDir)
+    .filter((name) => /^backup_.+\.manifest\.json$/.test(name))
+    .flatMap((manifestName) => {
+      const manifestPath = path.join(config.backupDir, manifestName);
+      try {
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+        const expectedDatabase = `${manifest.backupId}.sql.gz`;
+        const expectedUploads = `${manifest.backupId}.uploads.tar.gz`;
+        if (
+          manifestName !== `${manifest.backupId}.manifest.json` ||
+          manifest.database?.filename !== expectedDatabase ||
+          manifest.uploads?.filename !== expectedUploads ||
+          !fs.existsSync(path.join(config.backupDir, expectedDatabase)) ||
+          !fs.existsSync(path.join(config.backupDir, expectedUploads))
+        ) {
+          return [];
+        }
 
-    if (files.length > config.retentionDays) {
-      const toDelete = files.slice(config.retentionDays);
-      toDelete.forEach(f => {
-        fs.unlinkSync(f.path);
-        console.log(`[${new Date().toISOString()}] 🗑️  Deleted old backup: ${f.name}`);
-      });
-
-      console.log(`[${new Date().toISOString()}] Cleaned up ${toDelete.length} old backup(s), kept ${config.retentionDays}`);
-    }
-  } catch (error) {
-    console.error(`[${new Date().toISOString()}] ⚠️  Cleanup error: ${error.message}`);
-  }
-}
-
-/**
- * List all backups
- */
-function listBackups() {
-  try {
-    const files = fs.readdirSync(config.backupDir)
-      .filter(f => f.startsWith('backup_') && f.endsWith('.sql.gz'))
-      .map(f => {
-        const stats = fs.statSync(path.join(config.backupDir, f));
-        return {
-          name: f,
-          size: `${(stats.size / (1024 * 1024)).toFixed(2)} MB`,
-          created: stats.mtime.toISOString()
-        };
-      })
-      .sort((a, b) => new Date(b.created) - new Date(a.created));
-
-    console.log(`[${new Date().toISOString()}] 📦 Available backups: ${files.length}`);
-    files.slice(0, 5).forEach(f => {
-      console.log(`  - ${f.name} (${f.size}, ${f.created})`);
+        const createdAt = Date.parse(manifest.createdAt);
+        if (!Number.isFinite(createdAt)) {
+          return [];
+        }
+        return [
+          {
+            backupId: manifest.backupId,
+            createdAt,
+            files: [expectedDatabase, expectedUploads, manifestName],
+          },
+        ];
+      } catch (error) {
+        console.warn(`Skipping incomplete backup manifest ${manifestName}: ${error.message}`);
+        return [];
+      }
     });
+}
+
+function cleanupOldBackups(now = Date.now()) {
+  const cutoff = now - config.retentionDays * 24 * 60 * 60 * 1000;
+  const expiredSets = readCompleteBackupSets().filter(
+    (backup) => backup.createdAt < cutoff,
+  );
+
+  for (const backup of expiredSets) {
+    for (const filename of backup.files) {
+      fs.unlinkSync(path.join(config.backupDir, filename));
+    }
+    console.log(`Removed expired backup set ${backup.backupId}`);
+  }
+
+  return expiredSets.length;
+}
+
+async function createBackup({ writePauseConfirmed = false } = {}) {
+  if (!writePauseConfirmed) {
+    throw new Error(
+      "Stop the app and cron services before creating a paired backup, then confirm the write pause.",
+    );
+  }
+
+  fs.mkdirSync(config.backupDir, { recursive: true });
+  assertConfig();
+
+  const backupId = `backup_${new Date().toISOString().replace(/[:.]/g, "-")}_${crypto.randomUUID()}`;
+  const databaseFilename = `${backupId}.sql.gz`;
+  const uploadsFilename = `${backupId}.uploads.tar.gz`;
+  const manifestFilename = `${backupId}.manifest.json`;
+  const databasePath = path.join(config.backupDir, databaseFilename);
+  const uploadsPath = path.join(config.backupDir, uploadsFilename);
+  const manifestPath = path.join(config.backupDir, manifestFilename);
+  const partialPaths = [
+    `${databasePath}.partial`,
+    `${uploadsPath}.partial`,
+    `${manifestPath}.partial`,
+  ];
+  let published = false;
+
+  try {
+    await runPgDump(partialPaths[0]);
+    await runTar(partialPaths[1]);
+
+    const manifest = {
+      backupId,
+      database: {
+        filename: databaseFilename,
+        sha256: await hashFile(partialPaths[0]),
+      },
+      uploads: {
+        filename: uploadsFilename,
+        sha256: await hashFile(partialPaths[1]),
+      },
+      createdAt: new Date().toISOString(),
+    };
+
+    fs.writeFileSync(partialPaths[2], JSON.stringify(manifest, null, 2), {
+      encoding: "utf8",
+      flag: "wx",
+    });
+    fs.renameSync(partialPaths[0], databasePath);
+    fs.renameSync(partialPaths[1], uploadsPath);
+    fs.renameSync(partialPaths[2], manifestPath);
+    published = true;
+
+    cleanupOldBackups();
+    return manifest;
   } catch (error) {
-    console.error(`[${new Date().toISOString()}] ⚠️  List error: ${error.message}`);
+    for (const partialPath of partialPaths) {
+      fs.rmSync(partialPath, { force: true });
+    }
+    if (!published) {
+      for (const finalPath of [databasePath, uploadsPath, manifestPath]) {
+        fs.rmSync(finalPath, { force: true });
+      }
+    }
+    throw error;
   }
 }
 
-// ============================================
-// Main Service
-// ============================================
+function listBackups() {
+  const backups = readCompleteBackupSets().sort(
+    (left, right) => right.createdAt - left.createdAt,
+  );
+  console.log(`Complete backup sets: ${backups.length}`);
+  for (const backup of backups.slice(0, 5)) {
+    console.log(`  - ${backup.backupId}`);
+  }
+}
 
-console.log('============================================');
-console.log('CampusConnect Backup Service');
-console.log('============================================');
-console.log(`Database: ${config.dbHost}:5432/${config.dbName}`);
-console.log(`Backup directory: ${config.backupDir}`);
-console.log(`Schedule: ${config.backupTime}`);
-console.log(`Retention: ${config.retentionDays} days`);
-console.log('============================================');
+module.exports = { createBackup, cleanupOldBackups, listBackups };
 
-// Run initial backup on startup
-console.log(`[${new Date().toISOString()}] Running initial backup...`);
-setTimeout(() => {
-  createBackup();
-  listBackups();
-}, 5000); // Wait 5 seconds for database to be ready
-
-// Schedule daily backups
-cron.schedule(config.backupTime, () => {
-  console.log(`[${new Date().toISOString()}] Scheduled backup triggered`);
-  createBackup();
-}, {
-  timezone: process.env.TZ || 'UTC'
-});
-
-console.log(`[${new Date().toISOString()}] ✅ Backup service started successfully`);
-console.log(`[${new Date().toISOString()}] Next backup: ${config.backupTime} (${process.env.TZ || 'UTC'})`);
-
-// Health check logging every hour
-setInterval(() => {
-  console.log(`[${new Date().toISOString()}] ❤️  Backup service is running`);
-  listBackups();
-}, 60 * 60 * 1000);
-
-// Handle graceful shutdown
-process.on('SIGTERM', () => {
-  console.log(`[${new Date().toISOString()}] ⚠️  Received SIGTERM, shutting down gracefully...`);
-  process.exit(0);
-});
-
-process.on('SIGINT', () => {
-  console.log(`[${new Date().toISOString()}] ⚠️  Received SIGINT, shutting down gracefully...`);
-  process.exit(0);
-});
+if (require.main === module) {
+  if (
+    process.argv[2] !== "--once" ||
+    process.argv[3] !== "--confirm-write-pause"
+  ) {
+    console.error(
+      "Run with --once --confirm-write-pause only after stopping the app and cron services.",
+    );
+    process.exitCode = 1;
+  } else {
+    createBackup({ writePauseConfirmed: true })
+      .then((manifest) => console.log(`Created backup set ${manifest.backupId}`))
+      .catch((error) => {
+        console.error("Backup failed:", error.message);
+        process.exitCode = 1;
+      });
+  }
+}

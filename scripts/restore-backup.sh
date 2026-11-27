@@ -1,89 +1,150 @@
-#!/bin/bash
-# ============================================
-# CampusConnect Database Restore Script
-# ============================================
+#!/usr/bin/env bash
+set -Eeuo pipefail
 
-set -e
+usage() {
+  cat <<'EOF'
+Usage:
+  scripts/restore-backup.sh <manifest.json> <compose-project> <env-file>
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+Restores a complete backup set into separate disposable Compose resources.
+The project must be new and empty; it is never an in-place restore command.
+EOF
+}
 
-# Check if backup file is provided
-if [ -z "$1" ]; then
-  echo -e "${RED}❌ Error: No backup file specified${NC}"
-  echo ""
-  echo "Usage: ./scripts/restore-backup.sh <backup_file>"
-  echo ""
-  echo "Available backups (5 most recent):"
-  ls -lht database/backups/backup_*.sql.gz 2>/dev/null | head -5 | awk '{print "  - " $9 " (" $5 ", " $6 " " $7 " " $8 ")"}'
-  echo ""
+if [ "$#" -ne 3 ]; then
+  usage
+  exit 2
+fi
+
+manifest=$1
+project=$2
+env_file=$3
+
+if [ ! -f "$manifest" ] || [ ! -f "$env_file" ]; then
+  echo "Manifest or Compose env file not found." >&2
+  exit 2
+fi
+
+case "$project" in
+  ""|*[!a-zA-Z0-9_-]*)
+    echo "Compose project name must contain only letters, digits, hyphens, and underscores." >&2
+    exit 2
+    ;;
+  campusconnect-demo)
+    echo "Refusing to operate on the protected campusconnect-demo project." >&2
+    exit 2
+    ;;
+esac
+
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+if [[ "$env_file" != /* && ! "$env_file" =~ ^[A-Za-z]:\\ ]]; then
+  env_file="$PWD/$env_file"
+fi
+
+while IFS= read -r env_line || [ -n "$env_line" ]; do
+  env_line=${env_line%$'\r'}
+  case "$env_line" in
+    ""|\#*) continue ;;
+  esac
+  key=${env_line%%=*}
+  value=${env_line#*=}
+  export "$key=$value"
+done < "$env_file"
+
+backup_dir=$(cd "$(dirname "$manifest")" && pwd)
+manifest_name=$(basename "$manifest")
+
+backup_id=$(sed -n 's/.*"backupId"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest")
+sql_name=$(sed -n 's/.*"filename"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | sed -n '1p')
+uploads_name=$(sed -n 's/.*"filename"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | sed -n '2p')
+sql_hash=$(sed -n 's/.*"sha256"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | sed -n '1p')
+uploads_hash=$(sed -n 's/.*"sha256"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | sed -n '2p')
+
+[ -n "$backup_id" ] || { echo "Invalid backup manifest: missing backupId." >&2; exit 1; }
+[ "$manifest_name" = "${backup_id}.manifest.json" ] || {
+  echo "Invalid backup manifest filename." >&2
+  exit 1
+}
+[ "$sql_name" = "${backup_id}.sql.gz" ] || { echo "Invalid database archive name." >&2; exit 1; }
+[ "$uploads_name" = "${backup_id}.uploads.tar.gz" ] || { echo "Invalid uploads archive name." >&2; exit 1; }
+
+for file in "$backup_dir/$sql_name" "$backup_dir/$uploads_name"; do
+  [ -f "$file" ] || {
+    echo "Incomplete backup set: missing $(basename "$file")" >&2
+    exit 1
+  }
+done
+
+actual_sql_hash=$(sha256sum "$backup_dir/$sql_name" | awk '{print $1}')
+actual_uploads_hash=$(sha256sum "$backup_dir/$uploads_name" | awk '{print $1}')
+[ "$actual_sql_hash" = "$sql_hash" ] || {
+  echo "Database archive checksum mismatch." >&2
+  exit 1
+}
+[ "$actual_uploads_hash" = "$uploads_hash" ] || {
+  echo "Private uploads archive checksum mismatch." >&2
+  exit 1
+}
+gzip -t "$backup_dir/$sql_name"
+tar -tzf "$backup_dir/$uploads_name" >/dev/null
+
+compose=(docker compose --env-file "$env_file" --project-name "$project" --file "$repo_root/compose.yaml")
+
+if [ -n "$("${compose[@]}" ps --all --quiet)" ]; then
+  echo "Restore target project already contains containers; use a new empty project." >&2
+  exit 1
+fi
+for volume in "${project}_postgres_data" "${project}_private_uploads" "${project}_backups"; do
+  if docker volume inspect "$volume" >/dev/null 2>&1; then
+    echo "Restore target volume already exists: $volume" >&2
+    exit 1
+  fi
+done
+if docker network inspect "${project}_campusconnect" >/dev/null 2>&1; then
+  echo "Restore target network already exists; use a new empty project." >&2
   exit 1
 fi
 
-BACKUP_FILE="$1"
+"${compose[@]}" up -d --wait --wait-timeout 180 db
 
-# Check if backup file exists
-if [ ! -f "$BACKUP_FILE" ]; then
-  echo -e "${RED}❌ Error: Backup file not found: $BACKUP_FILE${NC}"
-  exit 1
-fi
+for attempt in $(seq 1 60); do
+  if "${compose[@]}" exec -T db pg_isready -U "${DB_USER:-postgres}" -d "${DB_NAME:?DB_NAME must be set in the Compose env file}" >/dev/null 2>&1; then
+    break
+  fi
+  if [ "$attempt" -eq 60 ]; then
+    echo "Restored PostgreSQL service did not become ready." >&2
+    exit 1
+  fi
+  sleep 1
+done
 
-echo "============================================"
-echo "  CampusConnect Database Restore"
-echo "============================================"
-echo ""
-echo -e "${YELLOW}⚠️  WARNING: This will replace the current database!${NC}"
-echo ""
-echo "Backup file: $BACKUP_FILE"
-echo "File size: $(du -h "$BACKUP_FILE" | cut -f1)"
-echo ""
-read -p "Are you sure you want to continue? Type 'yes' to proceed: " confirm
+db_name=${DB_NAME:?DB_NAME must be set in the Compose env file}
+db_owner=${DB_USER:?DB_USER must be set in the Compose env file}
+db_password=${DB_PASSWORD:?DB_PASSWORD must be set in the Compose env file}
 
-if [ "$confirm" != "yes" ]; then
-  echo -e "${YELLOW}Restore cancelled.${NC}"
-  exit 0
-fi
+export PGPASSWORD="$db_password"
+"${compose[@]}" exec -T db psql -v ON_ERROR_STOP=1 -U "$db_owner" -d postgres \
+  -c "DROP DATABASE \"$db_name\" WITH (FORCE);" \
+  -c "CREATE DATABASE \"$db_name\" OWNER \"$db_owner\";"
+"${compose[@]}" exec -T db psql -v ON_ERROR_STOP=1 -U "$db_owner" -d "$db_name" \
+  < <(gzip -dc "$backup_dir/$sql_name")
 
-echo ""
-echo "[1/5] Stopping application and cron services..."
-docker-compose stop campusconnect-app cron 2>/dev/null || true
+"${compose[@]}" exec -T \
+  -e DB_APP_PASSWORD="${DB_APP_PASSWORD:?DB_APP_PASSWORD must be set}" \
+  -e DB_CRON_PASSWORD="${DB_CRON_PASSWORD:?DB_CRON_PASSWORD must be set}" \
+  -e DB_BACKUP_PASSWORD="${DB_BACKUP_PASSWORD:?DB_BACKUP_PASSWORD must be set}" \
+  -e DB_OWNER="$db_owner" \
+  db psql -v ON_ERROR_STOP=1 -U "$db_owner" -d "$db_name" \
+  < "$repo_root/database/init/09_runtime_roles.sql"
 
-echo "[2/5] Creating safety backup of current database..."
-SAFETY_BACKUP="database/backups/pre-restore-backup_$(date +%Y%m%d_%H%M%S).sql.gz"
-docker exec campusconnect-db pg_dump -U campusconnect -d campusconnect --no-owner --no-acl | gzip > "$SAFETY_BACKUP"
-echo -e "${GREEN}✅ Safety backup created: $SAFETY_BACKUP${NC}"
+upload_volume="${project}_private_uploads"
+docker volume create \
+  --label "com.docker.compose.project=$project" \
+  --label "com.docker.compose.volume=private_uploads" \
+  "$upload_volume" >/dev/null
+docker run --rm -v "$upload_volume:/data" alpine:3.21 sh -c \
+  'test -z "$(find /data -mindepth 1 -print -quit)"'
+docker run --rm -i -v "$upload_volume:/data" alpine:3.21 \
+  sh -c 'tar -xz -C /data' < "$backup_dir/$uploads_name"
 
-echo "[3/5] Dropping existing database..."
-docker exec -i campusconnect-db psql -U campusconnect -d postgres -c "DROP DATABASE IF EXISTS campusconnect;"
-docker exec -i campusconnect-db psql -U campusconnect -d postgres -c "CREATE DATABASE campusconnect OWNER campusconnect;"
-echo -e "${GREEN}✅ Database recreated${NC}"
-
-echo "[4/5] Restoring backup..."
-gunzip -c "$BACKUP_FILE" | docker exec -i campusconnect-db psql -U campusconnect -d campusconnect
-
-if [ $? -eq 0 ]; then
-  echo -e "${GREEN}✅ Database restored successfully${NC}"
-else
-  echo -e "${RED}❌ Restore failed! Attempting to restore from safety backup...${NC}"
-  gunzip -c "$SAFETY_BACKUP" | docker exec -i campusconnect-db psql -U campusconnect -d campusconnect
-  echo -e "${YELLOW}⚠️  Rolled back to pre-restore state${NC}"
-  exit 1
-fi
-
-echo "[5/5] Starting services..."
-docker-compose start campusconnect-app cron
-
-echo ""
-echo "============================================"
-echo -e "${GREEN}✅ Restore Complete!${NC}"
-echo "============================================"
-echo ""
-echo "Verify the restore:"
-echo "  docker exec -it campusconnect-db psql -U campusconnect -d campusconnect -c 'SELECT COUNT(*) FROM profiles;'"
-echo ""
-echo "View logs:"
-echo "  docker-compose logs -f campusconnect-app"
-echo ""
+echo "Restored backup set $manifest_name into Compose project $project."
