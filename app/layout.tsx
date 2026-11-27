@@ -1,27 +1,10 @@
 import type React from "react";
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { PageErrorBoundary } from "@/components/error-boundary";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/toaster";
 
-// ✅ PERFORMANCE: Optimize font loading for LCP
-const geist = Geist({
-  subsets: ["latin"],
-  display: "swap", // Use fallback font immediately
-  preload: true,
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-geist",
-});
-
-const geistMono = Geist_Mono({
-  subsets: ["latin"],
-  display: "swap",
-  preload: true,
-  weight: ["400", "500"],
-  variable: "--font-geist-mono",
-});
 
 export const metadata: Metadata = {
   title: "CampusConnect - Your Campus, Connected",
@@ -37,7 +20,7 @@ export const metadata: Metadata = {
       },
       {
         url: "/cam_logo.png",
-        type: "image/svg+xml",
+        type: "image/png",
       },
     ],
     apple: "/cam_logo.png",
@@ -68,7 +51,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geist.variable} ${geistMono.variable}`}
+      className="font-sans"
     >
       {/* ✅ PERFORMANCE: Add preconnect for external resources */}
       <head>

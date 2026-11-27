@@ -2,8 +2,25 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { BookOpen, Mail } from "lucide-react"
 import Link from "next/link"
+import { ResendConfirmationForm } from "@/components/auth/resend-confirmation-form"
 
-export default function SignUpSuccessPage() {
+type SignUpSuccessPageProps = {
+  searchParams: Promise<{
+    token?: string | string[];
+    retry?: string | string[];
+    resent?: string | string[];
+    error?: string | string[];
+  }>;
+};
+
+export default async function SignUpSuccessPage({
+  searchParams,
+}: SignUpSuccessPageProps) {
+  const params = await searchParams;
+  const token = typeof params.token === "string" ? params.token : null;
+  const retryEmail = typeof params.retry === "string" ? params.retry : null;
+  const error = typeof params.error === "string" ? params.error : null;
+
   return (
     <div className="flex min-h-svh w-full items-center justify-center bg-background p-6 md:p-10">
       <div className="w-full max-w-md">
@@ -22,14 +39,49 @@ export default function SignUpSuccessPage() {
               <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
                 <Mail className="h-8 w-8 text-primary" />
               </div>
-              <CardTitle className="text-2xl">Check your email</CardTitle>
-              <CardDescription>We&apos;ve sent you a confirmation link</CardDescription>
+              <CardTitle className="text-2xl">
+                {token ? "Confirm your email" : "Check your email"}
+              </CardTitle>
+              <CardDescription>
+                {token
+                  ? "Review the address you signed up with, then confirm to activate your account."
+                  : "We&apos;ve sent you a confirmation link"}
+              </CardDescription>
             </CardHeader>
             <CardContent className="text-center">
-              <p className="mb-6 text-sm text-muted-foreground">
-                Please check your email and click the confirmation link to activate your account. The link will expire
-                in 24 hours.
-              </p>
+              {token ? (
+                <>
+                  <p className="mb-6 text-sm text-muted-foreground">
+                    This confirmation link expires in 24 hours. Opening this
+                    page has not changed your account.
+                  </p>
+                  <form
+                    method="post"
+                    action={`/api/auth/confirm?token=${encodeURIComponent(token)}`}
+                  >
+                    <Button type="submit" className="w-full">
+                      Confirm email and continue
+                    </Button>
+                  </form>
+                </>
+              ) : (
+                <>
+                  <p className="mb-6 text-sm text-muted-foreground">
+                    {error === "invalid_token"
+                      ? "This confirmation link is invalid, expired, or already used. Request a new link to continue."
+                      : "Please check your email and click the confirmation link to activate your account. The link will expire in 24 hours."}
+                  </p>
+                  {retryEmail && (
+                    <ResendConfirmationForm initialEmail={retryEmail} />
+                  )}
+                  {params.resent === "1" && (
+                    <p role="status" className="mb-4 text-sm text-muted-foreground">
+                      If an unconfirmed account exists for that address, a
+                      confirmation email has been sent.
+                    </p>
+                  )}
+                </>
+              )}
               <Button asChild variant="outline" className="w-full bg-transparent">
                 <Link href="/auth/login">Back to login</Link>
               </Button>

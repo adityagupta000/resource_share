@@ -8,12 +8,13 @@ import { requestPasswordReset } from "@/lib/auth/self-hosted";
 import { sendPasswordResetEmail } from "@/lib/email/service";
 import { query } from "@/lib/database/client";
 import { z } from "zod";
+import { withRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 
 const resetRequestSchema = z.object({
   email: z.string().email("Invalid email address"),
 });
 
-export async function POST(request: NextRequest) {
+async function handleResetRequest(request: NextRequest) {
   try {
     // Parse request body
     const body = await request.json();
@@ -21,7 +22,7 @@ export async function POST(request: NextRequest) {
     // Validate inputs
     const validationResult = resetRequestSchema.safeParse(body);
     if (!validationResult.success) {
-      const firstError = validationResult.error.errors[0];
+      const firstError = validationResult.error.issues[0];
       return NextResponse.json(
         { error: firstError.message || "Validation failed" },
         { status: 400 },
@@ -87,3 +88,8 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export const POST = withRateLimit(
+  RATE_LIMITS.PASSWORD_RESET,
+  handleResetRequest,
+);

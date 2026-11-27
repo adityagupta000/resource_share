@@ -5,40 +5,44 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { resetPassword } from "@/lib/auth/self-hosted";
+import { getCanonicalAppUrl } from "@/lib/email/service";
+import { validatePasswordStrength } from "@/lib/auth/password-validation";
 import { z } from "zod";
+import { withRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 
 const resetConfirmSchema = z.object({
   token: z.string().min(32, "Invalid reset token"),
   password: z
     .string()
     .min(8, "Password must be at least 8 characters")
-    .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
-    .regex(/[0-9]/, "Password must contain at least one number")
-    .regex(/[^A-Za-z0-9]/, "Password must contain at least one special character"),
+    .refine(
+      (password) => validatePasswordStrength(password).isValid,
+      "Password must meet the account password requirements",
+    ),
 });
 
 /**
  * GET handler - redirects user to reset password form with token
  */
 export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  const token = searchParams.get('token');
-
-  // Use APP_URL to avoid 0.0.0.0 in redirect
-  const appUrl = process.env.APP_URL || 'http://localhost:3000';
+  const token = request.nextUrl.searchParams.get("token");
+  const appUrl = getCanonicalAppUrl();
 
   if (!token) {
-    return NextResponse.redirect(`${appUrl}/auth/reset-password?error=missing_token`);
+    return NextResponse.redirect(
+      new URL("/auth/reset-password?error=missing_token", appUrl),
+    );
   }
 
-  // Redirect to the reset password page with token
-  return NextResponse.redirect(`${appUrl}/auth/reset-password?token=${token}`);
+  const resetUrl = new URL("/auth/reset-password", appUrl);
+  resetUrl.searchParams.set("token", token);
+  return NextResponse.redirect(resetUrl);
 }
 
 /**
  * POST handler - processes the password reset
  */
-export async function POST(request: NextRequest) {
+async function handleResetConfirmation(request: NextRequest) {
   try {
     // Parse request body
     const body = await request.json();
@@ -46,7 +50,7 @@ export async function POST(request: NextRequest) {
     // Validate inputs
     const validationResult = resetConfirmSchema.safeParse(body);
     if (!validationResult.success) {
-      const firstError = validationResult.error.errors[0];
+      const firstError = validationResult.error.issues[0];
       return NextResponse.json(
         { error: firstError.message || "Validation failed" },
         { status: 400 },
@@ -80,11 +84,14 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("[Auth] Password reset confirmation failed:", error);
 
-    const errorMessage = error instanceof Error ? error.message : "Password reset failed";
-
     return NextResponse.json(
-      { error: errorMessage },
+      { error: "Password reset failed. Please request a new link and try again." },
       { status: 500 },
     );
   }
 }
+
+export const POST = withRateLimit(
+  RATE_LIMITS.EMAIL_VERIFICATION,
+  handleResetConfirmation,
+);

@@ -4,20 +4,56 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { confirmEmail, signIn } from "@/lib/auth/self-hosted";
+import {
+  confirmEmail,
+  createUserSession,
+} from "@/lib/auth/self-hosted";
 import { setSessionCookie } from "@/lib/auth/middleware";
-import { sendWelcomeEmail } from "@/lib/email/service";
+import {
+  getCanonicalAppUrl,
+  sendWelcomeEmail,
+} from "@/lib/email/service";
 import { query } from "@/lib/database/client";
+import { withRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+
+function confirmationFailure(
+  request: NextRequest,
+  status: number,
+  error: string,
+) {
+  if (request.headers.get("accept")?.includes("text/html")) {
+    const url = new URL("/auth/sign-up-success", getCanonicalAppUrl());
+    url.searchParams.set("error", "invalid_token");
+    return NextResponse.redirect(url, 303);
+  }
+
+  return NextResponse.json({ error }, { status });
+}
 
 export async function GET(request: NextRequest) {
+  const token = request.nextUrl.searchParams.get("token");
+  const appUrl = getCanonicalAppUrl();
+  if (!token) {
+    return NextResponse.redirect(
+      new URL("/auth/sign-up-success?error=missing_token", appUrl),
+    );
+  }
+  const confirmationUrl = new URL("/auth/sign-up-success", appUrl);
+  confirmationUrl.searchParams.set("token", token);
+  return NextResponse.redirect(
+    confirmationUrl,
+  );
+}
+
+async function handleConfirmation(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const token = searchParams.get('token');
+    const token = request.nextUrl.searchParams.get("token");
 
     if (!token) {
-      return NextResponse.json(
-        { error: "Confirmation token is required" },
-        { status: 400 },
+      return confirmationFailure(
+        request,
+        400,
+        "Confirmation token is required",
       );
     }
 
@@ -27,9 +63,10 @@ export async function GET(request: NextRequest) {
     const user = await confirmEmail(token);
 
     if (!user) {
-      return NextResponse.json(
-        { error: "Invalid or expired confirmation token" },
-        { status: 400 },
+      return confirmationFailure(
+        request,
+        400,
+        "Invalid or expired confirmation token",
       );
     }
 
@@ -60,22 +97,17 @@ export async function GET(request: NextRequest) {
     const userAgent = request.headers.get('user-agent') || undefined;
 
     // We need to create a session manually since we don't have the password
-    const { generateJWT } = await import("@/lib/auth/self-hosted");
-    const jwt = await generateJWT(user.id, user.email);
-
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 30);
-
-    await query(
-      `INSERT INTO auth.sessions (user_id, token, expires_at, ip_address, user_agent)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [user.id, jwt, expiresAt, ipAddress, userAgent]
+    const { token: jwt } = await createUserSession(
+      user.id,
+      user.email,
+      ipAddress,
+      userAgent,
     );
 
-    // Create response with redirect
-    // Use APP_URL to avoid 0.0.0.0 in redirect
-    const appUrl = process.env.APP_URL || 'http://localhost:3000';
-    const response = NextResponse.redirect(`${appUrl}/dashboard`);
+    const response = NextResponse.redirect(
+      new URL("/dashboard", getCanonicalAppUrl()),
+      303,
+    );
 
     // Set session cookie
     setSessionCookie(response, jwt);
@@ -84,9 +116,15 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error("[Auth] Email confirmation failed:", error);
 
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Confirmation failed" },
-      { status: 500 },
+    return confirmationFailure(
+      request,
+      500,
+      "Confirmation failed. The link may be expired or already used.",
     );
   }
 }
+
+export const POST = withRateLimit(
+  RATE_LIMITS.EMAIL_VERIFICATION,
+  handleConfirmation,
+);

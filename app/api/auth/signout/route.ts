@@ -6,8 +6,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { signOut } from "@/lib/auth/self-hosted";
 import { getSessionToken, deleteSessionCookie } from "@/lib/auth/middleware";
+import { withCSRFProtection } from "@/lib/csrf.server";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     // Get session token from cookie
     const token = getSessionToken(request);
@@ -18,7 +19,6 @@ export async function POST(request: NextRequest) {
         { status: 400 },
       );
     }
-
     console.log("[Auth] Signing out user");
 
     // Revoke session in database
@@ -41,18 +41,13 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (error) {
     console.error("[Auth] Sign out failed:", error);
-
-    // Even if database operation fails, clear the cookie
     const response = NextResponse.json(
-      {
-        success: true,
-        message: "Signed out successfully",
-      },
-      { status: 200 },
+      { error: "Session revocation failed" },
+      { status: 503 },
     );
-
     deleteSessionCookie(response);
-
     return response;
   }
 }
+
+export const POST = withCSRFProtection(handlePOST);

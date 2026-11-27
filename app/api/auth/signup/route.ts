@@ -4,12 +4,19 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { signUp } from "@/lib/auth/self-hosted";
-import { sendConfirmationEmail } from "@/lib/email/service";
+import {
+  signUp,
+  SignupConflictError,
+} from "@/lib/auth/self-hosted";
+import {
+  sendConfirmationEmail,
+  validateConfirmationEmailConfiguration,
+} from "@/lib/email/service";
 import { z } from "zod";
 import { withRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { SecurityEventType, SecuritySeverity, logSecurityEvent } from "@/lib/security/audit-log";
 import { sanitizeEmail, sanitizeUserInput } from "@/lib/security/sanitize";
+import { validatePasswordStrength } from "@/lib/auth/password-validation";
 
 // Signup validation schema
 const signupSchema = z.object({
@@ -17,9 +24,10 @@ const signupSchema = z.object({
   password: z
     .string()
     .min(8, "Password must be at least 8 characters")
-    .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
-    .regex(/[0-9]/, "Password must contain at least one number")
-    .regex(/[^A-Za-z0-9]/, "Password must contain at least one special character"),
+    .refine(
+      (password) => validatePasswordStrength(password).isValid,
+      "Password must meet the account password requirements",
+    ),
   name: z.string().min(2, "Name must be at least 2 characters"),
   roll_number: z.string().optional(),
   branch: z.string().optional(),
@@ -28,13 +36,26 @@ const signupSchema = z.object({
 
 async function handleSignUp(request: NextRequest) {
   try {
+    const requireConfirmation =
+      process.env.EMAIL_CONFIRMATION_REQUIRED !== "false";
+    if (requireConfirmation) {
+      try {
+        validateConfirmationEmailConfiguration();
+      } catch {
+        return NextResponse.json(
+          { error: "Email confirmation is not configured", retry_available: false },
+          { status: 503 },
+        );
+      }
+    }
+
     // Parse request body
     const body = await request.json();
 
     // Validate inputs
     const validationResult = signupSchema.safeParse(body);
     if (!validationResult.success) {
-      const firstError = validationResult.error.errors[0];
+      const firstError = validationResult.error.issues[0];
       return NextResponse.json(
         { error: firstError.message || "Validation failed" },
         { status: 400 },
@@ -80,19 +101,23 @@ async function handleSignUp(request: NextRequest) {
       message: `New user registered: ${email}`,
     });
 
-    // Send confirmation email
-    try {
-      await sendConfirmationEmail(email, name, confirmation_token);
-      console.log("[Auth] Confirmation email sent to:", email);
-    } catch (emailError) {
-      console.error("[Auth] Failed to send confirmation email:", emailError);
-      // Don't fail signup if email fails - user can still confirm later
+    if (requireConfirmation) {
+      try {
+        await sendConfirmationEmail(email, name, confirmation_token);
+        console.log("[Auth] Confirmation email sent to:", email);
+      } catch (emailError) {
+        console.error("[Auth] Failed to send confirmation email:", emailError);
+        return NextResponse.json(
+          {
+            error: "Account created, but confirmation email could not be sent",
+            retry_available: true,
+          },
+          { status: 503 },
+        );
+      }
     }
 
     // Return success (user must confirm email before signing in)
-    // ALWAYS require confirmation by default (security)
-    const requireConfirmation = process.env.EMAIL_CONFIRMATION_REQUIRED !== 'false';
-
     return NextResponse.json(
       {
         success: true,
@@ -127,15 +152,15 @@ async function handleSignUp(request: NextRequest) {
     });
 
     // Check for duplicate email
-    if (errorMessage.includes('duplicate') || errorMessage.includes('unique')) {
+    if (error instanceof SignupConflictError) {
       return NextResponse.json(
-        { error: "An account with this email already exists" },
+        { error: "Unable to create account with those details" },
         { status: 409 },
       );
     }
 
     return NextResponse.json(
-      { error: errorMessage },
+      { error: "Unable to create account. Please try again." },
       { status: 500 },
     );
   }

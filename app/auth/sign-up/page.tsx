@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/select";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { BookOpen, Loader2, AlertCircle, CheckCircle2, X } from "lucide-react";
 import {
   validatePasswordStrength,
@@ -39,23 +39,6 @@ const BRANCHES = [
   "Data Science",
 ];
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
-
-// Debounce hook
-function useDebounce<T>(value: T, delay: number): T {
-  const [debouncedValue, setDebouncedValue] = useState<T>(value);
-
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedValue(value);
-    }, delay);
-
-    return () => {
-      clearTimeout(handler);
-    };
-  }, [value, delay]);
-
-  return debouncedValue;
-}
 
 export default function SignUpPage() {
   const [formData, setFormData] = useState({
@@ -76,13 +59,7 @@ export default function SignUpPage() {
     password?: string;
     repeatPassword?: string;
   }>({});
-  const [isCheckingEmail, setIsCheckingEmail] = useState(false);
-  const [isCheckingUSN, setIsCheckingUSN] = useState(false);
   const router = useRouter();
-
-  // Debounced values for validation
-  const debouncedEmail = useDebounce(formData.email, 500);
-  const debouncedUSN = useDebounce(formData.rollNumber, 500);
 
   // Password validation effect
   useEffect(() => {
@@ -132,96 +109,6 @@ export default function SignUpPage() {
     }
   }, [formData.password, formData.repeatPassword]);
 
-  // Email validation effect
-  useEffect(() => {
-    if (debouncedEmail && debouncedEmail.includes("@")) {
-      checkEmailExists(debouncedEmail);
-    } else {
-      setFieldErrors((prev) => {
-        const { email, ...rest } = prev;
-        return rest;
-      });
-    }
-  }, [debouncedEmail]);
-
-  // USN validation effect
-  useEffect(() => {
-    if (debouncedUSN && debouncedUSN.trim().length >= 3) {
-      checkUSNExists(debouncedUSN);
-    } else {
-      setFieldErrors((prev) => {
-        const { rollNumber, ...rest } = prev;
-        return rest;
-      });
-    }
-  }, [debouncedUSN]);
-
-  const checkEmailExists = useCallback(async (email: string) => {
-    setIsCheckingEmail(true);
-
-    try {
-      // Check email via API
-      const response = await fetch(`/api/auth/check-email?email=${encodeURIComponent(email.toLowerCase())}`);
-
-      if (!response.ok) {
-        console.error("Error checking email");
-        setIsCheckingEmail(false);
-        return;
-      }
-
-      const result = await response.json();
-
-      if (result.exists) {
-        setFieldErrors((prev) => ({
-          ...prev,
-          email: "This email is already registered",
-        }));
-      } else {
-        setFieldErrors((prev) => {
-          const { email: _, ...rest } = prev;
-          return rest;
-        });
-      }
-    } catch (err) {
-      console.error("Error checking email:", err);
-    } finally {
-      setIsCheckingEmail(false);
-    }
-  }, []);
-
-  const checkUSNExists = useCallback(async (usn: string) => {
-    setIsCheckingUSN(true);
-
-    try {
-      // Check USN via API
-      const response = await fetch(`/api/auth/check-usn?usn=${encodeURIComponent(usn.trim())}`);
-
-      if (!response.ok) {
-        console.error("Error checking USN");
-        setIsCheckingUSN(false);
-        return;
-      }
-
-      const result = await response.json();
-
-      if (result.exists) {
-        setFieldErrors((prev) => ({
-          ...prev,
-          rollNumber: "This USN is already registered",
-        }));
-      } else {
-        setFieldErrors((prev) => {
-          const { rollNumber: _, ...rest } = prev;
-          return rest;
-        });
-      }
-    } catch (err) {
-      console.error("Error checking USN:", err);
-    } finally {
-      setIsCheckingUSN(false);
-    }
-  }, []);
-
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
@@ -261,13 +148,22 @@ export default function SignUpPage() {
           email: formData.email.trim().toLowerCase(),
           password: formData.password,
           name: formData.name.trim(),
-          roll_number: formData.rollNumber.trim() || null,
-          semester: formData.semester ? Number.parseInt(formData.semester) : null,
-          branch: formData.branch || null,
+          roll_number: formData.rollNumber.trim() || undefined,
+          semester: formData.semester
+            ? Number.parseInt(formData.semester, 10)
+            : undefined,
+          branch: formData.branch || undefined,
         }),
       });
 
       const result = await response.json();
+
+      if (response.status === 503 && result.retry_available === true) {
+        router.push(
+          `/auth/sign-up-success?retry=${encodeURIComponent(formData.email.trim())}`,
+        );
+        return;
+      }
 
       if (!response.ok) {
         const error = new Error(result.error || "Sign up failed");
@@ -295,10 +191,7 @@ export default function SignUpPage() {
         console.log("📨 Confirmation email sent to:", formData.email);
         router.push("/auth/sign-up-success");
       } else {
-        // Auto-login if no confirmation required
-        console.log("✅ User already confirmed, redirecting...");
-        router.push("/dashboard");
-        router.refresh();
+        router.push("/auth/login?registered=1");
       }
     } catch (error: unknown) {
       console.error("❌ Sign-up error:", error);
@@ -322,8 +215,6 @@ export default function SignUpPage() {
     formData.password.length >= 8 &&
     formData.password === formData.repeatPassword &&
     Object.keys(fieldErrors).length === 0 &&
-    !isCheckingEmail &&
-    !isCheckingUSN &&
     passwordStrength?.isValid;
 
   return (
@@ -386,13 +277,7 @@ export default function SignUpPage() {
                       }`}
                       autoComplete="email"
                     />
-                    {isCheckingEmail && (
-                      <p className="text-xs text-muted-foreground flex items-center gap-1">
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                        Checking availability...
-                      </p>
-                    )}
-                    {fieldErrors.email && !isCheckingEmail && (
+                    {fieldErrors.email && (
                       <p className="text-xs text-destructive flex items-center gap-1">
                         <AlertCircle className="h-3 w-3" />
                         {fieldErrors.email}
@@ -421,13 +306,7 @@ export default function SignUpPage() {
                       }`}
                       autoComplete="off"
                     />
-                    {isCheckingUSN && (
-                      <p className="text-xs text-muted-foreground flex items-center gap-1">
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                        Checking availability...
-                      </p>
-                    )}
-                    {fieldErrors.rollNumber && !isCheckingUSN && (
+                    {fieldErrors.rollNumber && (
                       <p className="text-xs text-destructive flex items-center gap-1">
                         <AlertCircle className="h-3 w-3" />
                         {fieldErrors.rollNumber}

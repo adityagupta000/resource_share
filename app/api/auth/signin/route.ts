@@ -4,7 +4,12 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { signIn } from "@/lib/auth/self-hosted";
+import {
+  AuthenticationDatabaseError,
+  EmailNotConfirmedError,
+  InvalidCredentialsError,
+  signIn,
+} from "@/lib/auth/self-hosted";
 import { setSessionCookie } from "@/lib/auth/middleware";
 import { loginSchema } from "@/lib/validation";
 import { query } from "@/lib/database/client";
@@ -19,7 +24,7 @@ async function handleSignIn(request: NextRequest) {
     // Validate inputs using schema
     const validationResult = loginSchema.safeParse(body);
     if (!validationResult.success) {
-      const firstError = validationResult.error.errors[0];
+      const firstError = validationResult.error.issues[0];
       return NextResponse.json(
         { error: firstError.message || "Validation failed" },
         { status: 400 },
@@ -35,7 +40,7 @@ async function handleSignIn(request: NextRequest) {
     const userAgent = request.headers.get('user-agent') || undefined;
 
     // Sign in with self-hosted auth
-    const { user, session, token } = await signIn(email, password, ipAddress, userAgent);
+    const { user, token } = await signIn(email, password, ipAddress, userAgent);
 
     console.log("[Auth] Login successful for user:", user.id);
 
@@ -66,20 +71,50 @@ async function handleSignIn(request: NextRequest) {
 
     return response;
   } catch (error) {
-    console.error("[Auth] Login failed:", error);
+    console.error("[Auth] Login failed:", {
+      type: error instanceof Error ? error.name : "UnknownError",
+    });
 
     // Get IP for audit log
     const ipAddress = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || undefined;
 
     // Security audit log - login failed
-    const errorMessage = error instanceof Error ? error.message : "An unexpected error occurred";
-    const email = (await request.json().catch(() => ({}))).email || 'unknown';
+    let email = "unknown";
+    try {
+      const body = await request.clone().json() as { email?: unknown };
+      if (typeof body.email === "string") email = body.email;
+    } catch {}
 
-    await SecurityLog.loginFailed(email, ipAddress, errorMessage);
+    await SecurityLog.loginFailed(
+      email,
+      ipAddress,
+      error instanceof Error ? error.name : "UnknownError",
+    );
 
+    if (error instanceof InvalidCredentialsError) {
+      return NextResponse.json(
+        { error: "Invalid email or password" },
+        { status: 401 },
+      );
+    }
+    if (error instanceof EmailNotConfirmedError) {
+      return NextResponse.json(
+        {
+          error: "Email confirmation required",
+          resend_available: true,
+        },
+        { status: 403 },
+      );
+    }
+    if (error instanceof AuthenticationDatabaseError) {
+      return NextResponse.json(
+        { error: "Authentication service unavailable" },
+        { status: 503 },
+      );
+    }
     return NextResponse.json(
-      { error: errorMessage },
-      { status: errorMessage.includes('Invalid') ? 401 : 500 },
+      { error: "Authentication service unavailable" },
+      { status: 503 },
     );
   }
 }
