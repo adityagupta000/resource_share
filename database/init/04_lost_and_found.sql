@@ -111,31 +111,52 @@ CREATE TABLE IF NOT EXISTS public.lost_items_archive (
 CREATE OR REPLACE FUNCTION archive_expired_items()
 RETURNS INTEGER AS $$
 DECLARE
+  expired_ids UUID[];
   archived_count INTEGER;
 BEGIN
-  -- Move expired items to archive
-  WITH expired_items AS (
-    DELETE FROM lost_items
-    WHERE expires_at < NOW()
-    RETURNING *
-  )
-  INSERT INTO lost_items_archive (
-    id, user_id, title, description, category, location,
-    item_image_url, status, date_lost, reward_offered,
-    created_at, updated_at, claimed_at, expires_at, message_count,
-    archive_reason
-  )
-  SELECT
-    id, user_id, title, description, category, location,
-    item_image_url, status, date_lost, reward_offered,
-    created_at, updated_at, claimed_at, expires_at, message_count,
-    CASE
-      WHEN status = 'claimed' THEN 'claimed_expired'
-      ELSE 'expired'
-    END
-  FROM expired_items;
+  SELECT COALESCE(array_agg(id), ARRAY[]::UUID[])
+  INTO expired_ids
+  FROM (
+    SELECT id
+    FROM lost_items
+    WHERE expires_at IS NOT NULL AND expires_at < NOW()
+    FOR UPDATE
+  ) locked_expired_items;
 
-  GET DIAGNOSTICS archived_count = ROW_COUNT;
+  IF cardinality(expired_ids) = 0 THEN
+    RETURN 0;
+  END IF;
+
+  UPDATE public.file_assets
+  SET status = 'pending_deletion', expires_at = NULL
+  WHERE purpose = 'lost_item'
+    AND status = 'active'
+    AND lost_item_id = ANY(expired_ids);
+
+  WITH deleted AS (
+    DELETE FROM lost_items
+    WHERE id = ANY(expired_ids)
+    RETURNING *
+  ),
+  archived AS (
+    INSERT INTO lost_items_archive (
+      id, user_id, title, description, category, location,
+      item_image_url, status, date_lost, reward_offered,
+      created_at, updated_at, claimed_at, expires_at, message_count,
+      archive_reason
+    )
+    SELECT
+      id, user_id, title, description, category, location,
+      item_image_url, status, date_lost, reward_offered,
+      created_at, updated_at, claimed_at, expires_at, message_count,
+      CASE
+        WHEN status = 'claimed' THEN 'claimed_expired'
+        ELSE 'expired'
+      END
+    FROM deleted
+    RETURNING id
+  )
+  SELECT count(*) INTO archived_count FROM archived;
 
   RAISE NOTICE 'Archived % expired items', archived_count;
   RETURN archived_count;
@@ -171,10 +192,11 @@ DECLARE
   sender_message_count INTEGER;
   item_owner_id UUID;
 BEGIN
-  -- Get the item owner
+  -- Serialize the per-item message count with concurrent inserts.
   SELECT user_id INTO item_owner_id
   FROM lost_items
-  WHERE id = NEW.item_id;
+  WHERE id = NEW.item_id
+  FOR UPDATE;
 
   -- If sender is the owner, allow unlimited messages (for replies)
   IF NEW.sender_id = item_owner_id THEN

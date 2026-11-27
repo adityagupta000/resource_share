@@ -66,14 +66,6 @@ BEGIN
   ON CONFLICT (id) DO UPDATE SET
     last_login = NOW();
   RETURN NEW;
-EXCEPTION
-  WHEN unique_violation THEN
-    -- Log the error but don't fail the auth process
-    RAISE WARNING 'Duplicate email or roll_number for user %: %', NEW.id, SQLERRM;
-    RETURN NEW;
-  WHEN OTHERS THEN
-    RAISE WARNING 'Error creating profile for user %: %', NEW.id, SQLERRM;
-    RETURN NEW;
 END;
 $$;
 
