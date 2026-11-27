@@ -152,16 +152,8 @@ export class ErrorBoundary extends Component<Props, State> {
         </div>
       );
     }
-
     return this.props.children;
   }
-}
-
-/**
- * Async Error Boundary for handling async errors in Server Components
- */
-export function AsyncErrorBoundary({ children }: { children: ReactNode }) {
-  return <ErrorBoundary>{children}</ErrorBoundary>;
 }
 
 /**
@@ -200,39 +192,6 @@ export function PageErrorBoundary({ children }: { children: ReactNode }) {
               </Button>
             </CardContent>
           </Card>
-        </div>
-      }
-    >
-      {children}
-    </ErrorBoundary>
-  );
-}
-
-/**
- * Small component-level error boundary
- */
-export function ComponentErrorBoundary({
-  children,
-  componentName = "Component",
-}: {
-  children: ReactNode;
-  componentName?: string;
-}) {
-  return (
-    <ErrorBoundary
-      fallback={
-        <div className="rounded-lg border border-destructive/50 bg-destructive/5 p-4">
-          <div className="flex items-start gap-3">
-            <AlertCircle className="h-5 w-5 text-destructive mt-0.5" />
-            <div>
-              <p className="font-semibold text-destructive">
-                {componentName} Error
-              </p>
-              <p className="text-sm text-muted-foreground mt-1">
-                This component failed to load. Please try refreshing the page.
-              </p>
-            </div>
-          </div>
         </div>
       }
     >

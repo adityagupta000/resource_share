@@ -2,7 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { AlertCircle, Clock } from "lucide-react"
 import type { Assignment } from "@/lib/types"
-import { differenceInDays, format } from "date-fns"
+import { differenceInCalendarDays, format, isBefore, isToday, isTomorrow, startOfToday } from "date-fns"
 
 interface UpcomingDeadlinesProps {
   assignments: Assignment[]
@@ -26,10 +26,11 @@ export function UpcomingDeadlines({ assignments }: UpcomingDeadlinesProps) {
   }
 
   const getDaysRemaining = (dueDate: string) => {
-    const days = differenceInDays(new Date(dueDate), new Date())
-    if (days < 0) return "Overdue"
-    if (days === 0) return "Due today"
-    if (days === 1) return "Due tomorrow"
+    const date = new Date(dueDate)
+    if (isBefore(date, startOfToday())) return "Overdue"
+    if (isToday(date)) return "Due today"
+    if (isTomorrow(date)) return "Due tomorrow"
+    const days = differenceInCalendarDays(date, new Date())
     return `${days} days left`
   }
 

@@ -8,7 +8,7 @@ import { DashboardSkeleton } from "@/components/skeletons/dashboard-skeleton";
 import { Suspense } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { TrendingUp, BookOpen, Calendar, Target, Zap } from "lucide-react";
+import { TrendingUp, BookOpen, Calendar, Target } from "lucide-react";
 
 export const revalidate = 60;
 
@@ -28,7 +28,7 @@ async function DashboardContent() {
   const [resourcesCountResult, assignmentsCountResult, pendingAssignmentsResult, completedAssignmentsResult] = await Promise.all([
     query("SELECT COUNT(*) as count FROM resources WHERE uploaded_by = $1", [user.id]),
     query("SELECT COUNT(*) as count FROM assignments WHERE user_id = $1", [user.id]),
-    query("SELECT COUNT(*) as count FROM assignments WHERE user_id = $1 AND status = 'pending'", [user.id]),
+    query("SELECT COUNT(*) as count FROM assignments WHERE user_id = $1 AND status <> 'completed'", [user.id]),
     query("SELECT COUNT(*) as count FROM assignments WHERE user_id = $1 AND status = 'completed'", [user.id]),
   ]);
 
@@ -40,13 +40,17 @@ async function DashboardContent() {
   };
 
   // Fetch recent resources and assignments
-  const [resourcesResult, assignmentsResult] = await Promise.all([
+  const [resourcesResult, assignmentsResult, recentAssignmentsResult] = await Promise.all([
     query(
       "SELECT * FROM resources WHERE uploaded_by = $1 ORDER BY created_at DESC LIMIT 5",
       [user.id]
     ),
     query(
-      "SELECT * FROM assignments WHERE user_id = $1 ORDER BY due_date ASC LIMIT 5",
+      "SELECT * FROM assignments WHERE user_id = $1 AND status <> 'completed' ORDER BY due_date ASC, id ASC LIMIT 5",
+      [user.id]
+    ),
+    query(
+      "SELECT * FROM assignments WHERE user_id = $1 ORDER BY created_at DESC, id ASC LIMIT 5",
       [user.id]
     ),
   ]);
@@ -104,7 +108,7 @@ async function DashboardContent() {
             </div>
             <RecentActivity
               resources={resources || []}
-              assignments={assignments || []}
+              assignments={recentAssignmentsResult.rows}
             />
           </div>
 
@@ -147,11 +151,10 @@ async function DashboardContent() {
                     Completion Rate
                   </p>
                   <Badge variant="secondary" className="text-xs shrink-0">
-                    {stats.completedAssignments + stats.pendingAssignments > 0
+                    {stats.totalAssignments > 0
                       ? Math.round(
                           (stats.completedAssignments /
-                            (stats.completedAssignments +
-                              stats.pendingAssignments)) *
+                            stats.totalAssignments) *
                             100,
                         )
                       : 0}
@@ -163,12 +166,11 @@ async function DashboardContent() {
                     className="h-full bg-linear-to-r from-primary to-primary/60 transition-all"
                     style={{
                       width: `${
-                        stats.completedAssignments + stats.pendingAssignments >
+                        stats.totalAssignments >
                         0
                           ? Math.round(
                               (stats.completedAssignments /
-                                (stats.completedAssignments +
-                                  stats.pendingAssignments)) *
+                                stats.totalAssignments) *
                                 100,
                             )
                           : 0
@@ -189,7 +191,7 @@ async function DashboardContent() {
                 </div>
                 <div className="space-y-1">
                   <p className="text-xs text-muted-foreground font-mono">
-                    In Progress
+                    Open Assignments
                   </p>
                   <p className="text-xl sm:text-2xl font-bold text-chart-4">
                     {stats.pendingAssignments}

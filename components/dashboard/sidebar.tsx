@@ -6,7 +6,6 @@ import { useTheme } from "next-themes";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import {
-  BookOpen,
   LayoutDashboard,
   FileText,
   CheckSquare,
@@ -207,6 +206,7 @@ export function Sidebar({ profile }: SidebarProps) {
         size="icon"
         className="fixed left-2 top-1/2 -translate-y-1/2 z-50 rounded-xl bg-background/95 hover:bg-accent border-2 border-border/50 shadow-lg md:hidden transition-all backdrop-blur-sm hover:shadow-xl"
         onClick={() => setMobileOpen(!mobileOpen)}
+        aria-label={mobileOpen ? "Close menu" : "Open menu"}
         title={mobileOpen ? "Close menu" : "Open menu"}
       >
         <ChevronRight
