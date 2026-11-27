@@ -124,7 +124,7 @@ describe("UAT: Resource Upload", () => {
       title: "Data Structures Notes - Unit 3",
       category: "notes",
       subject: "Data Structures",
-      file_url: "https://bucket.supabase.co/resources/file.pdf",
+      file_url: "/api/files/00000000-0000-4000-8000-000000000001",
       file_name: "ds-unit3-notes.pdf",
       file_size: 2048000,
       file_type: "application/pdf",

@@ -9,18 +9,12 @@
  * Phase 10: CSRF token fix for claim form
  * Phase 11: Self-claim prevention
  */
-import { validateUUID, AuthorizationError } from "@/lib/authorization";
+import { validateUUID } from "@/lib/authorization";
 import {
   sanitizeSearchQuery,
   sanitizeFileName,
-  escapeLikePattern,
   isValidInternalRedirect,
 } from "@/lib/sanitize";
-import {
-  validateFileType,
-  validateFileSize,
-  scanForMaliciousContent,
-} from "@/lib/file-validation";
 import { RateLimiter } from "@/lib/rate-limit";
 
 // ============================================
@@ -41,18 +35,6 @@ describe("Regression: HTML/Accessibility Fixes", () => {
     const name = sanitizeFileName('<img src="">test.pdf');
     expect(name).not.toContain("<img");
     expect(name).not.toContain("src=");
-  });
-});
-
-// ============================================
-// Regression: Phase 6 - AlertDialog aria-describedby
-// ============================================
-describe("Regression: AlertDialog aria-describedby", () => {
-  it("DeleteConfirmationDialog has AlertDialogDescription (tested in component tests)", () => {
-    // This is validated by the component test: tests/components/delete-confirmation-dialog.test.tsx
-    // The regression was: Radix AlertDialog fired warning when AlertDialogDescription was missing
-    // Ensuring the component file includes AlertDialogDescription content
-    expect(true).toBe(true); // Placeholder - actual validation in component test
   });
 });
 
@@ -79,23 +61,34 @@ describe("Regression: PDF Canvas Concurrency", () => {
 // Regression: Phase 8 - Token in httpOnly cookies NOT localStorage
 // ============================================
 describe("Regression: Token Security (httpOnly cookies)", () => {
-  it("should never store tokens in localStorage (conceptual check)", () => {
-    // The bug: auth tokens were stored in localStorage, accessible to XSS
-    // Fix: moved to httpOnly cookies managed by Supabase server-side
-    // This validates that no code path in the CSRF module uses localStorage
-    const csrfModule = require("@/lib/csrf");
-    const csrfSource = csrfModule.toString ? csrfModule.toString() : "";
+  it("fetchWithCSRF uses the CSRF cookie and same-origin credentials", async () => {
+    Object.defineProperty(document, "cookie", {
+      writable: true,
+      value: "csrf_token_value=same-origin-csrf-token",
+    });
 
-    // The CSRF module should use cookies, not localStorage
-    expect(typeof csrfModule.getCSRFTokenFromCookie).toBe("function");
-    expect(typeof csrfModule.fetchWithCSRF).toBe("function");
-  });
+    jest.resetModules();
+    const { fetchWithCSRF } = require("@/lib/csrf");
+    const mockFetch = jest.fn().mockResolvedValue({ ok: true });
+    const localStorageWrite = jest.spyOn(Storage.prototype, "setItem");
+    global.fetch = mockFetch;
 
-  it("fetchWithCSRF should include credentials for cookie-based auth", () => {
-    // Verify the function exists and is configured for cookies
-    const { CSRF_CONFIG } = require("@/lib/csrf");
-    expect(CSRF_CONFIG.TOKEN_VALUE_NAME).toBeDefined();
-    expect(CSRF_CONFIG.HEADER_NAME).toBeDefined();
+    try {
+      await fetchWithCSRF("/api/claims", {
+        method: "POST",
+        body: JSON.stringify({ claim_description: "fixture" }),
+      });
+
+      const [url, options] = mockFetch.mock.calls[0];
+      expect(url).toBe("/api/claims");
+      expect(options.credentials).toBe("same-origin");
+      expect(options.headers.get("x-csrf-token")).toBe(
+        "same-origin-csrf-token",
+      );
+      expect(localStorageWrite).not.toHaveBeenCalled();
+    } finally {
+      localStorageWrite.mockRestore();
+    }
   });
 });
 

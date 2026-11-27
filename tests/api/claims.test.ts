@@ -1,30 +1,29 @@
-/**
- * API Tests: Claims endpoint
- * Tests for /api/claims route with CSRF, rate limiting, ownership checks
- */
+/** @jest-environment node */
+
 import { NextRequest } from "next/server";
 
-// Mock all dependencies BEFORE importing the route
-const mockGetUser = jest.fn();
-const mockFrom = jest.fn();
-const mockRateLimit = jest.fn();
-const mockCSRFValidation = jest.fn();
+const mockRequireAuth = jest.fn();
+const mockTransaction = jest.fn();
+const mockWithRateLimit = jest.fn();
+const mockWithAuthenticatedRateLimit = jest.fn();
 
-jest.mock("@/lib/supabase/server", () => ({
-  createClient: jest.fn(() => ({
-    auth: { getUser: mockGetUser },
-    from: mockFrom,
-  })),
+jest.mock("@/lib/auth/middleware", () => ({
+  requireAuth: (...args: unknown[]) => mockRequireAuth(...args),
+  UnauthorizedError: class UnauthorizedError extends Error {},
+}));
+
+jest.mock("@/lib/database/client", () => ({
+  transaction: (...args: unknown[]) => mockTransaction(...args),
 }));
 
 jest.mock("@/lib/api-utils", () => ({
-  withAuth: jest.fn(),
-  withRateLimit: mockRateLimit,
+  withRateLimit: (...args: unknown[]) => mockWithRateLimit(...args),
+  withAuthenticatedRateLimit: (...args: unknown[]) =>
+    mockWithAuthenticatedRateLimit(...args),
 }));
 
 jest.mock("@/lib/csrf.server", () => ({
-  withCSRFProtection: (handler: Function) => handler,
-  validateCSRFToken: mockCSRFValidation,
+  withCSRFProtection: (handler: unknown) => handler,
 }));
 
 jest.mock("next/cache", () => ({
@@ -32,181 +31,208 @@ jest.mock("next/cache", () => ({
 }));
 
 jest.mock("@/lib/cache", () => ({
-  CACHE_TAGS: {
-    LOST_ITEMS: "lost_items",
-    CLAIMS: "claims",
-  },
+  CACHE_TAGS: { LOST_ITEMS: "lost_items", CLAIMS: "claims" },
 }));
 
-describe("Claims API", () => {
+function request(body: unknown): NextRequest {
+  return new NextRequest("http://localhost/api/claims", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+function decisionRequest(action: "approve" | "reject"): NextRequest {
+  return new NextRequest("http://localhost/api/claims/claim-1", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action }),
+  });
+}
+
+describe("transactional claims API", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockRateLimit.mockResolvedValue({ success: true });
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-123" } },
+    mockRequireAuth.mockResolvedValue({
+      id: "00000000-0000-4000-8000-000000000001",
+      email: "claimant@example.test",
+    });
+    mockWithRateLimit.mockResolvedValue({ success: true });
+    mockWithAuthenticatedRateLimit.mockResolvedValue({
+      success: true,
+      userId: "00000000-0000-4000-8000-000000000001",
     });
   });
 
-  describe("POST /api/claims", () => {
-    it("should reject unauthenticated requests (401)", async () => {
-      mockGetUser.mockResolvedValue({ data: { user: null } });
-      mockRateLimit.mockResolvedValue({ success: true });
+  it("rejects missing fields before opening a transaction", async () => {
+    const { POST } = await import("@/app/api/claims/route");
+    const response = await POST(request({ item_id: "item-1" }));
+    expect(response.status).toBe(400);
+    expect(mockTransaction).not.toHaveBeenCalled();
+  });
 
-      const { POST } = await import("@/app/api/claims/route");
-      const request = new NextRequest("http://localhost:3000/api/claims", {
-        method: "POST",
-        body: JSON.stringify({
-          item_id: "item-123",
-          claim_description: "My item details",
-        }),
-      });
+  it("rejects claiming an owned item", async () => {
+    mockTransaction.mockImplementation(async (callback) =>
+      callback({
+        query: jest
+          .fn()
+          .mockResolvedValueOnce({
+            rows: [{ user_id: "00000000-0000-4000-8000-000000000001" }],
+          }),
+      }),
+    );
+    const { POST } = await import("@/app/api/claims/route");
+    const response = await POST(
+      request({
+        item_id: "00000000-0000-4000-8000-000000000002",
+        claim_description: "blue backpack",
+      }),
+    );
+    expect(response.status).toBe(403);
+  });
 
-      const response = await POST(request);
-      expect(response.status).toBe(401);
-    });
-
-    it("should reject rate-limited requests (429)", async () => {
-      mockRateLimit.mockResolvedValue({
-        success: false,
-        response: new Response(JSON.stringify({ error: "Too many requests" }), {
-          status: 429,
-        }),
-      });
-
-      const { POST } = await import("@/app/api/claims/route");
-      const request = new NextRequest("http://localhost:3000/api/claims", {
-        method: "POST",
-        body: JSON.stringify({
-          item_id: "item-123",
-          claim_description: "My item details",
-        }),
-      });
-
-      const response = await POST(request);
-      expect(response.status).toBe(429);
-    });
-
-    it("should reject missing required fields (400)", async () => {
-      const { POST } = await import("@/app/api/claims/route");
-      const request = new NextRequest("http://localhost:3000/api/claims", {
-        method: "POST",
-        body: JSON.stringify({ item_id: "item-123" }),
-        headers: { "Content-Type": "application/json" },
-      });
-
-      const response = await POST(request);
-      expect(response.status).toBe(400);
-    });
-
-    it("should reject empty claim description (400)", async () => {
-      const { POST } = await import("@/app/api/claims/route");
-      const request = new NextRequest("http://localhost:3000/api/claims", {
-        method: "POST",
-        body: JSON.stringify({
-          item_id: "item-123",
-          claim_description: "   ",
-        }),
-        headers: { "Content-Type": "application/json" },
-      });
-
-      const response = await POST(request);
-      expect(response.status).toBe(400);
-    });
-
-    it("should reject claiming own item (403)", async () => {
-      // User owns this item
-      const selectChain = {
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({
-          data: { user_id: "user-123" },
-          error: null,
-        }),
-      };
-      mockFrom.mockReturnValue(selectChain);
-
-      const { POST } = await import("@/app/api/claims/route");
-      const request = new NextRequest("http://localhost:3000/api/claims", {
-        method: "POST",
-        body: JSON.stringify({
-          item_id: "item-123",
-          claim_description: "This is my lost item with my keys",
-        }),
-        headers: { "Content-Type": "application/json" },
-      });
-
-      const response = await POST(request);
-      expect(response.status).toBe(403);
-      const body = await response.json();
-      expect(body.error).toContain("cannot claim your own item");
-    });
-
-    it("should reject when item not found (404)", async () => {
-      const selectChain = {
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({
-          data: null,
-          error: { message: "Not found" },
-        }),
-      };
-      mockFrom.mockReturnValue(selectChain);
-
-      const { POST } = await import("@/app/api/claims/route");
-      const request = new NextRequest("http://localhost:3000/api/claims", {
-        method: "POST",
-        body: JSON.stringify({
-          item_id: "nonexistent-id",
-          claim_description: "This is my lost item with details",
-        }),
-        headers: { "Content-Type": "application/json" },
-      });
-
-      const response = await POST(request);
-      expect(response.status).toBe(404);
-    });
-
-    it("should create claim successfully (201)", async () => {
-      // First call: get item (different owner)
-      const selectChain = {
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValueOnce({
-          data: { user_id: "different-user" },
-          error: null,
-        }),
-      };
-      // Second call: insert claim
-      const insertChain = {
-        select: jest.fn().mockReturnThis(),
-        insert: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({
-          data: {
-            id: "claim-1",
-            item_id: "item-123",
-            claimer_id: "user-123",
-            claim_status: "pending",
+  it("creates one claim and opening message in the transaction", async () => {
+    const clientQuery = jest
+      .fn()
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            user_id: "00000000-0000-4000-8000-000000000003",
+            status: "lost",
+            expires_at: null,
           },
-          error: null,
-        }),
-      };
-      mockFrom
-        .mockReturnValueOnce(selectChain)
-        .mockReturnValueOnce(insertChain);
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({
+        rows: [{ id: "claim-1", claim_status: "pending" }],
+      })
+      .mockResolvedValueOnce({ rows: [{ id: "message-1" }] });
+    mockTransaction.mockImplementation(async (callback) =>
+      callback({ query: clientQuery }),
+    );
 
-      const { POST } = await import("@/app/api/claims/route");
-      const request = new NextRequest("http://localhost:3000/api/claims", {
-        method: "POST",
-        body: JSON.stringify({
-          item_id: "item-123",
-          claim_description: "This is my backpack with identifying details",
-        }),
-        headers: { "Content-Type": "application/json" },
+    const { POST } = await import("@/app/api/claims/route");
+    const response = await POST(
+      request({
+        item_id: "00000000-0000-4000-8000-000000000002",
+        claim_description: "blue backpack",
+      }),
+    );
+    expect(response.status).toBe(201);
+    expect(clientQuery).toHaveBeenCalledTimes(4);
+  });
+
+  it("returns an identical retry as 200", async () => {
+    const clientQuery = jest
+      .fn()
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            user_id: "00000000-0000-4000-8000-000000000003",
+            status: "lost",
+            expires_at: null,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ id: "claim-1", claim_description: "blue backpack" }],
       });
+    mockTransaction.mockImplementation(async (callback) =>
+      callback({ query: clientQuery }),
+    );
 
-      const response = await POST(request);
-      expect(response.status).toBe(201);
+    const { POST } = await import("@/app/api/claims/route");
+    const response = await POST(
+      request({
+        item_id: "00000000-0000-4000-8000-000000000002",
+        claim_description: "blue backpack",
+      }),
+    );
+    expect(response.status).toBe(200);
+  });
+
+  it("rejects new claims for an already claimed item", async () => {
+    const clientQuery = jest
+      .fn()
+      .mockResolvedValueOnce({
+        rows: [{ user_id: "00000000-0000-4000-8000-000000000003", status: "claimed" }],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+    mockTransaction.mockImplementation(async (callback) =>
+      callback({ query: clientQuery }),
+    );
+
+    const { POST } = await import("@/app/api/claims/route");
+    const response = await POST(
+      request({
+        item_id: "00000000-0000-4000-8000-000000000002",
+        claim_description: "blue backpack",
+      }),
+    );
+
+    expect(response.status).toBe(409);
+    expect(clientQuery).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns an identical decision retry without writing another notification", async () => {
+    const approvedClaim = {
+      id: "claim-1",
+      item_id: "item-1",
+      claimer_id: "claimant-1",
+      claim_status: "approved",
+    };
+    const clientQuery = jest
+      .fn()
+      .mockResolvedValueOnce({ rows: [{ item_id: "item-1" }] })
+      .mockResolvedValueOnce({
+        rows: [{
+          id: "item-1",
+          user_id: "00000000-0000-4000-8000-000000000001",
+          status: "claimed",
+          expired: false,
+        }],
+      })
+      .mockResolvedValueOnce({ rows: [approvedClaim] });
+    mockTransaction.mockImplementation(async (callback) =>
+      callback({ query: clientQuery }),
+    );
+
+    const { PATCH } = await import("@/app/api/claims/[id]/route");
+    const response = await PATCH(decisionRequest("approve"), {
+      params: Promise.resolve({ id: "claim-1" }),
     });
+
+    expect(response.status).toBe(200);
+    expect(clientQuery).toHaveBeenCalledTimes(3);
+    await expect(response.json()).resolves.toMatchObject(approvedClaim);
+  });
+
+  it("does not change an expired item's pending claim", async () => {
+    const clientQuery = jest
+      .fn()
+      .mockResolvedValueOnce({ rows: [{ item_id: "item-1" }] })
+      .mockResolvedValueOnce({
+        rows: [{
+          id: "item-1",
+          user_id: "00000000-0000-4000-8000-000000000001",
+          status: "lost",
+          expired: true,
+        }],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ id: "claim-1", item_id: "item-1", claim_status: "pending" }],
+      });
+    mockTransaction.mockImplementation(async (callback) =>
+      callback({ query: clientQuery }),
+    );
+
+    const { PATCH } = await import("@/app/api/claims/[id]/route");
+    const response = await PATCH(decisionRequest("reject"), {
+      params: Promise.resolve({ id: "claim-1" }),
+    });
+
+    expect(response.status).toBe(409);
+    expect(clientQuery).toHaveBeenCalledTimes(3);
   });
 });

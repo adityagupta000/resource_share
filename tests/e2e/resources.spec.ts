@@ -1,168 +1,314 @@
-import { test, expect } from "@playwright/test";
+import { randomUUID } from "crypto";
+import { expect, test, type BrowserContext } from "@playwright/test";
+import type { Pool } from "pg";
+import {
+  appBaseURL,
+  createOwnerPool,
+  createUserContext,
+  createUsers,
+  deleteUsers,
+  phase08Enabled,
+  type Phase08User,
+} from "./phase08-fixture";
 
-test.describe("Resource Management", () => {
-  test.beforeEach(async ({ page }) => {
-    // Login before each test
-    await page.goto("/auth/login");
-    await page.fill('input[type="email"]', "e2e-test@example.com");
-    await page.fill('input[type="password"]', "TestPass123!");
-    await page.click('button[type="submit"]');
-    await page.waitForURL("**/dashboard");
+test.describe("Phase 08 resources and admin actions", () => {
+  test.describe.configure({ mode: "serial" });
+  test.skip(
+    !phase08Enabled,
+    "Requires the isolated Phase 08 PostgreSQL and production app fixture",
+  );
+
+  let pool: Pool;
+  let users: Phase08User[] = [];
+  let student: Phase08User;
+  let uploader: Phase08User;
+  let admin: Phase08User;
+  let studentContext: BrowserContext;
+  let uploaderContext: BrowserContext;
+  let adminContext: BrowserContext;
+  let ratedResourceId = "";
+  let adminResourceId = "";
+  let lostItemId = "";
+  let adminResourceTitle = "";
+  let adminLostItemTitle = "";
+  let ratedResourceTitle = "";
+
+  test.beforeAll(async ({ browser }) => {
+    pool = createOwnerPool();
+    users = await createUsers(pool, ["student", "student", "admin"]);
+    [student, uploader, admin] = users;
+    studentContext = await createUserContext(browser, student);
+    uploaderContext = await createUserContext(browser, uploader);
+    adminContext = await createUserContext(browser, admin);
+
+    const resource = async (title: string) => {
+      const result = await pool.query(
+        `INSERT INTO public.resources
+         (title, description, category, subject, file_url, file_name,
+          file_size, file_type, uploaded_by, verified)
+         VALUES ($1, $2, 'notes', 'Phase 08', 'https://example.test/demo.txt',
+                 'demo.txt', 10, 'text/plain', $3, false)
+         RETURNING id`,
+        [title, "Synthetic resource for Phase 08 browser coverage.", uploader.id],
+      );
+      return result.rows[0].id as string;
+    };
+
+    ratedResourceTitle = `Phase 08 rate ${randomUUID()}`;
+    ratedResourceId = await resource(ratedResourceTitle);
+    adminResourceTitle = `Phase 08 admin resource ${randomUUID()}`;
+    adminResourceId = await resource(adminResourceTitle);
+    adminLostItemTitle = `Phase 08 admin lost item ${randomUUID()}`;
+    const lostItem = await pool.query(
+      `INSERT INTO public.lost_items
+       (user_id, title, description, category, location, status)
+       VALUES ($1, $2, 'Synthetic lost item for admin action verification.',
+               'other', 'Test campus', 'lost')
+       RETURNING id`,
+      [uploader.id, adminLostItemTitle],
+    );
+    lostItemId = lostItem.rows[0].id as string;
   });
 
-  test("user can view resources list", async ({ page }) => {
-    await page.goto("/resources");
-
-    // Wait for resources to load
-    await page.waitForLoadState("networkidle");
-
-    // Check if resource list is displayed
-    const resourceItems = page.locator('[data-testid="resource-item"]');
-    await expect(resourceItems.first()).toBeVisible({ timeout: 5000 });
+  test.afterAll(async () => {
+    await studentContext?.close();
+    await uploaderContext?.close();
+    await adminContext?.close();
+    if (pool) {
+      try {
+        await deleteUsers(pool, users);
+      } finally {
+        await pool.end();
+      }
+    }
   });
 
-  test("user can search resources", async ({ page }) => {
-    await page.goto("/resources");
+  test("creates and edits a rating while preserving its original timestamp", async () => {
+    const page = await studentContext.newPage();
+    const comment = `Phase 08 rating ${Date.now()}`;
+    try {
+      await page.goto(`${appBaseURL}/resources/${ratedResourceId}`);
+      await expect(page).toHaveTitle(`${ratedResourceTitle} | CampusConnect`);
+      await page.getByRole("tab", { name: /Reviews/ }).click();
+      await page.getByRole("button", { name: "4 stars" }).click();
+      await page.getByPlaceholder("Write a review (optional)...").fill(comment);
+      await page.getByRole("button", { name: "Submit Review" }).click();
 
-    // Search for a resource
-    await page.fill('input[placeholder*="Search"]', "notes");
-
-    // Wait for search results
-    await page.waitForLoadState("networkidle");
-
-    // Should display filtered results
-    const resourceItems = page.locator('[data-testid="resource-item"]');
-    await expect(resourceItems.first()).toBeVisible({ timeout: 5000 });
-  });
-
-  test("user can filter resources by category", async ({ page }) => {
-    await page.goto("/resources");
-
-    // Click category filter
-    await page.click('button:has-text("Category")');
-
-    // Select category
-    await page.click('label:has-text("Notes")');
-
-    // Wait for filtered results
-    await page.waitForLoadState("networkidle");
-
-    // Verify resources are showing
-    const resourceItems = page.locator('[data-testid="resource-item"]');
-    await expect(resourceItems.first()).toBeVisible({ timeout: 5000 });
-  });
-
-  test("user can filter resources by semester", async ({ page }) => {
-    await page.goto("/resources");
-
-    // Click semester filter
-    await page.click('select[name="semester"]');
-    await page.click('option[value="4"]');
-
-    // Wait for filtered results
-    await page.waitForLoadState("networkidle");
-
-    // Verify resources are showing
-    const resourceItems = page.locator('[data-testid="resource-item"]');
-    await expect(resourceItems.first()).toBeVisible({ timeout: 5000 });
-  });
-
-  test("user can view resource details", async ({ page }) => {
-    await page.goto("/resources");
-
-    // Wait for resources to load
-    await page.waitForLoadState("networkidle");
-
-    // Click first resource
-    await page.click('[data-testid="resource-item"]');
-
-    // Should navigate to resource detail page
-    await page.waitForURL("**/resources/*");
-
-    // Check if details are displayed
-    await expect(page.locator("text=/Download|Rate|Share/i")).toBeVisible({
-      timeout: 5000,
-    });
-  });
-
-  test("user can download resource", async ({ page }) => {
-    await page.goto("/resources");
-    await page.waitForLoadState("networkidle");
-
-    // Click first resource
-    await page.click('[data-testid="resource-item"]');
-    await page.waitForURL("**/resources/*");
-
-    // Handle download
-    const downloadPromise = page.waitForEvent("download");
-    await page.click('button:has-text("Download")');
-    const download = await downloadPromise;
-
-    // Verify download started
-    expect(download).toBeTruthy();
-  });
-
-  test("user can rate a resource", async ({ page }) => {
-    await page.goto("/resources");
-    await page.waitForLoadState("networkidle");
-
-    // Click first resource
-    await page.click('[data-testid="resource-item"]');
-    await page.waitForURL("**/resources/*");
-
-    // Click 5-star rating
-    await page.click('[data-testid="star-rating-5"]');
-
-    // Verify rating was saved
-    const successMessage = page.locator("text=/rated|thanks|saved/i");
-    await expect(successMessage).toBeVisible({ timeout: 5000 });
-  });
-
-  test("user can upload resource", async ({ page }) => {
-    await page.goto("/resources/upload");
-
-    // Fill form
-    await page.fill('input[name="title"]', `Test Resource ${Date.now()}`);
-    await page.fill('textarea[name="description"]', "This is a test resource");
-
-    // Select category
-    await page.click('select[name="category"]');
-    await page.click('option[value="notes"]');
-
-    // Select semester and branch
-    await page.click('select[name="semester"]');
-    await page.click('option[value="4"]');
-
-    await page.click('select[name="branch"]');
-    await page.click('option[value="CSE"]');
-
-    // Upload file
-    const filePath = "./tests/fixtures/sample.pdf";
-    await page.locator('input[type="file"]').setInputFiles(filePath);
-
-    // Submit form
-    await page.click('button[type="submit"]');
-
-    // Should show success message
-    const successMessage = page.locator("text=/uploaded|success/i");
-    await expect(successMessage).toBeVisible({ timeout: 10000 });
-  });
-
-  test("user can pagination through resources", async ({ page }) => {
-    await page.goto("/resources");
-    await page.waitForLoadState("networkidle");
-
-    // Check if pagination exists
-    const nextButton = page.locator('button:has-text("Next")');
-
-    if (await nextButton.isVisible()) {
-      await nextButton.click();
-      await page.waitForLoadState("networkidle");
-
-      // Verify new page loaded
       await expect(
-        page.locator('[data-testid="resource-item"]').first(),
-      ).toBeVisible({ timeout: 5000 });
+        page.getByRole("button", { name: "Update Review" }),
+      ).toBeVisible();
+      const created = await pool.query(
+        `SELECT id, rating, comment, created_at
+         FROM public.ratings WHERE resource_id = $1 AND user_id = $2`,
+        [ratedResourceId, student.id],
+      );
+      expect(created.rowCount).toBe(1);
+      expect(created.rows[0].rating).toBe(4);
+      expect(created.rows[0].comment).toBe(comment);
+      const ratingId = created.rows[0].id as string;
+      const createdAt = created.rows[0].created_at as Date;
+
+      await page.getByRole("button", { name: "5 stars" }).click();
+      await page
+        .getByPlaceholder("Write a review (optional)...")
+        .fill(`${comment} updated`);
+      await page.getByRole("button", { name: "Update Review" }).click();
+      await expect(
+        page.getByRole("button", { name: "Update Review" }),
+      ).toBeVisible();
+      const updated = await pool.query(
+        `SELECT rating, comment, created_at FROM public.ratings WHERE id = $1`,
+        [ratingId],
+      );
+      expect(updated.rows[0].rating).toBe(5);
+      expect(updated.rows[0].comment).toBe(`${comment} updated`);
+      expect(updated.rows[0].created_at.getTime()).toBe(createdAt.getTime());
+
+      const uploaderCookies = await uploaderContext.cookies();
+      const csrfToken = uploaderCookies.find(
+        (cookie) => cookie.name === "csrf_token",
+      )?.value;
+      if (!csrfToken) {
+        throw new Error("Phase 08 uploader context has no CSRF cookie.");
+      }
+      const deniedUpdate = await uploaderContext.request.patch(
+        `${appBaseURL}/api/resources/${ratedResourceId}/ratings`,
+        {
+          headers: { "x-csrf-token": csrfToken },
+          data: {
+            rating: 1,
+            comment: "Unauthorized rating change",
+            ratingId,
+          },
+        },
+      );
+      expect(deniedUpdate.status()).toBe(404);
+      const unchanged = await pool.query(
+        "SELECT rating, comment FROM public.ratings WHERE id = $1",
+        [ratingId],
+      );
+      expect(unchanged.rows[0]).toEqual({
+        rating: 5,
+        comment: `${comment} updated`,
+      });
+
+      const aggregate = await pool.query(
+        "SELECT average_rating, rating_count FROM public.resources WHERE id = $1",
+        [ratedResourceId],
+      );
+      expect(Number(aggregate.rows[0].average_rating)).toBe(5);
+      expect(aggregate.rows[0].rating_count).toBe(1);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test("denies a student from changing or deleting another user's resource", async () => {
+    const cookies = await studentContext.cookies();
+    const csrfToken = cookies.find((cookie) => cookie.name === "csrf_token")?.value;
+    if (!csrfToken) {
+      throw new Error("Phase 08 test context has no CSRF cookie.");
+    }
+
+    const update = await studentContext.request.patch(
+      `${appBaseURL}/api/resources/${adminResourceId}`,
+      {
+        headers: { "x-csrf-token": csrfToken },
+        data: { verified: true, title: "Unauthorized edit" },
+      },
+    );
+    expect(update.status()).toBe(404);
+
+    const deletion = await studentContext.request.delete(
+      `${appBaseURL}/api/resources/${adminResourceId}`,
+      { headers: { "x-csrf-token": csrfToken } },
+    );
+    expect(deletion.status()).toBe(404);
+    const unchanged = await pool.query(
+      "SELECT title, verified FROM public.resources WHERE id = $1",
+      [adminResourceId],
+    );
+    expect(unchanged.rows[0]).toEqual({
+      title: adminResourceTitle,
+      verified: false,
+    });
+
+    const lostDeletion = await studentContext.request.delete(
+      `${appBaseURL}/api/lost-items/${lostItemId}`,
+      { headers: { "x-csrf-token": csrfToken } },
+    );
+    expect(lostDeletion.status()).toBe(403);
+    const unchangedItem = await pool.query(
+      "SELECT id FROM public.lost_items WHERE id = $1",
+      [lostItemId],
+    );
+    expect(unchangedItem.rowCount).toBe(1);
+  });
+
+  test("denies revoked sessions on resource APIs and server-rendered detail pages", async () => {
+    const before = await pool.query(
+      "SELECT views FROM public.resources WHERE id = $1",
+      [ratedResourceId],
+    );
+    await pool.query("DELETE FROM auth.sessions WHERE user_id = $1", [student.id]);
+
+    const resourceResponse = await studentContext.request.get(
+      `${appBaseURL}/api/resources/${ratedResourceId}`,
+    );
+    const lostItemResponse = await studentContext.request.get(
+      `${appBaseURL}/api/lost-items/${lostItemId}`,
+    );
+    expect(resourceResponse.status()).toBe(401);
+    expect(resourceResponse.headers()["cache-control"]).toContain("private");
+    expect(lostItemResponse.status()).toBe(401);
+    expect(lostItemResponse.headers()["cache-control"]).toContain("private");
+
+    const page = await studentContext.newPage();
+    try {
+      await page.goto(`${appBaseURL}/resources/${ratedResourceId}`);
+      await expect(page).toHaveURL(/\/auth\/login$/);
+      await page.goto(`${appBaseURL}/lost-and-found/${lostItemId}`);
+      await expect(
+        page.getByText(adminLostItemTitle, { exact: true }),
+      ).toHaveCount(0);
+    } finally {
+      await page.close();
+    }
+
+    const after = await pool.query(
+      "SELECT views FROM public.resources WHERE id = $1",
+      [ratedResourceId],
+    );
+    expect(after.rows[0].views).toBe(before.rows[0].views);
+  });
+
+  test("allows the admin to verify/delete resources and delete lost items in the UI", async () => {
+    const page = await adminContext.newPage();
+    try {
+      await page.goto(`${appBaseURL}/admin`);
+      await page.getByRole("tab", { name: "Resources" }).click();
+      await expect(page.getByText(`By: ${uploader.name}`).first()).toBeVisible();
+      await page
+        .getByRole("button", { name: `Verify ${adminResourceTitle}` })
+        .click();
+      await expect(page.getByText("Verified", { exact: true })).toBeVisible();
+      const verified = await pool.query(
+        "SELECT verified FROM public.resources WHERE id = $1",
+        [adminResourceId],
+      );
+      expect(verified.rows[0].verified).toBe(true);
+
+      const deleteResourceResponse = page.waitForResponse(
+        (response) =>
+          response.url().endsWith(`/api/resources/${adminResourceId}`) &&
+          response.request().method() === "DELETE",
+      );
+      await page
+        .getByRole("button", { name: `Delete ${adminResourceTitle}` })
+        .click();
+      await page
+        .getByRole("alertdialog")
+        .getByRole("button", { name: "Delete", exact: true })
+        .click();
+      const resourceResponse = await deleteResourceResponse;
+      expect([200, 202]).toContain(resourceResponse.status());
+      const deletedResource = await pool.query(
+        "SELECT id FROM public.resources WHERE id = $1",
+        [adminResourceId],
+      );
+      expect(deletedResource.rowCount).toBe(0);
+
+      await page.getByRole("tab", { name: "Lost & Found" }).click();
+      const deleteLostItemResponse = page.waitForResponse(
+        (response) =>
+          response.url().endsWith(`/api/lost-items/${lostItemId}`) &&
+          response.request().method() === "DELETE",
+      );
+      await page
+        .getByRole("button", { name: `Delete ${adminLostItemTitle}` })
+        .click();
+      await page
+        .getByRole("alertdialog")
+        .getByRole("button", { name: "Delete", exact: true })
+        .click();
+      const lostItemResponse = await deleteLostItemResponse;
+      expect([200, 202]).toContain(lostItemResponse.status());
+      const deletedItem = await pool.query(
+        "SELECT id FROM public.lost_items WHERE id = $1",
+        [lostItemId],
+      );
+      expect(deletedItem.rowCount).toBe(0);
+
+      await page.getByRole("tab", { name: "Feedback" }).click();
+      await expect(
+        page.getByRole("button", { name: "Manage" }),
+      ).toHaveCount(0);
+      await page.getByRole("tab", { name: "Users" }).click();
+      await expect(
+        page.getByRole("button", { name: /delete user|promote|demote/i }),
+      ).toHaveCount(0);
+    } finally {
+      await page.close();
     }
   });
 });

@@ -1,104 +1,143 @@
+import { randomUUID } from "node:crypto";
+import { hash } from "argon2";
+import { Pool } from "pg";
 import { test, expect } from "@playwright/test";
 
+const databaseFixtureEnabled =
+  process.env.PHASE08_DATABASE_E2E === "true";
+const testEmail = `browser-auth-${randomUUID()}@example.test`;
+const testPassword = "Interview-Pass-123!";
+let fixturePool: Pool | undefined;
+
 test.describe("Authentication Flow", () => {
-  test("user can sign up", async ({ page }) => {
-    await page.goto("/auth/sign-up");
+  test.beforeAll(async () => {
+    if (!databaseFixtureEnabled) {
+      return;
+    }
 
-    // Check if page loaded
-    await expect(page).toHaveTitle(/Sign Up/);
+    const requiredVariables = [
+      "DB_HOST",
+      "DB_NAME",
+      "DB_USER",
+      "DB_PASSWORD",
+    ] as const;
+    const missing = requiredVariables.filter(
+      (name) => !process.env[name],
+    );
+    if (missing.length > 0) {
+      throw new Error(
+        `Authentication browser fixtures require ${missing.join(", ")}.`,
+      );
+    }
 
-    // Fill signup form
-    await page.fill('input[name="email"]', `testuser${Date.now()}@example.com`);
-    await page.fill('input[name="password"]', "SecurePass123!");
-    await page.fill('input[name="confirmPassword"]', "SecurePass123!");
-    await page.fill('input[name="name"]', "Test User");
+    fixturePool = new Pool({
+      host: process.env.DB_HOST,
+      port: Number(process.env.DB_PORT || "5432"),
+      database: process.env.DB_NAME,
+      user: process.env.DB_USER,
+      password: process.env.DB_PASSWORD,
+    });
 
-    // Select semester and branch
-    await page.click('select[name="semester"]');
-    await page.click('option[value="4"]');
+    await fixturePool.query(
+      `INSERT INTO auth.users
+       (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data)
+       VALUES ($1, $2, $3, NOW(), $4)`,
+      [
+        randomUUID(),
+        testEmail,
+        await hash(testPassword),
+        JSON.stringify({ name: "Browser Auth Student" }),
+      ],
+    );
+  });
 
-    await page.click('select[name="branch"]');
-    await page.click('option[value="CSE"]');
+  test.afterAll(async () => {
+    if (fixturePool) {
+      await fixturePool.query("DELETE FROM auth.users WHERE email = $1", [
+        testEmail,
+      ]);
+      await fixturePool.end();
+    }
+  });
 
-    // Submit form
-    await page.click('button[type="submit"]');
+  test("Get Started and Sign up links reach the registration page", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("link", { name: "Get Started Free" }).click();
+    await expect(page).toHaveURL(/\/auth\/sign-up$/);
+    await expect(page.getByText("Create an account", { exact: true })).toBeVisible();
 
-    // Should redirect to success page
-    await page.waitForURL("**/sign-up-success", { timeout: 10000 });
-    await expect(page).toHaveURL(/sign-up-success/);
+    await page.goto("/auth/login");
+    await page.getByRole("link", { name: "Sign up" }).click();
+    await expect(page).toHaveURL(/\/auth\/sign-up$/);
   });
 
   test("user can login", async ({ page }) => {
-    // Use pre-created test user
-    const testEmail = "e2e-test@example.com";
-    const testPassword = "TestPass123!";
+    test.skip(
+      !databaseFixtureEnabled,
+      "requires the isolated PostgreSQL browser fixture",
+    );
 
     await page.goto("/auth/login");
-
-    // Fill login form
-    await page.fill('input[type="email"]', testEmail);
-    await page.fill('input[type="password"]', testPassword);
-
-    // Submit form
-    await page.click('button[type="submit"]');
-
-    // Should redirect to dashboard
-    await page.waitForURL("**/dashboard", { timeout: 10000 });
-    await expect(page).toHaveURL(/dashboard/);
+    await page.locator('input[type="email"]').fill(testEmail);
+    await page.locator('input[type="password"]').fill(testPassword);
+    await page.getByRole("button", { name: /sign in/i }).click();
+    await expect(page).toHaveURL(/\/dashboard(?:\/|$)/);
   });
 
-  test("user sees error on invalid credentials", async ({ page }) => {
+  test("user sees an error on invalid credentials", async ({ page }) => {
     await page.goto("/auth/login");
-
-    // Fill with invalid credentials
-    await page.fill('input[type="email"]', "nonexistent@example.com");
-    await page.fill('input[type="password"]', "wrongpassword");
-
-    // Submit form
-    await page.click('button[type="submit"]');
-
-    // Should see error message
-    const errorMessage = page.locator("text=/invalid|error|incorrect/i");
-    await expect(errorMessage).toBeVisible({ timeout: 5000 });
+    await page.locator('input[type="email"]').fill("missing@example.test");
+    await page.locator('input[type="password"]').fill("Wrong-Pass-123!");
+    await page.getByRole("button", { name: /sign in/i }).click();
+    await expect(
+      page.getByText(/invalid|incorrect|unable|credentials/i),
+    ).toBeVisible();
   });
 
-  test("user can reset password", async ({ page }) => {
+  test("user can request password recovery", async ({ page }) => {
+    test.skip(
+      !databaseFixtureEnabled,
+      "requires the isolated PostgreSQL browser fixture",
+    );
+
     await page.goto("/auth/forgot-password");
-
-    // Enter email
-    await page.fill('input[type="email"]', "e2e-test@example.com");
-
-    // Submit
-    await page.click('button[type="submit"]');
-
-    // Should see success message
-    const successMessage = page.locator("text=/email.*sent|check.*inbox/i");
-    await expect(successMessage).toBeVisible({ timeout: 5000 });
+    await page.locator('input[type="email"]').fill(testEmail);
+    await page.getByRole("button", { name: "Send reset link" }).click();
+    await expect(page.getByText(/Check your email!/i)).toBeVisible();
   });
 
-  test("authenticated user can logout", async ({ page }) => {
-    // First login
+  test("authenticated user can logout and loses protected access", async ({
+    page,
+    baseURL,
+  }) => {
+    test.skip(
+      !databaseFixtureEnabled,
+      "requires the isolated PostgreSQL browser fixture",
+    );
+    if (!baseURL) {
+      throw new Error("PLAYWRIGHT_BASE_URL is required for the logout check.");
+    }
+
     await page.goto("/auth/login");
-    await page.fill('input[type="email"]', "e2e-test@example.com");
-    await page.fill('input[type="password"]', "TestPass123!");
-    await page.click('button[type="submit"]');
-    await page.waitForURL("**/dashboard");
+    await page.locator('input[type="email"]').fill(testEmail);
+    await page.locator('input[type="password"]').fill(testPassword);
+    await page.getByRole("button", { name: /sign in/i }).click();
+    await expect(page).toHaveURL(/\/dashboard(?:\/|$)/);
 
-    // Now logout - click user menu or logout button
-    await page.click('button[aria-label="Menu"]');
-    await page.click("text=Logout");
-
-    // Should redirect to login
-    await page.waitForURL("**/login", { timeout: 5000 });
-    await expect(page).toHaveURL(/login/);
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/auth\/login/);
+    const protectedResponse = await page.request.get(
+      `${baseURL}/api/resources`,
+    );
+    expect(protectedResponse.status()).toBe(401);
   });
 
-  test("unauthenticated user redirected from dashboard", async ({ page }) => {
-    // Try accessing dashboard without auth
+  test("unauthenticated user is redirected from dashboard", async ({
+    page,
+  }) => {
     await page.goto("/dashboard");
-
-    // Should redirect to login
-    await page.waitForURL("**/login", { timeout: 5000 });
-    await expect(page).toHaveURL(/login/);
+    await expect(page).toHaveURL(/\/auth\/login/);
   });
 });

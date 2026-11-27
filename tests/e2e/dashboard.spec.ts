@@ -1,195 +1,212 @@
-import { test, expect } from "@playwright/test";
+import { randomUUID } from "crypto";
+import { expect, test, type BrowserContext } from "@playwright/test";
+import type { Pool } from "pg";
+import {
+  appBaseURL,
+  createOwnerPool,
+  createUserContext,
+  createUsers,
+  deleteUsers,
+  phase08Enabled,
+  type Phase08User,
+} from "./phase08-fixture";
 
-test.describe("Dashboard & General Navigation", () => {
-  test.beforeEach(async ({ page }) => {
-    // Login before each test
-    await page.goto("/auth/login");
-    await page.fill('input[type="email"]', "e2e-test@example.com");
-    await page.fill('input[type="password"]', "TestPass123!");
-    await page.click('button[type="submit"]');
-    await page.waitForURL("**/dashboard");
-  });
+test.describe("Dashboard data and navigation", () => {
+  test.describe.configure({ mode: "serial" });
+  test.skip(
+    !phase08Enabled,
+    "Requires the isolated PostgreSQL and production app fixture",
+  );
 
-  test("user can access dashboard", async ({ page }) => {
-    await page.goto("/dashboard");
+  let pool: Pool;
+  let users: Phase08User[] = [];
+  let student: Phase08User;
+  let studentContext: BrowserContext;
+  let activityTitles: { open: string; inProgress: string };
+  let resourceTag: string;
+  let finalResourceTitle: string;
+  let lostItemTag: string;
+  let finalLostItemTitle: string;
 
-    // Check if page loaded
-    await expect(page).toHaveTitle(/Dashboard/);
+  test.beforeAll(async ({ browser }) => {
+    pool = createOwnerPool();
+    users = await createUsers(pool);
+    [student] = users;
+    studentContext = await createUserContext(browser, student);
 
-    // Check for main sections
-    await expect(
-      page.locator("text=/welcome|statistics|overview/i"),
-    ).toBeVisible({ timeout: 5000 });
-  });
-
-  test("dashboard displays user profile info", async ({ page }) => {
-    await page.goto("/dashboard");
-
-    // Wait for page to load
-    await page.waitForLoadState("networkidle");
-
-    // Check if user name is displayed
-    const userName = page.locator("text=/Test User/");
-    if (await userName.isVisible()) {
-      await expect(userName).toBeVisible();
-    }
-  });
-
-  test("user can navigate to resources from dashboard", async ({ page }) => {
-    await page.goto("/dashboard");
-
-    // Click resources link
-    const resourcesLink = page.locator("text=/resources|materials/i").first();
-    if (await resourcesLink.isVisible()) {
-      await resourcesLink.click();
-      await page.waitForURL("**/resources");
-      await expect(page).toHaveURL(/resources/);
-    }
-  });
-
-  test("user can navigate to assignments from dashboard", async ({ page }) => {
-    await page.goto("/dashboard");
-
-    // Click assignments link
-    const assignmentsLink = page.locator("text=/assignments|tasks/i").first();
-    if (await assignmentsLink.isVisible()) {
-      await assignmentsLink.click();
-      await page.waitForURL("**/assignments");
-      await expect(page).toHaveURL(/assignments/);
-    }
-  });
-
-  test("user can navigate to lost & found from dashboard", async ({ page }) => {
-    await page.goto("/dashboard");
-
-    // Click lost & found link
-    const lostFoundLink = page
-      .locator("text=/lost.*found|find.*items/i")
-      .first();
-    if (await lostFoundLink.isVisible()) {
-      await lostFoundLink.click();
-      await page.waitForURL("**/lost-and-found");
-      await expect(page).toHaveURL(/lost-and-found/);
-    }
-  });
-
-  test("user can navigate to feedback from dashboard", async ({ page }) => {
-    await page.goto("/dashboard");
-
-    // Click feedback link
-    const feedbackLink = page.locator("text=/feedback|report/i").first();
-    if (await feedbackLink.isVisible()) {
-      await feedbackLink.click();
-      await page.waitForURL("**/feedback");
-      await expect(page).toHaveURL(/feedback/);
-    }
-  });
-
-  test("user can access profile page", async ({ page }) => {
-    await page.goto("/dashboard");
-
-    // Click user profile menu
-    const profileButton = page.locator('button[aria-label="Profile"]');
-    if (await profileButton.isVisible()) {
-      await profileButton.click();
-
-      // Click profile link
-      const profileLink = page.locator("text=/my profile|settings/i").first();
-      if (await profileLink.isVisible()) {
-        await profileLink.click();
-        await page.waitForURL("**/profile", { timeout: 5000 });
-        await expect(page).toHaveURL(/profile/);
-      }
-    }
-  });
-
-  test("user can toggle theme", async ({ page }) => {
-    await page.goto("/dashboard");
-
-    // Find theme toggle button
-    const themeToggle = page.locator(
-      'button[aria-label*="theme" i], button[aria-label*="dark" i]',
+    const id = randomUUID();
+    const completedTitles = Array.from(
+      { length: 5 },
+      (_, index) => `Phase 09 completed ${id} ${index + 1}`,
     );
-    if (await themeToggle.isVisible()) {
-      // Get initial theme
-      const initialTheme = await page.locator("html").getAttribute("class");
+    activityTitles = {
+      open: `Phase 09 open deadline ${id}`,
+      inProgress: `Phase 09 in-progress task ${id}`,
+    };
 
-      // Click toggle
-      await themeToggle.click();
-
-      // Wait a moment for theme change
-      await page.waitForTimeout(500);
-
-      // Get new theme
-      const newTheme = await page.locator("html").getAttribute("class");
-
-      // Verify theme changed
-      expect(initialTheme).not.toEqual(newTheme);
+    for (const [index, title] of completedTitles.entries()) {
+      await pool.query(
+        `INSERT INTO public.assignments
+         (user_id, title, subject, due_date, status, created_at)
+         VALUES ($1, $2, 'Phase 09', NOW() - ($3 * INTERVAL '1 day'),
+                 'completed', NOW() - ($4 * INTERVAL '1 minute'))`,
+        [student.id, title, 10 + index, 5 - index],
+      );
     }
+
+    await pool.query(
+      `INSERT INTO public.assignments
+       (user_id, title, subject, due_date, status, created_at)
+       VALUES ($1, $2, 'Phase 09', NOW() + INTERVAL '1 day',
+               'pending', NOW() - INTERVAL '2 minutes'),
+              ($1, $3, 'Phase 09', NOW() + INTERVAL '2 days',
+               'in-progress', NOW() - INTERVAL '1 minute')`,
+      [student.id, activityTitles.open, activityTitles.inProgress],
+    );
+
+    resourceTag = `phase09-${id}`;
+    finalResourceTitle = `${resourceTag} record 101`;
+    await pool.query(
+      `INSERT INTO public.resources
+       (title, description, category, subject, file_url, file_name,
+        file_size, file_type, uploaded_by, verified, created_at)
+       SELECT $1 || ' record ' || seq,
+              'Synthetic pagination fixture',
+              'notes',
+              'Phase 09',
+              'https://example.test/phase09-demo.pdf',
+              'phase09-demo.pdf',
+              100,
+              'application/pdf',
+              $2,
+              false,
+              NOW() - (seq * INTERVAL '1 minute')
+       FROM generate_series(1, 101) AS series(seq)`,
+      [resourceTag, student.id],
+    );
+
+    lostItemTag = `phase09-lost-${id}`;
+    finalLostItemTitle = `${lostItemTag} record 13`;
+    await pool.query(
+      `INSERT INTO public.lost_items
+       (user_id, title, description, category, location, status, created_at)
+       SELECT $1,
+              $2 || ' record ' || seq,
+              'Synthetic pagination fixture',
+              'other',
+              'Test campus',
+              'lost',
+              NOW() - (seq * INTERVAL '1 minute')
+       FROM generate_series(1, 13) AS series(seq)`,
+      [student.id, lostItemTag],
+    );
   });
 
-  test("sidebar navigation is accessible", async ({ page }) => {
-    await page.goto("/dashboard");
-
-    // Check for sidebar
-    const sidebar = page.locator('[data-testid="sidebar"]');
-    if (await sidebar.isVisible()) {
-      // Check for main navigation items
-      const dashboardLink = sidebar.locator("text=/dashboard/i");
-      const resourcesLink = sidebar.locator("text=/resources/i");
-      const assignmentsLink = sidebar.locator("text=/assignments/i");
-
-      await expect(dashboardLink).toBeVisible({ timeout: 5000 });
-    }
-  });
-
-  test("mobile menu works on mobile viewport", async ({ page }) => {
-    // Set mobile viewport
-    await page.setViewportSize({ width: 375, height: 667 });
-
-    await page.goto("/dashboard");
-
-    // Look for mobile menu button
-    const mobileMenuButton = page.locator('button[aria-label="Menu"]');
-    if (await mobileMenuButton.isVisible()) {
-      await mobileMenuButton.click();
-
-      // Check if menu is now visible
-      const sidebar = page.locator('[data-testid="sidebar"]');
-      await expect(sidebar).toBeVisible({ timeout: 5000 });
-    }
-  });
-
-  test("page responsiveness on tablet", async ({ page }) => {
-    // Set tablet viewport
-    await page.setViewportSize({ width: 768, height: 1024 });
-
-    await page.goto("/dashboard");
-
-    // Wait for page to load
-    await page.waitForLoadState("networkidle");
-
-    // Check if content is visible
-    const mainContent = page.locator("main");
-    await expect(mainContent).toBeVisible({ timeout: 5000 });
-  });
-
-  test("search functionality works from header", async ({ page }) => {
-    await page.goto("/dashboard");
-
-    // Look for search input
-    const searchInput = page.locator('input[placeholder*="Search"]');
-    if (await searchInput.isVisible()) {
-      await searchInput.fill("test");
-
-      // Wait for results
-      await page.waitForLoadState("networkidle");
-
-      // Verify results appeared or search performed
-      const results = page.locator('[data-testid="search-results"]');
-      if (await results.isVisible()) {
-        await expect(results).toBeVisible();
+  test.afterAll(async () => {
+    await studentContext?.close();
+    if (pool) {
+      try {
+        if (student) {
+          await pool.query(
+            "DELETE FROM public.assignments WHERE user_id = $1",
+            [student.id],
+          );
+          await pool.query("DELETE FROM public.resources WHERE uploaded_by = $1", [
+            student.id,
+          ]);
+          await pool.query("DELETE FROM public.lost_items WHERE user_id = $1", [
+            student.id,
+          ]);
+        }
+        await deleteUsers(pool, users);
+      } finally {
+        await pool.end();
       }
+    }
+  });
+
+  test("counts all assignment states and keeps the next open deadline visible", async () => {
+    const page = await studentContext.newPage();
+    try {
+      await page.goto(`${appBaseURL}/dashboard`);
+      await expect(page.getByText("Total Completed")).toBeVisible();
+      await expect(page.getByText("5", { exact: true })).toHaveCount(2);
+      await expect(page.getByText("71%", { exact: true })).toHaveCount(2);
+      await expect(page.getByText("Open Assignments")).toBeVisible();
+      await expect(
+        page.getByText(activityTitles.open, { exact: true }),
+      ).toHaveCount(2);
+      await expect(
+        page.getByText(activityTitles.inProgress, { exact: true }),
+      ).toHaveCount(2);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test("search and pagination reach a resource beyond the first 100 rows", async () => {
+    const page = await studentContext.newPage();
+    try {
+      await page.goto(
+        `${appBaseURL}/resources?search=${encodeURIComponent(resourceTag)}&page=9&pageSize=12`,
+      );
+      await expect(
+        page.getByRole("heading", { name: finalResourceTitle }),
+      ).toBeVisible();
+      await expect(
+        page.getByText("Showing 97 to 101 of 101 resources"),
+      ).toBeVisible();
+
+      await page.getByRole("link", { name: "Previous" }).click();
+      await expect(page).toHaveURL(/page=8/);
+      await expect(
+        page.getByRole("heading", { name: finalResourceTitle }),
+      ).toHaveCount(0);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test("lost-item filters and pagination show records beyond the first page", async () => {
+    const page = await studentContext.newPage();
+    try {
+      await page.goto(`${appBaseURL}/lost-and-found`);
+      await page.getByPlaceholder("Search items...").fill(lostItemTag);
+      await page.getByRole("button", { name: "Apply Filters" }).click();
+      await expect(page).toHaveURL(/search=phase09-lost-/);
+      await expect(
+        page.getByRole("heading", { name: finalLostItemTitle }),
+      ).toHaveCount(0);
+
+      await page.getByRole("link", { name: "Next" }).click();
+      await expect(
+        page.getByRole("heading", { name: finalLostItemTitle }),
+      ).toBeVisible();
+      await expect(page.getByText("Showing 13 to 13 of 13 items")).toBeVisible();
+    } finally {
+      await page.close();
+    }
+  });
+
+  test("mobile navigation exposes and follows the required menu links", async () => {
+    const page = await studentContext.newPage();
+    try {
+      await page.setViewportSize({ width: 375, height: 667 });
+      await page.goto(`${appBaseURL}/dashboard`);
+
+      const openMenu = page.getByRole("button", { name: "Open menu" });
+      await expect(openMenu).toBeVisible();
+      await openMenu.click();
+
+      const mobileSidebar = page.locator('aside[class*="md:hidden"]');
+      const resourcesLink = mobileSidebar.getByRole("link", {
+        name: "Resources",
+      });
+      await expect(resourcesLink).toBeVisible();
+      await resourcesLink.click();
+      await expect(page).toHaveURL(/\/resources$/);
+    } finally {
+      await page.close();
     }
   });
 });

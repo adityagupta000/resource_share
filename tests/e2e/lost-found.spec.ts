@@ -1,272 +1,320 @@
-import { test, expect } from "@playwright/test";
+import { randomUUID } from "crypto";
+import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
+import { SignJWT } from "jose";
+import { Pool } from "pg";
 
-test.describe("Lost & Found Management", () => {
-  test.beforeEach(async ({ page }) => {
-    // Login before each test
-    await page.goto("/auth/login");
-    await page.fill('input[type="email"]', "e2e-test@example.com");
-    await page.fill('input[type="password"]', "TestPass123!");
-    await page.click('button[type="submit"]');
-    await page.waitForURL("**/dashboard");
-  });
+const enabled =
+  process.env.PHASE07_DATABASE_E2E === "true" &&
+  Boolean(process.env.DB_HOST) &&
+  Boolean(process.env.DB_NAME) &&
+  Boolean(process.env.DB_USER) &&
+  Boolean(process.env.DB_PASSWORD) &&
+  Boolean(process.env.JWT_SECRET);
+const appBaseURL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3000";
+const cookieName = process.env.SESSION_COOKIE_NAME || "campusconnect_session";
 
-  test("user can view lost items list", async ({ page }) => {
-    await page.goto("/lost-and-found");
+test.describe("Lost & Found conversation privacy", () => {
+  test.describe.configure({ mode: "serial" });
+  test.skip(!enabled, "Requires the isolated Phase 07 PostgreSQL and production app fixture");
 
-    // Wait for items to load
-    await page.waitForLoadState("networkidle");
+  const userIds = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  const emails = userIds.map((id) => `phase07-browser-${id}@example.test`);
+  const names = ["Conversation Owner", "First Claimer", "Second Claimer", "Stranger"];
+  const tokens: string[] = [];
+  let pool: Pool;
+  let itemId = "";
 
-    // Check if items are displayed or empty state
-    const emptyState = page.locator("text=/no items|empty/i");
-    const items = page.locator('[data-testid="lost-item"]');
+  async function createContext(browser: Browser, token: string): Promise<BrowserContext> {
+    const context = await browser.newContext({ baseURL: appBaseURL });
+    await context.addCookies([
+      {
+        name: cookieName,
+        value: token,
+        domain: "localhost",
+        path: "/",
+        httpOnly: true,
+        secure: false,
+        sameSite: "Lax",
+      },
+      {
+        name: "csrf_token",
+        value: randomUUID(),
+        domain: "localhost",
+        path: "/",
+        httpOnly: false,
+        secure: false,
+        sameSite: "Lax",
+      },
+    ]);
+    return context;
+  }
 
-    const hasItems = (await items.count()) > 0;
-    const isEmpty = await emptyState.isVisible();
-
-    expect(hasItems || isEmpty).toBeTruthy();
-  });
-
-  test("user can post a lost item", async ({ page }) => {
-    await page.goto("/lost-and-found/post");
-
-    // Fill form
-    const itemName = `Lost Item ${Date.now()}`;
-    await page.fill('input[name="item_name"]', itemName);
-    await page.fill('textarea[name="description"]', "This is a test lost item");
-
-    // Select item status
-    await page.click('select[name="status"]');
-    await page.click('option[value="lost"]');
-
-    // Fill location
-    await page.fill('input[name="location"]', "Campus Library");
-
-    // Fill lost date
-    const today = new Date().toISOString().split("T")[0];
-    await page.fill('input[type="date"]', today);
-
-    // Upload image
-    const imagePath = "./tests/fixtures/test-image.jpg";
-    const fileInput = page.locator('input[type="file"]');
-    if (await fileInput.isVisible()) {
-      await fileInput.setInputFiles(imagePath);
-    }
-
-    // Submit form
-    await page.click('button[type="submit"]');
-
-    // Should redirect to lost items list
-    await page.waitForURL("**/lost-and-found", { timeout: 10000 });
-
-    // Verify item appears in list
-    await expect(page.locator(`text=${itemName}`)).toBeVisible({
-      timeout: 5000,
+  async function postWithCsrf(
+    context: BrowserContext,
+    url: string,
+    data: Record<string, unknown>,
+  ) {
+    const csrfToken = randomUUID();
+    await context.addCookies([
+      {
+        name: "csrf_token",
+        value: csrfToken,
+        domain: "localhost",
+        path: "/",
+        httpOnly: false,
+        secure: false,
+        sameSite: "Lax",
+      },
+    ]);
+    return context.request.post(url, {
+      headers: { "x-csrf-token": csrfToken },
+      data,
     });
-  });
+  }
 
-  test("user can post a found item", async ({ page }) => {
-    await page.goto("/lost-and-found/post");
+  test.beforeAll(async () => {
+    if (
+      !process.env.DB_HOST ||
+      !process.env.DB_NAME ||
+      !process.env.DB_USER ||
+      !process.env.DB_PASSWORD ||
+      !process.env.JWT_SECRET
+    ) {
+      throw new Error("Phase 07 browser journey requires isolated database credentials.");
+    }
 
-    // Fill form
-    const itemName = `Found Item ${Date.now()}`;
-    await page.fill('input[name="item_name"]', itemName);
-    await page.fill(
-      'textarea[name="description"]',
-      "This is a test found item",
-    );
-
-    // Select item status
-    await page.click('select[name="status"]');
-    await page.click('option[value="found"]');
-
-    // Fill location
-    await page.fill('input[name="location"]', "Campus Gate");
-
-    // Fill date
-    const today = new Date().toISOString().split("T")[0];
-    await page.fill('input[type="date"]', today);
-
-    // Submit form
-    await page.click('button[type="submit"]');
-
-    // Should redirect to lost items list
-    await page.waitForURL("**/lost-and-found", { timeout: 10000 });
-
-    // Verify item appears in list
-    await expect(page.locator(`text=${itemName}`)).toBeVisible({
-      timeout: 5000,
+    pool = new Pool({
+      host: process.env.DB_HOST,
+      port: Number(process.env.DB_PORT || "5432"),
+      database: process.env.DB_NAME,
+      user: process.env.DB_USER,
+      password: process.env.DB_PASSWORD,
     });
-  });
 
-  test("user can search for lost items", async ({ page }) => {
-    await page.goto("/lost-and-found");
-
-    // Wait for page to load
-    await page.waitForLoadState("networkidle");
-
-    // Search for items
-    const searchInput = page.locator('input[placeholder*="Search"]');
-    if (await searchInput.isVisible()) {
-      await searchInput.fill("phone");
-      await page.waitForLoadState("networkidle");
-
-      // Verify results updated
-      await expect(page.locator('[data-testid="lost-item"]')).toBeDefined();
+    for (let index = 0; index < userIds.length; index += 1) {
+      const token = await new SignJWT({ email: emails[index] })
+        .setProtectedHeader({ alg: "HS256" })
+        .setSubject(userIds[index])
+        .setJti(randomUUID())
+        .setIssuedAt()
+        .setExpirationTime("30m")
+        .sign(new TextEncoder().encode(process.env.JWT_SECRET));
+      tokens.push(token);
+      await pool.query(
+        `INSERT INTO auth.users
+         (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data)
+         VALUES ($1, $2, 'disposable-test-hash', NOW(), $3)`,
+        [userIds[index], emails[index], JSON.stringify({ name: names[index] })],
+      );
+      await pool.query(
+        `INSERT INTO auth.sessions (user_id, token, expires_at)
+         VALUES ($1, $2, NOW() + INTERVAL '30 minutes')`,
+        [userIds[index], token],
+      );
     }
   });
 
-  test("user can filter by location", async ({ page }) => {
-    await page.goto("/lost-and-found");
-    await page.waitForLoadState("networkidle");
-
-    // Click location filter
-    const locationFilter = page.locator('input[name="location"]');
-    if (await locationFilter.isVisible()) {
-      await locationFilter.fill("Library");
-      await page.waitForLoadState("networkidle");
-
-      // Verify results updated
-      await expect(page.locator('[data-testid="lost-item"]')).toBeDefined();
+  test.afterAll(async () => {
+    if (!pool) return;
+    try {
+      if (itemId) {
+        await pool.query("DELETE FROM public.lost_items WHERE id = $1", [itemId]);
+      }
+      await pool.query("DELETE FROM auth.users WHERE id = ANY($1::uuid[])", [userIds]);
+    } finally {
+      await pool.end();
     }
   });
 
-  test("user can view item details", async ({ page }) => {
-    await page.goto("/lost-and-found");
-    await page.waitForLoadState("networkidle");
+  test("renders expired lost-item detail only for the owner", async ({
+    browser,
+  }) => {
+    const [ownerContext, , , strangerContext] =
+      await Promise.all(tokens.map((token) => createContext(browser, token)));
+    try {
+      itemId = randomUUID();
+      await pool.query(
+        `INSERT INTO public.lost_items
+         (id, user_id, title, description, category, location,
+          status, created_at)
+         VALUES ($1, $2, 'Expired browser owner fixture',
+                 'Synthetic expired detail fixture', 'other', 'Test campus',
+                 'lost', NOW() - INTERVAL '8 days')`,
+        [itemId, userIds[0]],
+      );
 
-    // Only test if items exist
-    const items = page.locator('[data-testid="lost-item"]');
-    if ((await items.count()) > 0) {
-      // Click first item
-      await items.first().click();
-      await page.waitForURL("**/lost-and-found/*");
-
-      // Verify details are displayed
+      const ownerPage = await ownerContext.newPage();
+      const ownerResponse = await ownerPage.goto(`/lost-and-found/${itemId}`);
+      expect(ownerResponse?.status()).toBe(200);
       await expect(
-        page.locator("text=/description|location|date/i"),
-      ).toBeVisible({ timeout: 5000 });
+        ownerPage.getByRole("heading", {
+          name: "Expired browser owner fixture",
+        }),
+      ).toBeVisible();
+
+      const strangerPage = await strangerContext.newPage();
+      await strangerPage.goto(
+        `/lost-and-found/${itemId}`,
+      );
+      await expect(strangerPage.getByText("404", { exact: true })).toBeVisible();
+      await expect(
+        strangerPage.getByRole("heading", {
+          name: "Expired browser owner fixture",
+        }),
+      ).toHaveCount(0);
+    } finally {
+      await Promise.all([
+        ownerContext.close(),
+        strangerContext.close(),
+      ]);
     }
   });
 
-  test("user can claim a lost item", async ({ page }) => {
-    await page.goto("/lost-and-found");
-    await page.waitForLoadState("networkidle");
+  test("shows each claimant only their conversation and lets the owner switch threads", async ({
+    browser,
+  }) => {
+    const [ownerContext, firstContext, secondContext, strangerContext] =
+      await Promise.all(tokens.map((token) => createContext(browser, token)));
+    try {
+      const itemResponse = await postWithCsrf(
+        ownerContext,
+        `${appBaseURL}/api/lost-items`,
+        {
+          title: `Phase 07 browser item ${randomUUID()}`,
+          description: "Synthetic conversation privacy fixture",
+          category: "other",
+          location: "Test campus",
+          status: "lost",
+        },
+      );
+      expect(itemResponse.status()).toBe(201);
+      const item = await itemResponse.json();
+      itemId = item.id;
 
-    const items = page.locator('[data-testid="lost-item"]');
-    if ((await items.count()) > 0) {
-      // Click first item
-      await items.first().click();
-      await page.waitForURL("**/lost-and-found/*");
-
-      // Click claim button
-      const claimButton = page.locator('button:has-text("Claim")');
-      if (await claimButton.isVisible()) {
-        await claimButton.click();
-
-        // Fill claim form
-        await page.fill(
-          'textarea[name="reason"]',
-          "This is my item, I lost it last week",
+      for (const [context, claimDescription] of [
+        [firstContext, "First claimer has a unique private detail"],
+        [secondContext, "Second claimer has a separate private detail"],
+      ] as const) {
+        const claim = await postWithCsrf(
+          context,
+          `${appBaseURL}/api/claims`,
+          { item_id: itemId, claim_description: claimDescription },
         );
-
-        // Submit claim
-        await page.click('button[type="submit"]');
-
-        // Verify success
-        const successMessage = page.locator("text=/claim|submitted|pending/i");
-        await expect(successMessage).toBeVisible({ timeout: 5000 });
+        expect(claim.status()).toBe(201);
       }
-    }
-  });
 
-  test("item owner can approve a claim", async ({ page }) => {
-    // This test assumes there's a claim to review
-    await page.goto("/lost-and-found");
-    await page.waitForLoadState("networkidle");
+      const firstText = `first-claimer-private-${randomUUID()}`;
+      const secondText = `second-claimer-private-${randomUUID()}`;
+      const firstPost = await postWithCsrf(
+        firstContext,
+        `${appBaseURL}/api/lost-items/messages`,
+        { itemId, receiverId: userIds[0], messageText: firstText },
+      );
+      const secondPost = await postWithCsrf(
+        secondContext,
+        `${appBaseURL}/api/lost-items/messages`,
+        { itemId, receiverId: userIds[0], messageText: secondText },
+      );
+      expect(firstPost.status()).toBe(201);
+      expect(secondPost.status()).toBe(201);
+      const firstMessageId = (await firstPost.json()).message.id as string;
+      const secondMessageId = (await secondPost.json()).message.id as string;
 
-    // Find items with claims
-    const itemsWithClaims = page.locator(
-      '[data-testid="lost-item-with-claims"]',
-    );
-    if ((await itemsWithClaims.count()) > 0) {
-      await itemsWithClaims.first().click();
-      await page.waitForURL("**/lost-and-found/*");
+      const [firstApiThread, secondApiThread, ownerApiThread, strangerApiThread] =
+        await Promise.all([
+          firstContext.request.get(
+            `${appBaseURL}/api/lost-items/messages?itemId=${itemId}`,
+          ),
+          secondContext.request.get(
+            `${appBaseURL}/api/lost-items/messages?itemId=${itemId}`,
+          ),
+          ownerContext.request.get(
+            `${appBaseURL}/api/lost-items/messages?itemId=${itemId}`,
+          ),
+          strangerContext.request.get(
+            `${appBaseURL}/api/lost-items/messages?itemId=${itemId}`,
+          ),
+        ]);
+      const firstMessages = (await firstApiThread.json()).messages as {
+        id: string;
+        message_text: string;
+      }[];
+      const secondMessages = (await secondApiThread.json()).messages as {
+        id: string;
+        message_text: string;
+      }[];
+      const ownerMessages = (await ownerApiThread.json()).messages as {
+        id: string;
+        message_text: string;
+      }[];
+      expect(firstApiThread.status()).toBe(200);
+      expect(firstMessages.map(({ id }) => id)).toContain(firstMessageId);
+      expect(firstMessages.map(({ message_text }) => message_text)).not.toContain(
+        secondText,
+      );
+      expect(secondApiThread.status()).toBe(200);
+      expect(secondMessages.map(({ id }) => id)).toContain(secondMessageId);
+      expect(secondMessages.map(({ message_text }) => message_text)).not.toContain(
+        firstText,
+      );
+      expect(ownerApiThread.status()).toBe(200);
+      expect(ownerMessages.map(({ id }) => id)).toEqual(
+        expect.arrayContaining([firstMessageId, secondMessageId]),
+      );
+      expect(strangerApiThread.status()).toBe(404);
 
-      // Click claims section
-      const claimsButton = page.locator('button:has-text("Claims")');
-      if (await claimsButton.isVisible()) {
-        await claimsButton.click();
+      const ownerPage = await ownerContext.newPage();
+      await ownerPage.goto(`/lost-and-found/${itemId}`);
+      await expect(ownerPage.getByRole("combobox", {
+        name: "Conversation participant",
+      })).toBeVisible();
+      const participantSelect = ownerPage.getByLabel("Conversation participant");
+      await expect(participantSelect.locator("option")).toHaveText([
+        names[1],
+        names[2],
+      ]);
+      await expect(participantSelect.locator("option").nth(0)).toHaveAttribute(
+        "value",
+        userIds[1],
+      );
+      await expect(participantSelect.locator("option").nth(1)).toHaveAttribute(
+        "value",
+        userIds[2],
+      );
+      await expect(participantSelect).toHaveValue(userIds[2]);
+      await expect(ownerPage.getByText(secondText, { exact: true })).toBeVisible();
+      await expect(ownerPage.getByText(firstText, { exact: true })).toHaveCount(0);
+      const selectedFirstParticipant = await participantSelect.selectOption({
+        label: names[1],
+      });
+      expect(selectedFirstParticipant).toEqual([userIds[1]]);
+      await expect(participantSelect).toHaveValue(userIds[1]);
+      await expect(ownerPage.getByText(firstText, { exact: true })).toBeVisible();
+      await expect(ownerPage.getByText(secondText, { exact: true })).toHaveCount(0);
+      const selectedSecondParticipant = await participantSelect.selectOption({
+        label: names[2],
+      });
+      expect(selectedSecondParticipant).toEqual([userIds[2]]);
+      await expect(participantSelect).toHaveValue(userIds[2]);
+      await expect(ownerPage.getByText(secondText, { exact: true })).toBeVisible();
+      await expect(ownerPage.getByText(firstText, { exact: true })).toHaveCount(0);
 
-        // Approve first claim
-        const approveButton = page
-          .locator('button:has-text("Approve")')
-          .first();
-        if (await approveButton.isVisible()) {
-          await approveButton.click();
+      const firstPage = await firstContext.newPage();
+      await firstPage.goto(`/lost-and-found/${itemId}`);
+      await expect(firstPage.getByText(firstText, { exact: true })).toBeVisible();
+      await expect(firstPage.getByText(secondText, { exact: true })).toHaveCount(0);
 
-          // Verify success
-          const successMessage = page.locator("text=/approved|accepted/i");
-          await expect(successMessage).toBeVisible({ timeout: 5000 });
-        }
-      }
-    }
-  });
-
-  test("users can message about an item", async ({ page }) => {
-    await page.goto("/lost-and-found");
-    await page.waitForLoadState("networkidle");
-
-    const items = page.locator('[data-testid="lost-item"]');
-    if ((await items.count()) > 0) {
-      // Click first item
-      await items.first().click();
-      await page.waitForURL("**/lost-and-found/*");
-
-      // Click message button
-      const messageButton = page.locator('button:has-text("Message")');
-      if (await messageButton.isVisible()) {
-        await messageButton.click();
-
-        // Fill and send message
-        await page.fill(
-          'textarea[name="message"]',
-          "I have some information about this item",
-        );
-        await page.click('button:has-text("Send")');
-
-        // Verify message sent
-        const successMessage = page.locator("text=/sent|message/i");
-        await expect(successMessage).toBeVisible({ timeout: 5000 });
-      }
-    }
-  });
-
-  test("user can delete their lost item", async ({ page }) => {
-    await page.goto("/lost-and-found");
-    await page.waitForLoadState("networkidle");
-
-    // Find user's items (assumes data-testid shows ownership)
-    const userItems = page.locator('[data-testid="my-lost-item"]');
-    if ((await userItems.count()) > 0) {
-      // Click first item
-      await userItems.first().click();
-      await page.waitForURL("**/lost-and-found/*");
-
-      // Click delete button
-      const deleteButton = page.locator('button[aria-label="Delete"]');
-      if (await deleteButton.isVisible()) {
-        await deleteButton.click();
-
-        // Confirm deletion
-        const confirmButton = page.locator('button:has-text("Confirm")');
-        if (await confirmButton.isVisible()) {
-          await confirmButton.click();
-
-          // Verify deleted
-          const successMessage = page.locator("text=/deleted|removed/i");
-          await expect(successMessage).toBeVisible({ timeout: 5000 });
-        }
-      }
+      const strangerPage = await strangerContext.newPage();
+      await strangerPage.goto(`/lost-and-found/${itemId}`);
+      await expect(strangerPage.getByText(firstText, { exact: true })).toHaveCount(0);
+      await expect(strangerPage.getByText(secondText, { exact: true })).toHaveCount(0);
+    } finally {
+      await Promise.all([
+        ownerContext.close(),
+        firstContext.close(),
+        secondContext.close(),
+        strangerContext.close(),
+      ]);
     }
   });
 });

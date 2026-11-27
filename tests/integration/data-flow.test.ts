@@ -52,7 +52,7 @@ describe("Integration: Resource Upload Flow", () => {
       title: "Data Structures Complete Notes",
       category: "notes",
       subject: "Data Structures",
-      file_url: "https://storage.supabase.co/resources/file.pdf",
+      file_url: "/api/files/00000000-0000-4000-8000-000000000001",
       file_name: "dsa-notes.pdf",
       file_size: 5 * 1024 * 1024,
       file_type: "application/pdf",

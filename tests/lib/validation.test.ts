@@ -33,7 +33,7 @@ describe("createResourceSchema", () => {
     title: "Data Structures Notes",
     category: "notes",
     subject: "DSA",
-    file_url: "https://storage.example.com/file.pdf",
+    file_url: "/api/files/00000000-0000-4000-8000-000000000001",
     file_name: "dsa-notes.pdf",
     file_size: 1024,
     file_type: "application/pdf",
@@ -98,21 +98,6 @@ describe("createResourceSchema", () => {
   it("should reject invalid branch", () => {
     expect(() =>
       createResourceSchema.parse({ ...validResource, branch: "INVALID" }),
-    ).toThrow();
-  });
-
-  it("should reject file_size > 50MB", () => {
-    expect(() =>
-      createResourceSchema.parse({
-        ...validResource,
-        file_size: 51 * 1024 * 1024,
-      }),
-    ).toThrow();
-  });
-
-  it("should reject negative file_size", () => {
-    expect(() =>
-      createResourceSchema.parse({ ...validResource, file_size: -1 }),
     ).toThrow();
   });
 

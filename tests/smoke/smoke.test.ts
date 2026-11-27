@@ -4,18 +4,10 @@
  * These tests should run quickly and catch major breakages
  */
 
-import { NextRequest, NextResponse } from "next/server";
-
 // ============================================
 // Application Health & Configuration
 // ============================================
 describe("Smoke: Application Health", () => {
-  it("should have required environment variables defined", () => {
-    // These are validated in lib/env.ts but we'll check runtime availability
-    expect(process.env.NEXT_PUBLIC_SUPABASE_URL).toBeDefined();
-    expect(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY).toBeDefined();
-  });
-
   it("should export all required sanitization functions", () => {
     const {
       escapeLikePattern,
@@ -118,7 +110,6 @@ describe("Smoke: Critical Security Functions", () => {
     const pdfResult = validateFileType(
       "document.pdf",
       "application/pdf",
-      "resources",
     );
     expect(pdfResult.valid).toBe(true);
 
@@ -193,7 +184,7 @@ describe("Smoke: Critical Data Validation", () => {
       title: "Data Structures Notes",
       subject: "Computer Science",
       category: "notes",
-      file_url: "https://example.com/file.pdf",
+      file_url: "/api/files/00000000-0000-4000-8000-000000000001",
       file_name: "ds-notes.pdf",
       file_size: 1024000,
       file_type: "application/pdf",

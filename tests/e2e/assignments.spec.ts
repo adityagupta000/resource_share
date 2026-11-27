@@ -1,196 +1,157 @@
-import { test, expect } from "@playwright/test";
+import { randomUUID } from "crypto";
+import { expect, test, type BrowserContext } from "@playwright/test";
+import type { Pool } from "pg";
+import {
+  appBaseURL,
+  createOwnerPool,
+  createUserContext,
+  createUsers,
+  deleteUsers,
+  phase08Enabled,
+  type Phase08User,
+} from "./phase08-fixture";
 
-test.describe("Assignments Management", () => {
-  test.beforeEach(async ({ page }) => {
-    // Login before each test
-    await page.goto("/auth/login");
-    await page.fill('input[type="email"]', "e2e-test@example.com");
-    await page.fill('input[type="password"]', "TestPass123!");
-    await page.click('button[type="submit"]');
-    await page.waitForURL("**/dashboard");
-  });
+test.describe("Phase 08 assignments", () => {
+  test.describe.configure({ mode: "serial" });
+  test.skip(
+    !phase08Enabled,
+    "Requires the isolated Phase 08 PostgreSQL and production app fixture",
+  );
 
-  test("user can view assignments list", async ({ page }) => {
-    await page.goto("/assignments");
+  let pool: Pool;
+  let users: Phase08User[] = [];
+  let student: Phase08User;
+  let stranger: Phase08User;
+  let studentContext: BrowserContext;
+  let strangerContext: BrowserContext;
+  let strangerAssignmentId = "";
 
-    // Wait for assignments to load
-    await page.waitForLoadState("networkidle");
-
-    // Check if assignment list is displayed
-    const assignmentItems = page.locator('[data-testid="assignment-item"]');
-    // It's okay if no assignments exist yet
-    if ((await assignmentItems.count()) > 0) {
-      await expect(assignmentItems.first()).toBeVisible();
-    }
-  });
-
-  test("user can create assignment", async ({ page }) => {
-    await page.goto("/assignments/create");
-
-    // Fill assignment form
-    const title = `Test Assignment ${Date.now()}`;
-    await page.fill('input[name="title"]', title);
-    await page.fill(
-      'textarea[name="description"]',
-      "This is a test assignment",
+  test.beforeAll(async ({ browser }) => {
+    pool = createOwnerPool();
+    users = await createUsers(pool, ["student", "student"]);
+    [student, stranger] = users;
+    studentContext = await createUserContext(browser, student);
+    strangerContext = await createUserContext(browser, stranger);
+    const inserted = await pool.query(
+      `INSERT INTO public.assignments
+       (user_id, title, due_date)
+       VALUES ($1, $2, NOW() + INTERVAL '2 days')
+       RETURNING id`,
+      [stranger.id, `Phase 08 protected assignment ${randomUUID()}`],
     );
-
-    // Set priority
-    await page.click('select[name="priority"]');
-    await page.click('option[value="high"]');
-
-    // Set due date (tomorrow)
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const dueDate = tomorrow.toISOString().split("T")[0];
-    await page.fill('input[type="date"]', dueDate);
-
-    // Submit form
-    await page.click('button[type="submit"]');
-
-    // Should redirect to assignments list
-    await page.waitForURL("**/assignments", { timeout: 10000 });
-
-    // Verify assignment appears in list
-    await expect(page.locator(`text=${title}`)).toBeVisible({ timeout: 5000 });
+    strangerAssignmentId = inserted.rows[0].id;
   });
 
-  test("user can filter assignments by status", async ({ page }) => {
-    await page.goto("/assignments");
-
-    // Click status filter
-    await page.click('button:has-text("Status")');
-
-    // Select pending status
-    await page.click('label:has-text("Pending")');
-
-    // Wait for filtered results
-    await page.waitForLoadState("networkidle");
-
-    // Verify filtered results show
-    const statusBadges = page.locator('[data-testid="status-badge"]');
-    if ((await statusBadges.count()) > 0) {
-      await expect(statusBadges.first()).toContainText("Pending");
-    }
-  });
-
-  test("user can filter assignments by priority", async ({ page }) => {
-    await page.goto("/assignments");
-
-    // Click priority filter
-    await page.click('button:has-text("Priority")');
-
-    // Select high priority
-    await page.click('label:has-text("High")');
-
-    // Wait for filtered results
-    await page.waitForLoadState("networkidle");
-
-    // Verify results loaded
-    const assignmentItems = page.locator('[data-testid="assignment-item"]');
-    if ((await assignmentItems.count()) > 0) {
-      await expect(assignmentItems.first()).toBeVisible();
-    }
-  });
-
-  test("user can update assignment status", async ({ page }) => {
-    await page.goto("/assignments");
-    await page.waitForLoadState("networkidle");
-
-    // Only test if assignments exist
-    const assignmentItems = page.locator('[data-testid="assignment-item"]');
-    if ((await assignmentItems.count()) > 0) {
-      // Click first assignment
-      await assignmentItems.first().click();
-      await page.waitForURL("**/assignments/*");
-
-      // Click status dropdown
-      await page.click('select[name="status"]');
-      await page.click('option[value="in-progress"]');
-
-      // Save changes
-      await page.click('button:has-text("Save")');
-
-      // Verify status updated
-      const successMessage = page.locator("text=/updated|saved/i");
-      await expect(successMessage).toBeVisible({ timeout: 5000 });
-    }
-  });
-
-  test("user can mark assignment as completed", async ({ page }) => {
-    await page.goto("/assignments");
-    await page.waitForLoadState("networkidle");
-
-    const assignmentItems = page.locator('[data-testid="assignment-item"]');
-    if ((await assignmentItems.count()) > 0) {
-      // Click first assignment
-      await assignmentItems.first().click();
-      await page.waitForURL("**/assignments/*");
-
-      // Mark as complete
-      await page.click('button:has-text("Mark Complete")');
-
-      // Verify success
-      const successMessage = page.locator("text=/completed|done/i");
-      await expect(successMessage).toBeVisible({ timeout: 5000 });
-    }
-  });
-
-  test("user can view assignment statistics", async ({ page }) => {
-    await page.goto("/assignments");
-
-    // Wait for dashboard stats to load
-    await page.waitForLoadState("networkidle");
-
-    // Check if stats cards are visible
-    const statsCards = page.locator('[data-testid="stats-card"]');
-    if ((await statsCards.count()) > 0) {
-      await expect(statsCards.first()).toBeVisible();
-
-      // Verify stat labels exist
-      await expect(page.locator("text=/total|pending|completed/i")).toBeVisible(
-        { timeout: 5000 },
-      );
-    }
-  });
-
-  test("user can see upcoming deadlines", async ({ page }) => {
-    await page.goto("/dashboard");
-
-    // Wait for page to load
-    await page.waitForLoadState("networkidle");
-
-    // Check if upcoming deadlines section exists
-    const deadlineSection = page.locator("text=/upcoming|deadline/i");
-    if (await deadlineSection.isVisible()) {
-      await expect(deadlineSection).toBeVisible();
-    }
-  });
-
-  test("user can delete an assignment", async ({ page }) => {
-    await page.goto("/assignments");
-    await page.waitForLoadState("networkidle");
-
-    const assignmentItems = page.locator('[data-testid="assignment-item"]');
-    if ((await assignmentItems.count()) > 0) {
-      // Hover over assignment to show delete button
-      await assignmentItems.first().hover();
-
-      // Click delete if visible
-      const deleteButton = page.locator('button[aria-label="Delete"]').first();
-      if (await deleteButton.isVisible()) {
-        await deleteButton.click();
-
-        // Confirm deletion
-        const confirmButton = page.locator('button:has-text("Confirm")');
-        if (await confirmButton.isVisible()) {
-          await confirmButton.click();
-
-          // Verify deleted
-          const successMessage = page.locator("text=/deleted|removed/i");
-          await expect(successMessage).toBeVisible({ timeout: 5000 });
-        }
+  test.afterAll(async () => {
+    await studentContext?.close();
+    await strangerContext?.close();
+    if (pool) {
+      try {
+        await deleteUsers(pool, users);
+      } finally {
+        await pool.end();
       }
     }
+  });
+
+  test("creates, updates, completes, and deletes an assignment through the UI", async () => {
+    const page = await studentContext.newPage();
+    const title = `Phase 08 assignment ${Date.now()}`;
+    try {
+      await page.goto(`${appBaseURL}/assignments/create`);
+      await page.getByLabel("Title").fill(title);
+      await page.getByLabel("Subject (optional)").fill("Release checks");
+      await page
+        .getByLabel("Description (optional)")
+        .fill("Verify assignment persistence and server-owned completion time.");
+      const dueDate = new Date();
+      dueDate.setDate(dueDate.getDate() + 2);
+      const localDueDate = [
+        dueDate.getFullYear(),
+        String(dueDate.getMonth() + 1).padStart(2, "0"),
+        String(dueDate.getDate()).padStart(2, "0"),
+      ].join("-");
+      await page
+        .getByLabel("Due Date")
+        .fill(localDueDate);
+      await page.getByRole("combobox").click();
+      await page.getByRole("option", { name: "High" }).click();
+      await page.getByRole("button", { name: "Add Assignment" }).click();
+
+      await expect(page).toHaveURL(/\/assignments$/);
+      await expect(page.getByText(title, { exact: true })).toBeVisible();
+      const created = await pool.query(
+        "SELECT id, status, completed_at FROM public.assignments WHERE user_id = $1 AND title = $2",
+        [student.id, title],
+      );
+      expect(created.rowCount).toBe(1);
+      const assignmentId = created.rows[0].id as string;
+
+      await page.getByRole("button", { name: "Mark assignment complete" }).click();
+      await expect(page.getByText("completed", { exact: true })).toBeVisible();
+      let persisted = await pool.query(
+        "SELECT status, completed_at FROM public.assignments WHERE id = $1",
+        [assignmentId],
+      );
+      expect(persisted.rows[0].status).toBe("completed");
+      expect(persisted.rows[0].completed_at).toBeTruthy();
+
+      await page.getByRole("button", { name: `Actions for ${title}` }).click();
+      await page.getByRole("menuitem", { name: "Mark as In Progress" }).click();
+      await expect(page.getByText("in progress", { exact: true })).toBeVisible();
+      persisted = await pool.query(
+        "SELECT status, completed_at FROM public.assignments WHERE id = $1",
+        [assignmentId],
+      );
+      expect(persisted.rows[0]).toEqual({
+        status: "in-progress",
+        completed_at: null,
+      });
+
+      await page.reload();
+      await expect(page.getByText(title, { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: `Actions for ${title}` }).click();
+      await page.getByRole("menuitem", { name: "Delete" }).click();
+      await page
+        .getByRole("alertdialog")
+        .getByRole("button", { name: "Delete", exact: true })
+        .click();
+      await expect(page.getByText(title, { exact: true })).toHaveCount(0);
+      const deleted = await pool.query(
+        "SELECT id FROM public.assignments WHERE id = $1",
+        [assignmentId],
+      );
+      expect(deleted.rowCount).toBe(0);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test("denies another student from updating or deleting an assignment", async () => {
+    const cookies = await studentContext.cookies();
+    const csrfToken = cookies.find((cookie) => cookie.name === "csrf_token")?.value;
+    if (!csrfToken) {
+      throw new Error("Phase 08 test context has no CSRF cookie.");
+    }
+
+    const update = await studentContext.request.patch(
+      `${appBaseURL}/api/assignments/${strangerAssignmentId}`,
+      {
+        headers: { "x-csrf-token": csrfToken },
+        data: { status: "completed" },
+      },
+    );
+    expect(update.status()).toBe(404);
+
+    const deletion = await studentContext.request.delete(
+      `${appBaseURL}/api/assignments/${strangerAssignmentId}`,
+      { headers: { "x-csrf-token": csrfToken } },
+    );
+    expect(deletion.status()).toBe(404);
+    const persisted = await pool.query(
+      "SELECT status FROM public.assignments WHERE id = $1",
+      [strangerAssignmentId],
+    );
+    expect(persisted.rows[0].status).toBe("pending");
   });
 });

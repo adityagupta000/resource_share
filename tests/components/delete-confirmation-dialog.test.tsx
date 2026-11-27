@@ -4,7 +4,6 @@
  */
 import React from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { DeleteConfirmationDialog } from "@/components/delete-confirmation-dialog";
 
 // Mock the alert-dialog primitives to render simply
@@ -19,6 +18,9 @@ jest.mock("@/components/ui/alert-dialog", () => ({
   AlertDialogHeader: ({ children }: any) => <div>{children}</div>,
   AlertDialogTitle: ({ children, ...props }: any) => (
     <h2 {...props}>{children}</h2>
+  ),
+  AlertDialogDescription: ({ children, ...props }: any) => (
+    <div id="delete-description" {...props}>{children}</div>
   ),
   AlertDialogCancel: ({ children, ...props }: any) => (
     <button data-testid="cancel-btn" {...props}>

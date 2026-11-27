@@ -1,216 +1,186 @@
-import { test, expect } from "@playwright/test";
+import { expect, test, type BrowserContext } from "@playwright/test";
+import type { Pool } from "pg";
+import {
+  appBaseURL,
+  createOwnerPool,
+  createUserContext,
+  createUsers,
+  deleteUsers,
+  phase08Enabled,
+  type Phase08User,
+} from "./phase08-fixture";
 
-/**
- * E2E Feedback & Admin Tests
- * Covers feedback submission, admin panel access, and user profile management
- */
+test.describe("Phase 08 feedback and profile journeys", () => {
+  test.describe.configure({ mode: "serial" });
+  test.skip(
+    !phase08Enabled,
+    "Requires the isolated Phase 08 PostgreSQL and production app fixture",
+  );
 
-test.describe("Feedback Flow", () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto("/auth/login");
-    await page.fill('input[type="email"]', "e2e-test@example.com");
-    await page.fill('input[type="password"]', "TestPass123!");
-    await page.click('button[type="submit"]');
-    await page.waitForURL("**/dashboard");
+  let pool: Pool;
+  let users: Phase08User[] = [];
+  let studentContext: BrowserContext;
+  let moderatorContext: BrowserContext;
+  let student: Phase08User;
+  let moderator: Phase08User;
+  let duplicateRollNumber = "";
+
+  test.beforeAll(async ({ browser }) => {
+    pool = createOwnerPool();
+    users = await createUsers(pool, ["student", "moderator"]);
+    [student, moderator] = users;
+    studentContext = await createUserContext(browser, student);
+    moderatorContext = await createUserContext(browser, moderator);
   });
 
-  test("user can view feedback list", async ({ page }) => {
-    await page.goto("/feedback");
-    await page.waitForLoadState("networkidle");
-
-    // Should see feedback list or empty state
-    const feedbackItems = page.locator('[data-testid="feedback-item"]');
-    const emptyState = page.locator("text=/no feedback|empty/i");
-    expect(
-      (await feedbackItems.count()) > 0 || (await emptyState.isVisible()),
-    ).toBeTruthy();
-  });
-
-  test("user can submit bug report", async ({ page }) => {
-    await page.goto("/feedback");
-    await page.waitForLoadState("networkidle");
-
-    // Click create feedback / submit button
-    const newButton = page.locator(
-      'button:has-text("New"), a:has-text("Submit"), button:has-text("Report")',
-    );
-    if (await newButton.first().isVisible()) {
-      await newButton.first().click();
-    }
-
-    // Fill feedback form fields
-    const typeSelect = page.locator(
-      'select[name="type"], [data-testid="feedback-type"]',
-    );
-    if (await typeSelect.isVisible()) {
-      await typeSelect.selectOption("bug");
-    }
-
-    const subjectInput = page.locator('input[name="subject"]');
-    if (await subjectInput.isVisible()) {
-      await subjectInput.fill(`Bug Report ${Date.now()}`);
-    }
-
-    const descriptionInput = page.locator('textarea[name="description"]');
-    if (await descriptionInput.isVisible()) {
-      await descriptionInput.fill("Detailed bug description for E2E testing");
-    }
-
-    const prioritySelect = page.locator('select[name="priority"]');
-    if (await prioritySelect.isVisible()) {
-      await prioritySelect.selectOption("medium");
-    }
-
-    // Submit
-    const submitBtn = page.locator('button[type="submit"]');
-    if (await submitBtn.isVisible()) {
-      await submitBtn.click();
-
-      // Should see success message
-      const success = page.locator("text=/submitted|success|created/i");
-      await expect(success).toBeVisible({ timeout: 5000 });
-    }
-  });
-
-  test("user can submit feature request", async ({ page }) => {
-    await page.goto("/feedback");
-    await page.waitForLoadState("networkidle");
-
-    const newButton = page.locator(
-      'button:has-text("New"), a:has-text("Submit"), button:has-text("Request")',
-    );
-    if (await newButton.first().isVisible()) {
-      await newButton.first().click();
-    }
-
-    const typeSelect = page.locator(
-      'select[name="type"], [data-testid="feedback-type"]',
-    );
-    if (await typeSelect.isVisible()) {
-      await typeSelect.selectOption("feature");
-    }
-
-    const subjectInput = page.locator('input[name="subject"]');
-    if (await subjectInput.isVisible()) {
-      await subjectInput.fill(`Feature Request ${Date.now()}`);
-    }
-
-    const descriptionInput = page.locator('textarea[name="description"]');
-    if (await descriptionInput.isVisible()) {
-      await descriptionInput.fill(
-        "Feature request description for E2E testing",
-      );
-    }
-
-    const submitBtn = page.locator('button[type="submit"]');
-    if (await submitBtn.isVisible()) {
-      await submitBtn.click();
-      const success = page.locator("text=/submitted|success|created/i");
-      await expect(success).toBeVisible({ timeout: 5000 });
-    }
-  });
-});
-
-test.describe("Profile Management", () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto("/auth/login");
-    await page.fill('input[type="email"]', "e2e-test@example.com");
-    await page.fill('input[type="password"]', "TestPass123!");
-    await page.click('button[type="submit"]');
-    await page.waitForURL("**/dashboard");
-  });
-
-  test("user can view their profile", async ({ page }) => {
-    await page.goto("/profile");
-    await page.waitForLoadState("networkidle");
-
-    // Profile should show user info
-    const nameField = page.locator('input[name="name"], text=/Test User/i');
-    await expect(nameField.first()).toBeVisible({ timeout: 5000 });
-  });
-
-  test("user can update their profile name", async ({ page }) => {
-    await page.goto("/profile");
-    await page.waitForLoadState("networkidle");
-
-    const nameInput = page.locator('input[name="name"]');
-    if (await nameInput.isVisible()) {
-      await nameInput.clear();
-      await nameInput.fill("Test User Updated");
-
-      const saveBtn = page.locator(
-        'button[type="submit"], button:has-text("Save")',
-      );
-      if (await saveBtn.isVisible()) {
-        await saveBtn.click();
-        const success = page.locator("text=/saved|updated|success/i");
-        await expect(success).toBeVisible({ timeout: 5000 });
-      }
-
-      // Revert the name
-      await nameInput.clear();
-      await nameInput.fill("Test User");
-      const saveBtn2 = page.locator(
-        'button[type="submit"], button:has-text("Save")',
-      );
-      if (await saveBtn2.isVisible()) {
-        await saveBtn2.click();
-      }
-    }
-  });
-});
-
-test.describe("Responsive Navigation", () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto("/auth/login");
-    await page.fill('input[type="email"]', "e2e-test@example.com");
-    await page.fill('input[type="password"]', "TestPass123!");
-    await page.click('button[type="submit"]');
-    await page.waitForURL("**/dashboard");
-  });
-
-  test("sidebar navigation links work", async ({ page }) => {
-    await page.goto("/dashboard");
-    await page.waitForLoadState("networkidle");
-
-    // Check sidebar links
-    const sidebarLinks = [
-      { text: /resources|materials/i, url: /resources/ },
-      { text: /assignments|tasks/i, url: /assignments/ },
-      { text: /lost.*found/i, url: /lost-and-found/ },
-      { text: /feedback/i, url: /feedback/ },
-    ];
-
-    for (const link of sidebarLinks) {
-      const navLink = page
-        .locator(`nav a, aside a`)
-        .filter({ hasText: link.text })
-        .first();
-      if (await navLink.isVisible()) {
-        await navLink.click();
-        await page.waitForLoadState("networkidle");
-        await expect(page).toHaveURL(link.url);
-        await page.goto("/dashboard");
-        await page.waitForLoadState("networkidle");
+  test.afterAll(async () => {
+    await studentContext?.close();
+    await moderatorContext?.close();
+    if (pool) {
+      try {
+        await deleteUsers(pool, users);
+      } finally {
+        await pool.end();
       }
     }
   });
 
-  test("mobile menu toggle works on small viewport", async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto("/dashboard");
-    await page.waitForLoadState("networkidle");
+  test("submits feedback with subject and priority and persists it after reload", async () => {
+    const page = await studentContext.newPage();
+    const subject = `Phase 08 feedback ${Date.now()}`;
+    try {
+      await page.goto(`${appBaseURL}/feedback/create`);
+      await page.getByLabel("Subject").fill(subject);
+      await page
+        .getByLabel("Description")
+        .fill("A synthetic feedback report saved by the Phase 08 browser test.");
+      await page.getByLabel("Priority").click();
+      await page.getByRole("option", { name: "High" }).click();
+      await page.getByRole("button", { name: "Submit Feedback" }).click();
 
-    // Look for mobile menu toggle
-    const menuToggle = page.locator(
-      'button[aria-label="Menu"], button[aria-label="Toggle menu"]',
+      await expect(page).toHaveURL(/\/feedback$/);
+      await page.reload();
+      await expect(page.getByRole("heading", { name: subject })).toBeVisible();
+      await expect(page.getByText("high", { exact: true })).toBeVisible();
+
+      const saved = await pool.query(
+        `SELECT subject, priority, user_id
+         FROM public.feedback WHERE subject = $1`,
+        [subject],
+      );
+      expect(saved.rows).toEqual([
+        { subject, priority: "high", user_id: student.id },
+      ]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test("retains the feedback draft and does not navigate when the database rejects it", async () => {
+    const page = await studentContext.newPage();
+    const subject = `Phase08 forced DB failure ${Date.now()}`;
+    await pool.query(`
+      CREATE OR REPLACE FUNCTION public.phase08_reject_feedback()
+      RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NEW.subject LIKE 'Phase08 forced DB failure %' THEN
+          RAISE EXCEPTION 'synthetic Phase 08 database failure';
+        END IF;
+        RETURN NEW;
+      END;
+      $$;
+      CREATE TRIGGER phase08_reject_feedback
+      BEFORE INSERT ON public.feedback
+      FOR EACH ROW EXECUTE FUNCTION public.phase08_reject_feedback();
+    `);
+
+    try {
+      await page.goto(`${appBaseURL}/feedback/create`);
+      await page.getByLabel("Subject").fill(subject);
+      await page
+        .getByLabel("Description")
+        .fill("A synthetic request that the disposable database rejects.");
+      await page.getByRole("button", { name: "Submit Feedback" }).click();
+
+      await expect(page).toHaveURL(/\/feedback\/create$/);
+      await expect(
+        page.getByText("Failed to create feedback", { exact: true }),
+      ).toBeVisible();
+      await expect(page.getByLabel("Subject")).toHaveValue(subject);
+      const saved = await pool.query(
+        "SELECT id FROM public.feedback WHERE subject = $1",
+        [subject],
+      );
+      expect(saved.rowCount).toBe(0);
+    } finally {
+      await pool.query("DROP TRIGGER IF EXISTS phase08_reject_feedback ON public.feedback");
+      await pool.query("DROP FUNCTION IF EXISTS public.phase08_reject_feedback()");
+      await page.close();
+    }
+  });
+
+  test("persists profile edits after a full reload", async () => {
+    const page = await studentContext.newPage();
+    const updatedName = `Phase 08 profile ${Date.now()}`;
+    const rollNumber = `P08-${Date.now()}`;
+    try {
+      await page.goto(`${appBaseURL}/profile`);
+      await page.getByLabel("Full Name").fill(updatedName);
+      await page.getByLabel("Roll Number").fill(rollNumber);
+      await page.getByRole("button", { name: "Save Changes" }).click();
+      await expect(page.getByText("Profile updated successfully!")).toBeVisible();
+
+      await page.reload();
+      await expect(page.getByLabel("Full Name")).toHaveValue(updatedName);
+      await expect(page.getByLabel("Roll Number")).toHaveValue(rollNumber);
+      const saved = await pool.query(
+        "SELECT name, roll_number FROM public.profiles WHERE id = $1",
+        [student.id],
+      );
+      expect(saved.rows[0]).toEqual({
+        name: updatedName,
+        roll_number: rollNumber,
+      });
+      duplicateRollNumber = rollNumber;
+    } finally {
+      await page.close();
+    }
+  });
+
+  test("rejects a duplicate roll number without changing the saved profile", async () => {
+    const page = await studentContext.newPage();
+    const conflictingRoll = `P08-CONFLICT-${Date.now()}`;
+    await pool.query(
+      "UPDATE public.profiles SET roll_number = $1 WHERE id = $2",
+      [conflictingRoll, moderator.id],
     );
-    if (await menuToggle.isVisible()) {
-      await menuToggle.click();
+    try {
+      await page.goto(`${appBaseURL}/profile`);
+      await page.getByLabel("Roll Number").fill(conflictingRoll);
+      await page.getByRole("button", { name: "Save Changes" }).click();
+      await expect(
+        page.getByText("Roll number is already in use", { exact: true }),
+      ).toBeVisible();
+      const saved = await pool.query(
+        "SELECT roll_number FROM public.profiles WHERE id = $1",
+        [student.id],
+      );
+      expect(saved.rows[0].roll_number).toBe(duplicateRollNumber);
+    } finally {
+      await page.close();
+    }
+  });
 
-      // Navigation should be visible
-      const nav = page.locator("nav, aside");
-      await expect(nav.first()).toBeVisible({ timeout: 3000 });
+  test("moderators cannot open the student feedback form", async () => {
+    const page = await moderatorContext.newPage();
+    try {
+      await page.goto(`${appBaseURL}/feedback/create`);
+      await expect(page).toHaveURL(/\/admin$/);
+      await expect(
+        page.getByRole("heading", { name: "Submit Feedback" }),
+      ).toHaveCount(0);
+    } finally {
+      await page.close();
     }
   });
 });

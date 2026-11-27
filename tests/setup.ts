@@ -1,8 +1,17 @@
 import "@testing-library/jest-dom";
+import { TextDecoder, TextEncoder } from "node:util";
+
+if (typeof globalThis.TextEncoder === "undefined") {
+  globalThis.TextEncoder = TextEncoder as typeof globalThis.TextEncoder;
+}
+if (typeof globalThis.TextDecoder === "undefined") {
+  globalThis.TextDecoder = TextDecoder as typeof globalThis.TextDecoder;
+}
 
 // ============================================
 // Polyfill Web APIs not available in jsdom
 // ============================================
+if (typeof window !== "undefined") {
 
 // Headers polyfill (needed by fetchWithCSRF and next/server)
 if (typeof globalThis.Headers === "undefined") {
@@ -54,16 +63,20 @@ if (typeof globalThis.Headers === "undefined") {
     }
   } as any;
 }
+  }
 
 // Request polyfill
 if (typeof globalThis.Request === "undefined") {
   globalThis.Request = class Request {
-    url: string;
+    private _url: string;
+    get url(): string {
+      return this._url;
+    }
     method: string;
     headers: InstanceType<typeof Headers>;
     body: any;
     constructor(input: string | URL | Request, init?: any) {
-      this.url =
+      this._url =
         typeof input === "string"
           ? input
           : input instanceof URL
@@ -109,80 +122,27 @@ if (typeof globalThis.Response === "undefined") {
         statusText: this.statusText,
       });
     }
-  } as any;
-}
-
-// ============================================
-// Mock next/server (not available in jsdom)
-// ============================================
-jest.mock("next/server", () => {
-  class MockNextRequest {
-    url: string;
-    method: string;
-    headers: InstanceType<typeof globalThis.Headers>;
-    nextUrl: URL;
-    ip?: string;
-    cookies: Map<string, { value: string }>;
-    geo?: Record<string, string>;
-    private _body: any;
-
-    constructor(input: string | URL, init?: any) {
-      const urlStr = typeof input === "string" ? input : input.toString();
-      this.url = urlStr;
-      this.method = init?.method || "GET";
-      this.headers = new (globalThis.Headers as any)(init?.headers || {});
-      this.nextUrl = new URL(urlStr);
-      this.ip = init?.ip || "127.0.0.1";
-      this.cookies = new Map();
-      this.geo = init?.geo;
-      this._body = init?.body ?? null;
-    }
-
-    async json() {
-      if (typeof this._body === "string") {
-        return JSON.parse(this._body); // throws on invalid JSON
-      }
-      return this._body;
-    }
-
-    async text() {
-      return typeof this._body === "string"
-        ? this._body
-        : JSON.stringify(this._body);
-    }
-  }
-
-  class MockNextResponse {
     static json(body: any, init?: any) {
-      const headers: Record<string, string> = {
-        "content-type": "application/json",
-        ...(init?.headers || {}),
-      };
-      return new globalThis.Response(JSON.stringify(body), {
+      const headers = new (globalThis.Headers as any)(init?.headers || {});
+      headers.set("content-type", "application/json");
+      return new (globalThis.Response as any)(JSON.stringify(body), {
         status: init?.status || 200,
         headers,
       });
     }
     static redirect(url: string | URL, status = 307) {
-      return new globalThis.Response(null, {
+      return new (globalThis.Response as any)(null, {
         status,
         headers: { location: url.toString() },
       });
     }
     static next() {
-      return new globalThis.Response(null, { status: 200 });
+      return new (globalThis.Response as any)(null, { status: 200 });
     }
-  }
-
-  return {
-    NextRequest: MockNextRequest,
-    NextResponse: MockNextResponse,
-  };
-});
+  } as any;
+}
 
 // Mock environment variables
-process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test.supabase.co";
-process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "test-key";
 process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL = "http://localhost:3000";
 
 // Global test setup
@@ -193,60 +153,3 @@ beforeAll(() => {
 afterEach(() => {
   jest.clearAllMocks();
 });
-
-// Mock next/navigation
-jest.mock("next/navigation", () => ({
-  useRouter: () => ({
-    push: jest.fn(),
-    replace: jest.fn(),
-    back: jest.fn(),
-    forward: jest.fn(),
-    refresh: jest.fn(),
-  }),
-  usePathname: () => "/",
-  useSearchParams: () => new URLSearchParams(),
-}));
-
-// Mock next/cache
-jest.mock("next/cache", () => ({
-  revalidateTag: jest.fn(),
-  revalidatePath: jest.fn(),
-  unstable_cache: (fn: any) => fn,
-}));
-
-// Mock Supabase
-jest.mock("@/lib/supabase/client", () => ({
-  createClient: jest.fn(() => ({
-    auth: {
-      getSession: jest.fn(),
-      getUser: jest.fn(),
-    },
-    from: jest.fn(() => ({
-      select: jest.fn().mockReturnThis(),
-      insert: jest.fn().mockReturnThis(),
-      update: jest.fn().mockReturnThis(),
-      delete: jest.fn().mockReturnThis(),
-      eq: jest.fn().mockReturnThis(),
-      data: [],
-      error: null,
-    })),
-  })),
-}));
-
-jest.mock("@/lib/supabase/server", () => ({
-  createClient: jest.fn(() => ({
-    auth: {
-      getSession: jest.fn(),
-      getUser: jest.fn(),
-    },
-    from: jest.fn(() => ({
-      select: jest.fn().mockReturnThis(),
-      insert: jest.fn().mockReturnThis(),
-      update: jest.fn().mockReturnThis(),
-      delete: jest.fn().mockReturnThis(),
-      eq: jest.fn().mockReturnThis(),
-      data: [],
-      error: null,
-    })),
-  })),
-}));

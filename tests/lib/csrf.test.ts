@@ -1,3 +1,4 @@
+/** @jest-environment node */
 /**
  * Unit Tests: lib/csrf.ts (Client-side CSRF protection)
  * Tests for token retrieval and fetch wrapper
@@ -8,6 +9,17 @@ import {
   useCSRFFetch,
   CSRF_CONFIG,
 } from "@/lib/csrf";
+
+Object.defineProperty(global, "document", {
+  value: { cookie: "" },
+  writable: true,
+  configurable: true,
+});
+Object.defineProperty(global, "window", {
+  value: { location: { origin: "http://localhost" } },
+  writable: true,
+  configurable: true,
+});
 
 // Mock document.cookie for browser-side tests
 const originalDocument = global.document;
@@ -21,11 +33,12 @@ describe("getCSRFTokenFromCookie", () => {
   });
 
   it("should return null when document is undefined (SSR)", () => {
-    const doc = global.document;
-    // @ts-ignore
-    delete global.document;
+    Object.defineProperty(document, "cookie", {
+      value: "",
+      writable: true,
+      configurable: true,
+    });
     expect(getCSRFTokenFromCookie()).toBeNull();
-    global.document = doc;
   });
 
   it("should return null when no csrf cookie exists", () => {
@@ -129,6 +142,26 @@ describe("fetchWithCSRF", () => {
     });
     const headers = mockFetch.mock.calls[0][1].headers;
     expect(headers.get("content-type")).toBe("multipart/form-data");
+  });
+
+  it("should normalize lowercase mutation methods", async () => {
+    await fetchWithCSRF("/api/test", { method: "post" });
+    const headers = mockFetch.mock.calls[0][1].headers;
+    expect(headers.get("x-csrf-token")).toBe("test-csrf-token");
+  });
+
+  it("should not set JSON content type for FormData", async () => {
+    const form = new FormData();
+    form.append("file", new Blob(["test"]), "test.txt");
+    await fetchWithCSRF("/api/test", { method: "POST", body: form });
+    const headers = mockFetch.mock.calls[0][1].headers;
+    expect(headers.has("content-type")).toBe(false);
+  });
+
+  it("should reject off-origin mutation URLs", async () => {
+    await expect(
+      fetchWithCSRF("https://other.example/api/test", { method: "POST" }),
+    ).rejects.toThrow("Cross-origin mutations are not allowed");
   });
 
   it("should throw when CSRF token missing for state-changing request", async () => {

@@ -7,7 +7,7 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => {
 }
 
 const render = (
-  ui: ReactElement,
+  ui: ReactElement<any>,
   options?: Omit<RenderOptions, 'wrapper'>
 ) => rtlRender(ui, { wrapper: AllTheProviders, ...options })
 

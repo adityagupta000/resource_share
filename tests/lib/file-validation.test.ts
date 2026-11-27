@@ -117,10 +117,10 @@ describe("validateFileType", () => {
       );
     });
 
-    it("should still accept documents when allowImages=true", () => {
+    it("should reject documents when allowImages=true", () => {
       expect(
         validateFileType("report.pdf", "application/pdf", true).valid,
-      ).toBe(true);
+      ).toBe(false);
     });
   });
 
@@ -225,6 +225,26 @@ describe("verifyFileSignature", () => {
     const gifBytes = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
     const result = await verifyFileSignature(gifBytes.buffer, "image/gif");
     expect(result.valid).toBe(true);
+  });
+
+  it("should verify the complete WebP RIFF header", async () => {
+    const webpBytes = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0,
+      0x57, 0x45, 0x42, 0x50,
+    ]);
+    expect(
+      (await verifyFileSignature(webpBytes.buffer, "image/webp")).valid,
+    ).toBe(true);
+  });
+
+  it("should reject a RIFF file that is not WebP", async () => {
+    const riffBytes = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0,
+      0x41, 0x56, 0x49, 0x20,
+    ]);
+    expect(
+      (await verifyFileSignature(riffBytes.buffer, "image/webp")).valid,
+    ).toBe(false);
   });
 
   it("should allow unknown MIME types (with warning)", async () => {
