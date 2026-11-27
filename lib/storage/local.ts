@@ -3,10 +3,10 @@
  * Replaces Supabase Storage with local filesystem storage
  */
 
-import { writeFile, mkdir } from 'fs/promises';
+import { writeFile, mkdir, unlink, open, realpath } from 'fs/promises';
 import { existsSync } from 'fs';
 import path from 'path';
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 
 // Storage directory (inside public for serving static files)
 const STORAGE_ROOT = path.join(process.cwd(), 'public', 'uploads');
@@ -130,4 +130,124 @@ export function isAllowedExtension(filename: string, category: 'image' | 'docume
 
   const allowed = category === 'image' ? allowedImageExts : allowedDocExts;
   return allowed.includes(ext);
+}
+
+function getPrivateRoot(): string {
+  return path.resolve(
+    /*turbopackIgnore: true*/ process.env.UPLOAD_STORAGE_DIR ||
+      path.join(process.cwd(), 'data', 'uploads'),
+  );
+}
+
+function validatePrivateKey(storageKey: string): { category: string; fileName: string } {
+  if (
+    storageKey.includes('..') ||
+    storageKey.includes('\\') ||
+    storageKey.startsWith('/') ||
+    storageKey.split('/').length !== 2
+  ) {
+    throw new Error('Invalid private storage key');
+  }
+  const [category, fileName] = storageKey.split('/');
+  if (!['resources', 'lost-items', 'profiles'].includes(category) || !fileName) {
+    throw new Error('Invalid private storage key');
+  }
+  return { category, fileName };
+}
+
+export async function openPrivateFileHandle(storageKey: string) {
+  const { category } = validatePrivateKey(storageKey);
+  const root = getPrivateRoot();
+  const categoryDir = path.join(/*turbopackIgnore: true*/ root, category);
+
+  if (
+    !existsSync(/*turbopackIgnore: true*/ root) ||
+    !existsSync(/*turbopackIgnore: true*/ categoryDir)
+  ) {
+    throw new Error('Private storage directory not found');
+  }
+  const realRoot = await realpath(/*turbopackIgnore: true*/ root);
+  const realCategory = await realpath(/*turbopackIgnore: true*/ categoryDir);
+  if (!realCategory.startsWith(realRoot + path.sep)) {
+    throw new Error('Private storage directory escaped its root');
+  }
+
+  const target = path.join(/*turbopackIgnore: true*/ root, storageKey);
+  const realTarget = await realpath(/*turbopackIgnore: true*/ target).catch(() => null);
+  if (!realTarget || !realTarget.startsWith(realCategory + path.sep)) {
+    throw new Error('Private storage target is outside its category');
+  }
+  const handle = await open(realTarget, 'r');
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile()) {
+      throw new Error('Private storage target is not a regular file');
+    }
+    return handle;
+  } catch (error) {
+    await handle.close();
+    throw error;
+  }
+}
+
+export async function openPrivateFile(storageKey: string): Promise<Buffer> {
+  const handle = await openPrivateFileHandle(storageKey);
+  try {
+    return await handle.readFile();
+  } finally {
+    await handle.close();
+  }
+}
+
+export async function uploadPrivateFile(
+  file: Buffer,
+  originalName: string,
+  purpose: 'resource' | 'lost_item' | 'profile' | 'resources' | 'lost-items' | 'profiles',
+): Promise<{
+  id: string;
+  storageKey: string;
+  sha256: string;
+  sizeBytes: number;
+  originalName: string;
+}> {
+  const category = purpose === 'lost_item' || purpose === 'lost-items'
+    ? 'lost-items'
+    : purpose === 'profile' || purpose === 'profiles'
+      ? 'profiles'
+      : 'resources';
+  const root = getPrivateRoot();
+  const categoryDir = path.join(/*turbopackIgnore: true*/ root, category);
+  await mkdir(/*turbopackIgnore: true*/ categoryDir, { recursive: true });
+  const safeName = generateSafeFilename(originalName);
+  const id = randomUUID();
+  const storageKey = `${category}/${id}-${safeName}`;
+  await writeFile(/*turbopackIgnore: true*/ path.join(root, storageKey), file, { flag: 'wx' });
+  return {
+    id,
+    storageKey,
+    sha256: createHash('sha256').update(file).digest('hex'),
+    sizeBytes: file.length,
+    originalName: path.basename(originalName),
+  };
+}
+
+export async function deletePrivateFile(storageKey: string): Promise<void> {
+  validatePrivateKey(storageKey);
+  const target = path.join(
+    /*turbopackIgnore: true*/ getPrivateRoot(),
+    storageKey,
+  );
+  try {
+    await unlink(target);
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "ENOENT"
+    ) {
+      return;
+    }
+    throw error;
+  }
 }

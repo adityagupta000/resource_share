@@ -6,6 +6,8 @@
 import { readFile } from 'fs/promises';
 import { existsSync } from 'fs';
 import path from 'path';
+import { Readable } from 'node:stream';
+import { openPrivateFileHandle } from './local';
 
 const STORAGE_ROOT = path.join(process.cwd(), 'public', 'uploads');
 
@@ -89,4 +91,84 @@ export function getMimeType(filename: string): string {
   };
 
   return mimeTypes[ext] || 'application/octet-stream';
+}
+
+export async function servePrivateFile(
+  asset: {
+    storage_key: string;
+    original_name: string;
+    content_type: string;
+    size_bytes: number;
+  },
+  request: { headers: Headers },
+  disposition: "inline" | "attachment" = "inline",
+): Promise<Response> {
+  const fileHandle = await openPrivateFileHandle(asset.storage_key);
+  let size: number;
+  try {
+    size = (await fileHandle.stat()).size;
+  } catch (error) {
+    await fileHandle.close();
+    throw error;
+  }
+  const range = request.headers.get('range');
+  const safeName = asset.original_name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const commonHeaders = {
+    'content-type': asset.content_type,
+    'content-disposition': `${disposition}; filename="${safeName}"`,
+    'cache-control': 'private, no-store',
+    'x-content-type-options': 'nosniff',
+    'accept-ranges': 'bytes',
+  };
+
+  if (!range) {
+    const stream = fileHandle.createReadStream({ autoClose: true });
+    return new Response(Readable.toWeb(stream) as ReadableStream<Uint8Array>, {
+      status: 200,
+      headers: { ...commonHeaders, 'content-length': String(size) },
+    });
+  }
+  const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+  if (!match) {
+    await fileHandle.close();
+    return new Response(null, {
+      status: 416,
+      headers: { ...commonHeaders, 'content-range': `bytes */${size}` },
+    });
+  }
+  let start = match[1] ? Number(match[1]) : 0;
+  let end = match[2] ? Number(match[2]) : size - 1;
+  if (
+    (!match[1] && !match[2]) ||
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end)
+  ) {
+    await fileHandle.close();
+    return new Response(null, {
+      status: 416,
+      headers: { ...commonHeaders, 'content-range': `bytes */${size}` },
+    });
+  }
+  if (!match[1] && match[2]) {
+    start = Math.max(0, size - Number(match[2]));
+    end = size - 1;
+  }
+  if (start > end || start >= size) {
+    await fileHandle.close();
+    return new Response(null, {
+      status: 416,
+      headers: { ...commonHeaders, 'content-range': `bytes */${size}` },
+    });
+  }
+  end = Math.min(end, size - 1);
+  const stream = fileHandle.createReadStream({ start, end, autoClose: true });
+  return new Response(Readable.toWeb(stream) as ReadableStream<Uint8Array>, {
+    status: 206,
+    headers: {
+      ...commonHeaders,
+      'content-length': String(end - start + 1),
+      'content-range': `bytes ${start}-${end}/${size}`,
+      'accept-ranges': 'bytes',
+    },
+  });
 }
