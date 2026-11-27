@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +45,6 @@ interface ResourcePreviewProps {
       branch: string | null;
     };
   };
-  userId?: string;
   previewUrl?: string;
 }
 
@@ -59,10 +57,8 @@ const categoryColors: Record<string, string> = {
 
 export function ResourcePreview({
   resource,
-  userId,
   previewUrl,
 }: ResourcePreviewProps) {
-  const router = useRouter();
   const [isDownloading, setIsDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -82,14 +78,9 @@ export function ResourcePreview({
   };
 
   // Safe PDF detection
-  const isPDF = useMemo(() => {
-    if (resource.file_type === "application/pdf") {
-      return true;
-    }
-
-    const fileName = getFileName().toLowerCase();
-    return fileName.endsWith(".pdf");
-  }, [resource.file_type, resource.file_url]);
+  const isPDF =
+    resource.file_type === "application/pdf" ||
+    getFileName().toLowerCase().endsWith(".pdf");
 
   const resolvedPreviewUrl =
     previewUrl || `/api/resources/${resource.id}/preview`;
@@ -299,7 +290,6 @@ export function ResourcePreview({
           {isPDF ? (
             <PDFViewer
               fileUrl={resolvedPreviewUrl}
-              fileName={getFileName()}
               onDownload={handleDownload}
             />
           ) : (

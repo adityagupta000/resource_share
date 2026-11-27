@@ -15,12 +15,15 @@ import {
 import type { Resource } from "@/lib/types";
 import { formatDistanceToNow } from "date-fns";
 import Link from "next/link";
-import { useCursorPagination } from "@/hooks/use-pagination";
+import { useSearchParams } from "next/navigation";
 
 interface ResourceListProps {
   resources: (Resource & {
     profiles?: { name: string; profile_picture: string | null };
   })[];
+  currentPage: number;
+  pageSize: number;
+  totalCount: number;
 }
 
 const categoryColors: Record<string, string> = {
@@ -37,17 +40,20 @@ const categoryLabels: Record<string, string> = {
   books: "Book",
 };
 
-export function ResourceList({ resources }: ResourceListProps) {
-  const {
-    paginatedItems,
-    currentPage,
-    totalPages,
-    setPage,
-    startIndex,
-    endIndex,
-  } = useCursorPagination(resources, {
-    defaultPageSize: 12,
-  });
+export function ResourceList({
+  resources,
+  currentPage,
+  pageSize,
+  totalCount,
+}: ResourceListProps) {
+  const searchParams = useSearchParams();
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const getPageHref = (page: number) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("page", String(page));
+    params.set("pageSize", String(pageSize));
+    return `/resources?${params.toString()}`;
+  };
 
   if (resources.length === 0) {
     return (
@@ -68,7 +74,7 @@ export function ResourceList({ resources }: ResourceListProps) {
     <div className="space-y-6">
       {/* Resource Grid */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {paginatedItems.map((resource) => (
+        {resources.map((resource) => (
           <Card
             key={resource.id}
             className="group rounded-xl border-border/50 bg-card/50 transition-all hover:border-primary/50 hover:shadow-lg"
@@ -165,25 +171,21 @@ export function ResourceList({ resources }: ResourceListProps) {
       {totalPages > 1 && (
         <div className="flex items-center justify-between">
           <p className="text-sm text-muted-foreground">
-            Showing {startIndex + 1} to {endIndex} of {resources.length}{" "}
+            Showing {(currentPage - 1) * pageSize + 1} to{" "}
+            {Math.min(currentPage * pageSize, totalCount)} of {totalCount}{" "}
             resources
           </p>
           <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setPage(currentPage - 1)}
-              disabled={currentPage === 1}
-            >
-              Previous
+            <Button asChild variant="outline" size="sm" disabled={currentPage === 1}>
+              <Link href={getPageHref(currentPage - 1)}>Previous</Link>
             </Button>
             <Button
+              asChild
               variant="outline"
               size="sm"
-              onClick={() => setPage(currentPage + 1)}
               disabled={currentPage === totalPages}
             >
-              Next
+              <Link href={getPageHref(currentPage + 1)}>Next</Link>
             </Button>
           </div>
         </div>

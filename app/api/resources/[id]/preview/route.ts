@@ -1,20 +1,19 @@
-import { requireAuth } from "@/lib/auth/middleware";
+import { UnauthorizedError } from "@/lib/auth/middleware";
 import { query } from "@/lib/database/client";
 import { type NextRequest, NextResponse } from "next/server";
-import { withRateLimit } from "@/lib/api-utils";
+import { withAuthenticatedRateLimit } from "@/lib/api-utils";
 import { validateUUID } from "@/lib/authorization";
-import { extractFilePathFromUrl, readFileFromStorage, getMimeType } from "@/lib/storage/server";
+import { getFileIdFromReference, getResourceFileAsset } from "@/lib/storage/assets";
+import { servePrivateFile } from "@/lib/storage/server";
 
-function sanitizeFileName(fileName: string): string {
-  return fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
-}
+export const runtime = "nodejs";
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const rateLimit = await withRateLimit(request, "resource-preview", 60);
+    const rateLimit = await withAuthenticatedRateLimit(request, "resource-preview", 60);
     if (!rateLimit.success) {
       return rateLimit.response!;
     }
@@ -22,10 +21,9 @@ export async function GET(
     const { id } = await params;
     validateUUID(id);
 
-    const user = await requireAuth(request);
 
-    const resourceResult = await query(
-      `SELECT file_url, file_name, file_type FROM resources WHERE id = $1`,
+    const resourceResult = await query<{ file_url: string }>(
+      `SELECT file_url FROM public.resources WHERE id = $1`,
       [id]
     );
 
@@ -38,52 +36,42 @@ export async function GET(
       );
     }
 
-    // Extract file path from URL
-    const filePath = extractFilePathFromUrl(resource.file_url);
-    if (!filePath) {
-      console.error("Invalid file URL for preview:", resource.file_url);
+    const fileId = getFileIdFromReference(resource.file_url);
+    if (!fileId) {
       return NextResponse.json(
-        { error: "Invalid resource file path" },
-        { status: 400 },
+        { error: "Resource file not found" },
+        { status: 404, headers: { "Cache-Control": "private, no-store" } },
       );
     }
 
-    // Read file from local storage
-    const fileBuffer = await readFileFromStorage(filePath);
-
-    // Determine content type
-    const contentType = resource.file_type || getMimeType(resource.file_name);
+    const asset = await getResourceFileAsset(fileId, id);
+    if (!asset) {
+      return NextResponse.json(
+        { error: "Resource file not found" },
+        { status: 404, headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
 
     // Only allow PDF previews
-    if (contentType !== "application/pdf") {
+    if (asset.content_type !== "application/pdf") {
       return NextResponse.json(
         { error: "Preview is only available for PDF files" },
         { status: 415 },
       );
     }
 
-    const fileName = sanitizeFileName(resource.file_name || "resource.pdf");
-
-    // Convert Buffer to Uint8Array (compatible with NextResponse)
-    const uint8Array = new Uint8Array(fileBuffer);
-
-    // Return PDF for inline viewing
-    return new NextResponse(uint8Array, {
-      status: 200,
-      headers: {
-        "Content-Type": contentType,
-        "Content-Disposition": `inline; filename="${fileName}"`,
-        "Content-Length": fileBuffer.length.toString(),
-        "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "private, max-age=300, must-revalidate",
-        "Vary": "Cookie",
-      },
-    });
+    return await servePrivateFile(asset, request);
   } catch (error) {
     console.error("[Preview API Error]:", error);
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401, headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to load preview" },
-      { status: 500 },
+      { error: "Failed to load preview" },
+      { status: 500, headers: { "Cache-Control": "private, no-store" } },
     );
   }
 }

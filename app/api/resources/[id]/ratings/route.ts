@@ -5,6 +5,7 @@ import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
 import { validateUUID } from "@/lib/authorization";
+import { createRatingSchema, updateRatingSchema } from "@/lib/validation";
 
 // POST /api/resources/:id/ratings - Create rating (CSRF Protected)
 const handlePOST = withCSRFProtection(
@@ -18,15 +19,17 @@ const handlePOST = withCSRFProtection(
       try {
         validateUUID(resourceId);
 
-        const body = await req.json();
-        const { rating, comment } = body;
-
-        if (!rating || rating < 1 || rating > 5) {
+        const parsed = createRatingSchema.safeParse({
+          ...(await req.json()),
+          resource_id: resourceId,
+        });
+        if (!parsed.success) {
           return NextResponse.json(
-            { error: "Rating must be between 1 and 5" },
+            { error: parsed.error.issues[0]?.message || "Invalid rating" },
             { status: 400 }
           );
         }
+        const { rating, comment } = parsed.data;
 
         // Check if resource exists
         const resourceCheck = await query(
@@ -50,7 +53,7 @@ const handlePOST = withCSRFProtection(
         if (existingRating.rows.length > 0) {
           return NextResponse.json(
             { error: "You have already rated this resource" },
-            { status: 400 }
+            { status: 409 }
           );
         }
 
@@ -62,15 +65,9 @@ const handlePOST = withCSRFProtection(
           [resourceId, userId, rating, comment || null]
         );
 
-        // Update average rating on resource
         const avgResult = await query(
-          `UPDATE resources
-           SET average_rating = (
-             SELECT AVG(rating)::DECIMAL(3,2) FROM ratings WHERE resource_id = $1
-           )
-           WHERE id = $1
-           RETURNING average_rating`,
-          [resourceId]
+          "SELECT average_rating FROM resources WHERE id = $1",
+          [resourceId],
         );
 
         revalidateTag(CACHE_TAGS.RESOURCES, {});
@@ -83,6 +80,17 @@ const handlePOST = withCSRFProtection(
         });
       } catch (error) {
         console.error("[API] Rating create error:", error);
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          error.code === "23505"
+        ) {
+          return NextResponse.json(
+            { error: "You have already rated this resource" },
+            { status: 409 },
+          );
+        }
         return NextResponse.json(
           { error: "Failed to submit rating" },
           { status: 500 }
@@ -105,14 +113,16 @@ const handlePATCH = withCSRFProtection(
         validateUUID(resourceId);
 
         const body = await req.json();
-        const { rating, comment, ratingId } = body;
-
-        if (!rating || rating < 1 || rating > 5) {
+        const parsed = updateRatingSchema.safeParse(body);
+        if (!parsed.success) {
           return NextResponse.json(
-            { error: "Rating must be between 1 and 5" },
+            { error: parsed.error.issues[0]?.message || "Invalid rating" },
             { status: 400 }
           );
         }
+        const { rating, comment } = parsed.data;
+        const ratingId =
+          typeof body.ratingId === "string" ? body.ratingId : null;
 
         if (!ratingId) {
           return NextResponse.json(
@@ -120,11 +130,19 @@ const handlePATCH = withCSRFProtection(
             { status: 400 }
           );
         }
+        try {
+          validateUUID(ratingId);
+        } catch {
+          return NextResponse.json(
+            { error: "Invalid rating ID" },
+            { status: 400 },
+          );
+        }
 
         // Update rating
         const result = await query(
           `UPDATE ratings
-           SET rating = $1, comment = $2, created_at = NOW()
+           SET rating = $1, comment = $2
            WHERE id = $3 AND user_id = $4 AND resource_id = $5
            RETURNING *`,
           [rating, comment || null, ratingId, userId, resourceId]
@@ -137,15 +155,9 @@ const handlePATCH = withCSRFProtection(
           );
         }
 
-        // Update average rating on resource
         const avgResult = await query(
-          `UPDATE resources
-           SET average_rating = (
-             SELECT AVG(rating)::DECIMAL(3,2) FROM ratings WHERE resource_id = $1
-           )
-           WHERE id = $1
-           RETURNING average_rating`,
-          [resourceId]
+          "SELECT average_rating FROM resources WHERE id = $1",
+          [resourceId],
         );
 
         revalidateTag(CACHE_TAGS.RESOURCES, {});

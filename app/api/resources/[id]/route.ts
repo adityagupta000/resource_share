@@ -1,6 +1,6 @@
 // app/api/resources/[id]/route.ts - FIXED
 import { type NextRequest, NextResponse } from "next/server";
-import { query } from "@/lib/database/client";
+import { query, transaction } from "@/lib/database/client";
 import { withAuth } from "@/lib/api-utils";
 import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag } from "next/cache";
@@ -10,6 +10,10 @@ import {
   AuthorizationError,
   validateUUID,
 } from "@/lib/authorization";
+import {
+  getFileIdFromReference,
+} from "@/lib/storage/assets";
+import { deletePrivateFile } from "@/lib/storage/local";
 
 // GET /api/resources/:id - Get single resource (public read)
 export async function GET(
@@ -18,38 +22,38 @@ export async function GET(
 ) {
   const { id } = await params;
 
-  try {
-    validateUUID(id);
+  return withAuth(async () => {
+    try {
+      validateUUID(id);
 
-    const result = await query(
-      `SELECT r.*, p.name as profile_name, p.profile_picture, p.email as profile_email
-       FROM resources r
-       LEFT JOIN profiles p ON r.uploaded_by = p.id
-       WHERE r.id = $1`,
-      [id]
-    );
+      const result = await query(
+        `SELECT r.id, r.title, r.description, r.category, r.subject, r.semester,
+                r.branch, r.file_url, r.file_name, r.file_size, r.file_type,
+                r.tags, r.downloads, r.views, r.average_rating, r.verified,
+                r.created_at, r.updated_at,
+                p.name as profile_name, p.profile_picture
+         FROM resources r
+         LEFT JOIN profiles p ON r.uploaded_by = p.id
+         WHERE r.id = $1`,
+        [id]
+      );
 
-    if (result.rows.length === 0) {
+      if (result.rows.length === 0) {
+        return NextResponse.json(
+          { error: "Resource not found" },
+          { status: 404 },
+        );
+      }
+
+      return NextResponse.json(result.rows[0]);
+    } catch (error: any) {
+      console.error("[API] Resource fetch error:", error);
       return NextResponse.json(
-        { error: "Resource not found" },
-        { status: 404 },
+        { error: "Failed to fetch resource" },
+        { status: 500 },
       );
     }
-
-    const data = result.rows[0];
-
-    // ✅ REMOVED: View tracking is handled by page components (/resources/[id] and /resources/preview/[id])
-    // This prevents duplicate view increments and ensures consistent counts
-    // View tracking moved to server-side page components that can properly fetch updated data
-
-    return NextResponse.json(data);
-  } catch (error: any) {
-    console.error("[API] Resource fetch error:", error);
-    return NextResponse.json(
-      { error: "Failed to fetch resource" },
-      { status: 500 },
-    );
-  }
+  }, request);
 }
 
 const handlePATCH = withCSRFProtection(
@@ -155,47 +159,75 @@ const handleDELETE = withCSRFProtection(
   ) => {
     const { id } = await params;
 
-    return withAuth(async (userId, req) => {
+    return withAuth(async (userId, _req) => {
       try {
         validateUUID(id);
 
         await verifyResourceOwnershipOrAdmin(userId, id);
 
-        // Get file path before deleting record
-        const resourceResult = await query(
-          "SELECT file_url, uploaded_by FROM resources WHERE id = $1",
-          [id]
-        );
+        const deletion = await transaction(async (client) => {
+          const resourceResult = await client.query<{ file_url: string }>(
+            "SELECT file_url FROM public.resources WHERE id = $1 FOR UPDATE",
+            [id],
+          );
+          const resource = resourceResult.rows[0];
+          if (!resource) {
+            return null;
+          }
 
-        const resource = resourceResult.rows[0];
+          const fileId = getFileIdFromReference(resource.file_url);
+          let storageKey: string | null = null;
+          if (fileId) {
+            const assetResult = await client.query<{ storage_key: string }>(
+              `SELECT storage_key FROM public.file_assets
+               WHERE id = $1 AND resource_id = $2 AND status = 'active'
+               FOR UPDATE`,
+              [fileId, id],
+            );
+            storageKey = assetResult.rows[0]?.storage_key ?? null;
+            if (storageKey) {
+              await client.query(
+                `UPDATE public.file_assets
+                 SET status = 'pending_deletion', expires_at = NULL
+                 WHERE id = $1 AND resource_id = $2 AND status = 'active'`,
+                [fileId, id],
+              );
+            }
+          }
 
-        // Delete database record
-        const deleteResult = await query(
-          "DELETE FROM resources WHERE id = $1 RETURNING id",
-          [id]
-        );
+          await client.query(
+            "DELETE FROM public.resources WHERE id = $1",
+            [id],
+          );
+          return { storageKey };
+        });
 
-        if (deleteResult.rows.length === 0) {
+        if (!deletion) {
           return NextResponse.json(
             { error: "Resource not found" },
             { status: 404 },
           );
         }
 
-        // ✅ Delete file from storage (fire and forget) - Uses Supabase Storage
-        if (resource?.file_url) {
-          const { createClient } = await import("@supabase/supabase-js");
-          const supabaseStorage = createClient(
-            process.env.NEXT_PUBLIC_SUPABASE_URL!,
-            process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-          );
-          const filePath = resource.file_url.split("/").slice(-3).join("/");
-          supabaseStorage.storage
-            .from("resources")
-            .remove([filePath])
-            .catch((err: any) =>
-              console.error("Failed to delete file from storage:", err),
+        if (deletion.storageKey) {
+          try {
+            await deletePrivateFile(deletion.storageKey);
+            await query(
+              `DELETE FROM public.file_assets
+               WHERE storage_key = $1 AND status = 'pending_deletion'
+                 AND resource_id IS NULL`,
+              [deletion.storageKey],
             );
+          } catch (cleanupError) {
+            console.error(
+              "[API] Resource private file cleanup failed:",
+              cleanupError,
+            );
+            return NextResponse.json(
+              { success: true, cleanupPending: true },
+              { status: 202 },
+            );
+          }
         }
 
         revalidateTag(CACHE_TAGS.RESOURCES, {});

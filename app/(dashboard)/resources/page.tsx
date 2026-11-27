@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { query } from "@/lib/database/client";
 import { ResourceList } from "@/components/resources/resource-list";
 import { ResourceFilters } from "@/components/resources/resource-filters";
@@ -8,6 +9,10 @@ import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "Resources | CampusConnect",
+  description: "Browse and download study materials shared by your peers.",
+};
 
 export default async function ResourcesPage({
   searchParams,
@@ -18,13 +23,59 @@ export default async function ResourcesPage({
     branch?: string;
     search?: string;
     uploaded?: string; // Add this
+    page?: string;
+    pageSize?: string;
   }>;
 }) {
   const params = await searchParams;
 
-  // Build dynamic query
-  let sqlQuery = `
-    SELECT
+  const filters: string[] = [];
+  const filterParams: unknown[] = [];
+
+  if (params.category) {
+    filters.push(`r.category = $${filterParams.length + 1}`);
+    filterParams.push(params.category);
+  }
+
+  if (params.semester && /^[1-8]$/.test(params.semester)) {
+    filters.push(`r.semester = $${filterParams.length + 1}`);
+    filterParams.push(Number(params.semester));
+  }
+
+  if (params.branch) {
+    filters.push(`r.branch = $${filterParams.length + 1}`);
+    filterParams.push(params.branch);
+  }
+
+  if (params.search) {
+    filters.push(
+      `(r.title ILIKE $${filterParams.length + 1} OR r.description ILIKE $${filterParams.length + 1} OR r.subject ILIKE $${filterParams.length + 1})`,
+    );
+    filterParams.push(`%${params.search}%`);
+  }
+
+  const whereClause = filters.length ? `WHERE ${filters.join(" AND ")}` : "";
+  const countResult = await query(
+    `SELECT COUNT(*) AS count FROM resources r ${whereClause}`,
+    filterParams,
+  );
+  const totalCount = Number(countResult.rows[0]?.count || 0);
+
+  const requestedPage = Number(params.page);
+  const page =
+    Number.isSafeInteger(requestedPage) && requestedPage > 0
+      ? requestedPage
+      : 1;
+  const requestedPageSize = Number(params.pageSize);
+  const pageSize =
+    Number.isSafeInteger(requestedPageSize) && requestedPageSize > 0
+      ? Math.min(requestedPageSize, 50)
+      : 12;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pageParams = [...filterParams, pageSize, (currentPage - 1) * pageSize];
+  const result = await query(
+    `SELECT
       r.*,
       p.id as profile_id,
       p.name as profile_name,
@@ -33,39 +84,11 @@ export default async function ResourcesPage({
       p.branch as profile_branch
     FROM resources r
     LEFT JOIN profiles p ON r.uploaded_by = p.id
-    WHERE 1=1
-  `;
-  const queryParams: any[] = [];
-  let paramIndex = 1;
-
-  if (params.category) {
-    sqlQuery += ` AND r.category = $${paramIndex}`;
-    queryParams.push(params.category);
-    paramIndex++;
-  }
-
-  if (params.semester) {
-    sqlQuery += ` AND r.semester = $${paramIndex}`;
-    queryParams.push(parseInt(params.semester));
-    paramIndex++;
-  }
-
-  if (params.branch) {
-    sqlQuery += ` AND r.branch = $${paramIndex}`;
-    queryParams.push(params.branch);
-    paramIndex++;
-  }
-
-  if (params.search) {
-    sqlQuery += ` AND (r.title ILIKE $${paramIndex} OR r.description ILIKE $${paramIndex} OR r.subject ILIKE $${paramIndex})`;
-    queryParams.push(`%${params.search}%`);
-    paramIndex++;
-  }
-
-  sqlQuery += ` ORDER BY r.created_at DESC LIMIT 100`;
-
-  const result = await query(sqlQuery, queryParams);
-  const resources = result.rows;
+    ${whereClause}
+    ORDER BY r.created_at DESC, r.id ASC
+    LIMIT $${filterParams.length + 1} OFFSET $${filterParams.length + 2}`,
+    pageParams,
+  );
 
   return (
     <div className="space-y-6">
@@ -99,7 +122,12 @@ export default async function ResourcesPage({
       <ResourceFilters />
 
       <Suspense fallback={<ResourcesSkeleton />}>
-        <ResourceList resources={resources || []} />
+        <ResourceList
+          resources={result.rows || []}
+          currentPage={currentPage}
+          pageSize={pageSize}
+          totalCount={totalCount}
+        />
       </Suspense>
     </div>
   );

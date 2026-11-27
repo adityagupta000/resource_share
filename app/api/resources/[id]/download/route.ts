@@ -1,9 +1,13 @@
-import { requireAuth } from "@/lib/auth/middleware";
+import { UnauthorizedError } from "@/lib/auth/middleware";
 import { query } from "@/lib/database/client";
 import { type NextRequest, NextResponse } from "next/server";
 import { withCSRFProtection } from "@/lib/csrf.server";
-import { withRateLimit } from "@/lib/api-utils";
-import { extractFilePathFromUrl, readFileFromStorage, getMimeType } from "@/lib/storage/server";
+import { withAuthenticatedRateLimit } from "@/lib/api-utils";
+import { validateUUID } from "@/lib/authorization";
+import { getFileIdFromReference, getResourceFileAsset } from "@/lib/storage/assets";
+import { servePrivateFile } from "@/lib/storage/server";
+
+export const runtime = "nodejs";
 
 const handlePOST = withCSRFProtection(
   async (
@@ -11,17 +15,16 @@ const handlePOST = withCSRFProtection(
     { params }: { params: Promise<{ id: string }> },
   ) => {
     try {
-      const rateLimit = await withRateLimit(request, "download", 30);
+      const rateLimit = await withAuthenticatedRateLimit(request, "download", 30);
       if (!rateLimit.success) {
         return rateLimit.response!;
       }
 
       const { id } = await params;
-      const user = await requireAuth(request);
+      validateUUID(id);
 
-      // Fetch resource
-      const resourceResult = await query(
-        `SELECT file_url, file_name, file_type, downloads FROM resources WHERE id = $1`,
+      const resourceResult = await query<{ file_url: string }>(
+        `SELECT file_url FROM public.resources WHERE id = $1`,
         [id]
       );
 
@@ -34,51 +37,42 @@ const handlePOST = withCSRFProtection(
         );
       }
 
-      // Increment download count (fire and forget)
-      query(
-        `UPDATE resources SET downloads = $1 WHERE id = $2`,
-        [(resource.downloads || 0) + 1, id]
-      ).then(
-        () => console.log("Download count updated for resource", id),
-        (err) => console.error("Failed to update download count:", err),
-      );
-
-      // Extract file path from URL
-      const filePath = extractFilePathFromUrl(resource.file_url);
-      if (!filePath) {
-        console.error("Invalid file URL:", resource.file_url);
+      const fileId = getFileIdFromReference(resource.file_url);
+      if (!fileId) {
         return NextResponse.json(
-          { error: "Invalid file URL format" },
-          { status: 400 },
+          { error: "Resource file not found" },
+          { status: 404, headers: { "Cache-Control": "private, no-store" } },
         );
       }
 
-      // Read file from local storage
-      const fileBuffer = await readFileFromStorage(filePath);
+      const asset = await getResourceFileAsset(fileId, id);
+      if (!asset) {
+        return NextResponse.json(
+          { error: "Resource file not found" },
+          { status: 404, headers: { "Cache-Control": "private, no-store" } },
+        );
+      }
 
-      // Determine content type
-      const fileName = resource.file_name || "resource.pdf";
-      const contentType = resource.file_type || getMimeType(fileName);
-
-      // Convert Buffer to Uint8Array (compatible with NextResponse)
-      const uint8Array = new Uint8Array(fileBuffer);
-
-      // Stream file directly to client
-      return new NextResponse(uint8Array, {
-        status: 200,
-        headers: {
-          "Content-Type": contentType,
-          "Content-Disposition": `attachment; filename="${fileName}"`,
-          "Content-Length": fileBuffer.length.toString(),
-          "X-Content-Type-Options": "nosniff",
-          "Cache-Control": "private, max-age=0, no-cache, no-store, must-revalidate",
-        },
-      });
+      const response = await servePrivateFile(asset, request, "attachment");
+      if (response.status < 200 || response.status >= 300) {
+        return response;
+      }
+      await query(
+        "UPDATE public.resources SET downloads = downloads + 1 WHERE id = $1",
+        [id],
+      );
+      return response;
     } catch (error) {
       console.error("[Download Error]:", error);
+      if (error instanceof UnauthorizedError) {
+        return NextResponse.json(
+          { error: "Unauthorized" },
+          { status: 401, headers: { "Cache-Control": "private, no-store" } },
+        );
+      }
       return NextResponse.json(
-        { error: error instanceof Error ? error.message : "Failed to process download" },
-        { status: 500 },
+        { error: "Failed to process download" },
+        { status: 500, headers: { "Cache-Control": "private, no-store" } },
       );
     }
   },

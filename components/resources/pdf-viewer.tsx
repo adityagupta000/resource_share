@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import {
   ChevronLeft,
@@ -11,9 +11,9 @@ import {
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 
-// ✅ Use jsDelivr CDN instead of cdnjs (more reliable)
+// The build copies the pinned PDF.js worker into public/.
 if (typeof window !== "undefined") {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
 }
 
 function isRenderingCancelledError(error: unknown): boolean {
@@ -27,11 +27,10 @@ function isRenderingCancelledError(error: unknown): boolean {
 
 interface PDFViewerProps {
   fileUrl: string;
-  fileName: string;
   onDownload: () => void;
 }
 
-export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
+export function PDFViewer({ fileUrl, onDownload }: PDFViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const renderTaskRef = useRef<any>(null);
   const loadingTaskRef = useRef<any>(null);
@@ -68,7 +67,6 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
         const loadingTask = pdfjsLib.getDocument({
           url: fileUrl,
           withCredentials: true,
-          disableRange: true,
           disableStream: true,
           disableAutoFetch: true,
         });
@@ -76,7 +74,6 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
 
         const pdf = await loadingTask.promise;
         if (!isActive || loadingTaskRef.current !== loadingTask) {
-          pdf.destroy();
           return;
         }
 
@@ -113,7 +110,7 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
 
   // Render current page
   useEffect(() => {
-    if (!pdfDoc || !canvasRef.current || rendering) return;
+    if (!pdfDoc || !canvasRef.current) return;
 
     const renderPage = async () => {
       setRendering(true);
@@ -180,7 +177,7 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
     };
   }, [pdfDoc, currentPage, scale]);
 
-  const goToNextPage = () => {
+  const goToNextPage = useCallback(() => {
     if (currentPage < totalPages && !isTransitioning) {
       setIsTransitioning(true);
       setFlipDirection("forward");
@@ -197,9 +194,9 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
         }, 400);
       }, 400);
     }
-  };
+  }, [currentPage, totalPages, isTransitioning]);
 
-  const goToPrevPage = () => {
+  const goToPrevPage = useCallback(() => {
     if (currentPage > 1 && !isTransitioning) {
       setIsTransitioning(true);
       setFlipDirection("backward");
@@ -216,15 +213,15 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
         }, 400);
       }, 400);
     }
-  };
+  }, [currentPage, isTransitioning]);
 
-  const zoomIn = () => {
+  const zoomIn = useCallback(() => {
     setScale((prev) => Math.min(prev + 0.25, 3));
-  };
+  }, []);
 
-  const zoomOut = () => {
+  const zoomOut = useCallback(() => {
     setScale((prev) => Math.max(prev - 0.25, 0.5));
-  };
+  }, []);
 
   // Cleanup timeout on unmount
   useEffect(() => {
@@ -257,7 +254,15 @@ export function PDFViewer({ fileUrl, fileName, onDownload }: PDFViewerProps) {
     return () => {
       window.removeEventListener("keydown", handleKeyPress);
     };
-  }, [currentPage, totalPages, isTransitioning]);
+  }, [
+    currentPage,
+    totalPages,
+    isTransitioning,
+    goToNextPage,
+    goToPrevPage,
+    zoomIn,
+    zoomOut,
+  ]);
 
   if (loading) {
     return (

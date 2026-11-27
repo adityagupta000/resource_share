@@ -64,7 +64,9 @@ export default function UploadResourcePage() {
     const selectedFile = e.target.files?.[0];
     if (selectedFile) {
       if (selectedFile.size > 50 * 1024 * 1024) {
-        setError("File size must be less than 50MB");
+        setError("File must not exceed 50 MiB");
+        setFile(null);
+        e.target.value = "";
         return;
       }
       setFile(selectedFile);
@@ -84,17 +86,14 @@ export default function UploadResourcePage() {
         throw new Error("You must be logged in to upload resources");
       }
 
-      let fileUrl = "";
-      let fileName = "";
+      let fileReference = "";
 
       // Upload file to local storage
       if (file) {
         const { uploadFile } = await import('@/lib/storage/client');
 
         const uploadResult = await uploadFile(file, 'resource');
-
-        fileUrl = uploadResult.publicUrl;
-        fileName = uploadResult.fileName;
+        fileReference = uploadResult.reference;
       }
 
       // ============================================
@@ -118,15 +117,10 @@ export default function UploadResourcePage() {
             ? Number.parseInt(formData.semester)
             : null,
           branch: formData.branch || null,
-          file_url: fileUrl,
-          file_name: fileName,
-          file_size: file?.size || 0,
-          file_type: file?.type || "application/pdf",
+          file_url: fileReference,
           tags: formData.tags
             ? formData.tags.split(",").map((t) => t.trim())
             : [],
-          downloads: 0,
-          views: 0,
         }),
       });
 
@@ -197,7 +191,7 @@ export default function UploadResourcePage() {
                 <div className="relative">
                   <input
                     type="file"
-                    accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.xls,.xlsx"
+                    accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.xls,.xlsx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                     onChange={handleFileChange}
                     className="absolute inset-0 cursor-pointer opacity-0"
                   />
@@ -207,7 +201,7 @@ export default function UploadResourcePage() {
                       Click to upload or drag and drop
                     </p>
                     <p className="text-sm text-muted-foreground">
-                      PDF, DOC, DOCX, PPT, TXT, XLS, XLSX (max 50MB)
+                      PDF, DOC, DOCX, PPT, PPTX, TXT, XLS, XLSX (max 50 MiB)
                     </p>
                   </div>
                 </div>

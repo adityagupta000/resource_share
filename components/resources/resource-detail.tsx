@@ -1,8 +1,7 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { createClient } from "@/lib/supabase/client"
 import { toast } from "sonner"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -77,14 +76,9 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
   }
 
   // Safe PDF detection
-  const isPDF = useMemo(() => {
-    if (resource.file_type === "application/pdf") {
-      return true
-    }
-
-    const fileName = getFileName().toLowerCase()
-    return fileName.endsWith(".pdf")
-  }, [resource.file_type, resource.file_url])
+  const isPDF =
+    resource.file_type === "application/pdf" ||
+    getFileName().toLowerCase().endsWith(".pdf")
 
   const previewUrl = `/api/resources/${resource.id}/preview`
 
@@ -305,7 +299,6 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
               {isPDF ? (
                 <PDFViewer
                   fileUrl={previewUrl}
-                  fileName={getFileName()}
                   onDownload={handleDownload}
                 />
               ) : (
@@ -386,6 +379,7 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
                       onMouseEnter={() => setHoveredStar(star)}
                       onMouseLeave={() => setHoveredStar(0)}
                       className="transition-transform hover:scale-110"
+                      aria-label={`${star} star${star === 1 ? "" : "s"}`}
                     >
                       <Star
                         className={`h-8 w-8 ${

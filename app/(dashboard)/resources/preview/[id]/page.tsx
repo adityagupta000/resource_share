@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import { getUser } from "@/lib/auth/server";
 import { query } from "@/lib/database/client";
 import { ResourcePreview } from "@/components/resources/resource-preview";
 
@@ -9,8 +8,6 @@ export default async function ResourcePreviewPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-
-  const { user } = await getUser();
 
   // Fetch resource with uploader profile
   const resourceResult = await query(
@@ -61,7 +58,6 @@ export default async function ResourcePreviewPage({
   return (
     <ResourcePreview
       resource={resource}
-      userId={user?.id}
       previewUrl={previewUrl}
     />
   );
