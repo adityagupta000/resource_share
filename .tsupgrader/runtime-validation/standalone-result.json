@@ -1,0 +1,145 @@
+{
+  "planHash": "d8aca43093500a980208ab0f0baa524d887b9b0ded140c5fcdb92d0cf96d0c16",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-11-27T17:14:43.1663994Z",
+  "retryCount": 0,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 147104,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E campus-connect@0.1.0 test:ci\r\n\u003E jest --runInBand --coverage --ci\r\n\r\nPASS tests/performance/performance.test.ts\r\n  \u25CF Console\r\n\r\n    console.log\r\n      escapeLikePattern: 18.27ms for 10000 calls\r\n\r\n      at Object.log (tests/performance/performance.test.ts:58:13)\r\n\r\n    console.log\r\n      sanitizeSearchQuery: 47.61ms for 10000 calls\r\n\r\n      at Object.log (tests/performance/performance.test.ts:72:13)\r\n\r\n    console.log\r\n      sanitizeFileName: 12.34ms for 10000 calls\r\n\r\n      at Object.log (tests/performance/performance.test.ts:84:13)\r\n\r\n    console.log\r\n      validateCategory: 2.67ms for 10000 calls\r\n\r\n      at Object.log (tests/performance/performance.test.ts:101:13)\r\n\r\n    console.log\r\n      sanitizeInteger: 9.24ms for 10000 calls\r\n\r\n      at Object.log (tests/performance/performance.test.ts:113:13)\r\n\r\n    console.log\r\n      createResourceSchema: 180.87ms for 5000 calls\r\n\r\n      at Object.log (tests/performance/performance.test.ts:140:13)\r\n\r\n    console.log\r\n      createAssignmentSchema: 279.38ms for 5000 calls\r\n\r\n      at Object.log (tests/performance/performance.test.ts:158:13)\r\n\r\n    console.log\r\n      signUpSchema: 162.48ms for 5000 calls\r\n\r\n      at Object.log (tests/performance/performance.test.ts:175:13)\r\n\r\n    console.log\r\n      Reject invalid: 314.45ms for 5000 calls\r\n\r\n      at Object.log (tests/performance/performance.test.ts:185:13)\r\n\r\n    console.log\r\n      validateFileType: 35.04ms for 10000 calls\r\n\r\n      at Object.log (tests/performance/performance.test.ts:202:13)\r\n\r\n    console.log\r\n      validateFileSize: 14.51ms for 10000 calls\r\n\r\n      at Object.log (tests/performance/performance.test.ts:214:13)\r\n\r\n    console.log\r\n      generateSafeFilePath: 108.41ms for 10000 calls\r\n\r\n      at Object.log (tests/performance/performance.test.ts:226:13)\r\n\r\n    console.log\r\n      verifyFileSignature: 34.60ms for 1000 calls\r\n\r\n      at Object.log (tests/performance/performance.test.ts:239:13)\r\n\r\n    console.log\r\n      validateUUID (valid): 38.67ms for 10000 calls\r\n\r\n      at Object.log (tests/performance/performance.test.ts:255:13)\r\n\r\n    console.log\r\n      validateUUID (invalid): 200.30ms for 10000 calls\r\n\r\n      at Object.log (tests/performance/performance.test.ts:267:13)\r\n\r\n    console.log\r\n      Rate limiter 1000 checks: 3.01ms\r\n\r\n      at Object.log (tests/performance/performance.test.ts:290:13)\r\n\r\n    console.log\r\n      Rate limiter cleanup: 0.15ms\r\n\r\n      at Object.log (tests/performance/performance.test.ts:314:13)\r\n\r\n    console.log\r\n      Check after 5000 tokens: 1.08ms for 100 calls\r\n\r\n      at Object.log (tests/performance/performance.test.ts:335:13)\r\n\r\n    console.log\r\n      Memory growth after 50k iterations: 1.26 MB\r\n\r\n      at Object.log (tests/performance/performance.test.ts:360:13)\r\n\r\n    console.log\r\n      Rate limiter memory after 10 create/destroy: 1.49 MB\r\n\r\n      at Object.log (tests/performance/performance.test.ts:383:13)\r\n\r\nPASS tests/components/upcoming-deadlines.test.tsx\r\nPASS tests/integration/revoked-session-route-matrix.test.ts\r\n  \u25CF Console\r\n\r\n    console.error\r\n      {\u0022timestamp\u0022:\u00222026-11-27T17:11:29.947Z\u0022,\u0022level\u0022:\u0022ERROR\u0022,\u0022message\u0022:\u0022API handler error\u0022,\u0022context\u0022:{\u0022errorType\u0022:\u0022UnauthorizedError\u0022,\u0022duration\u0022:4},\u0022error\u0022:{\u0022name\u0022:\u0022UnauthorizedError\u0022,\u0022message\u0022:\u0022Unauthorized\u0022}}\r\n\r\n    \u001B[0m \u001B[90m  98 |\u001B[39m       \u001B[36mcase\u001B[39m \u001B[32m\u0022ERROR\u0022\u001B[39m\u001B[33m:\u001B[39m\r\n     \u001B[90m  99 |\u001B[39m       \u001B[36mcase\u001B[39m \u001B[32m\u0022FATAL\u0022\u001B[39m\u001B[33m:\u001B[39m\r\n    \u001B[31m\u001B[1m\u003E\u001B[22m\u001B[39m\u001B[90m 100 |\u001B[39m         console\u001B[33m.\u001B[39merror(logString)\u001B[33m;\u001B[39m\r\n     \u001B[90m     |\u001B[39m                 \u001B[31m\u001B[1m^\u001B[22m\u001B[39m\r\n     \u001B[90m 101 |\u001B[39m         \u001B[36mbreak\u001B[39m\u001B[33m;\u001B[39m\r\n     \u001B[90m 102 |\u001B[39m     }\r\n     \u001B[90m 103 |\u001B[39m   }\u001B[0m\r\n\r\n      at Logger.error [as output] (lib/logger.ts:100:17)\r\n      at Logger.output [as error] (lib/logger.ts:122:10)\r\n      at error (lib/api-utils.ts:32:12)\r\n      at tests/integration/revoked-session-route-matrix.test.ts:312:22\r\n\r\n    console.error\r\n      {\u0022timestamp\u0022:\u00222026-11-27T17:11:30.010Z\u0022,\u0022level\u0022:\u0022ERROR\u0022,\u0022message\u0022:\u0022API handler error\u0022,\u0022context\u0022:{\u0022errorType\u0022:\u0022UnauthorizedError\u0022,\u0022duration\u0022:1},\u0022err\n\u2026[truncated]",
+        "durationMs": 132498,
+        "testResults": {
+          "testFramework": "jest",
+          "runnerDetectedFrom": "package_json",
+          "testsTotal": 626,
+          "testsPassed": 600,
+          "testsFailed": 0,
+          "testsSkipped": 26,
+          "parseFailed": false
+        }
+      },
+      {
+        "name": "auth-runtime-tests",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E campus-connect@0.1.0 test:auth-runtime\r\n\u003E jest --config jest.jwt.config.cjs --runInBand\r\n\r\nPASS tests/integration/revoked-session-route-matrix.test.ts\r\n  \u25CF Console\r\n\r\n    console.error\r\n      {\u0022timestamp\u0022:\u00222026-11-27T17:13:25.973Z\u0022,\u0022level\u0022:\u0022ERROR\u0022,\u0022message\u0022:\u0022API handler error\u0022,\u0022context\u0022:{\u0022errorType\u0022:\u0022UnauthorizedError\u0022,\u0022duration\u0022:3},\u0022error\u0022:{\u0022name\u0022:\u0022UnauthorizedError\u0022,\u0022message\u0022:\u0022Unauthorized\u0022}}\r\n\r\n    \u001B[0m \u001B[90m  98 |\u001B[39m       \u001B[36mcase\u001B[39m \u001B[32m\u0022ERROR\u0022\u001B[39m\u001B[33m:\u001B[39m\r\n     \u001B[90m  99 |\u001B[39m       \u001B[36mcase\u001B[39m \u001B[32m\u0022FATAL\u0022\u001B[39m\u001B[33m:\u001B[39m\r\n    \u001B[31m\u001B[1m\u003E\u001B[22m\u001B[39m\u001B[90m 100 |\u001B[39m         console\u001B[33m.\u001B[39merror(logString)\u001B[33m;\u001B[39m\r\n     \u001B[90m     |\u001B[39m                 \u001B[31m\u001B[1m^\u001B[22m\u001B[39m\r\n     \u001B[90m 101 |\u001B[39m         \u001B[36mbreak\u001B[39m\u001B[33m;\u001B[39m\r\n     \u001B[90m 102 |\u001B[39m     }\r\n     \u001B[90m 103 |\u001B[39m   }\u001B[0m\r\n\r\n      at Logger.output (lib/logger.ts:100:17)\r\n      at Logger.error (lib/logger.ts:122:10)\r\n      at lib/api-utils.ts:32:12\r\n          at Generator.throw (\u003Canonymous\u003E)\r\n      at rejected (lib/api-utils.ts:6:65)\r\n\r\n    console.error\r\n      {\u0022timestamp\u0022:\u00222026-11-27T17:13:26.044Z\u0022,\u0022level\u0022:\u0022ERROR\u0022,\u0022message\u0022:\u0022API handler error\u0022,\u0022context\u0022:{\u0022errorType\u0022:\u0022UnauthorizedError\u0022,\u0022duration\u0022:3},\u0022error\u0022:{\u0022name\u0022:\u0022UnauthorizedError\u0022,\u0022message\u0022:\u0022Unauthorized\u0022}}\r\n\r\n    \u001B[0m \u001B[90m  98 |\u001B[39m       \u001B[36mcase\u001B[39m \u001B[32m\u0022ERROR\u0022\u001B[39m\u001B[33m:\u001B[39m\r\n     \u001B[90m  99 |\u001B[39m       \u001B[36mcase\u001B[39m \u001B[32m\u0022FATAL\u0022\u001B[39m\u001B[33m:\u001B[39m\r\n    \u001B[31m\u001B[1m\u003E\u001B[22m\u001B[39m\u001B[90m 100 |\u001B[39m         console\u001B[33m.\u001B[39merror(logString)\u001B[33m;\u001B[39m\r\n     \u001B[90m     |\u001B[39m                 \u001B[31m\u001B[1m^\u001B[22m\u001B[39m\r\n     \u001B[90m 101 |\u001B[39m         \u001B[36mbreak\u001B[39m\u001B[33m;\u001B[39m\r\n     \u001B[90m 102 |\u001B[39m     }\r\n     \u001B[90m 103 |\u001B[39m   }\u001B[0m\r\n\r\n      at Logger.output (lib/logger.ts:100:17)\r\n      at Logger.error (lib/logger.ts:122:10)\r\n      at lib/api-utils.ts:32:12\r\n          at Generator.throw (\u003Canonymous\u003E)\r\n      at rejected (lib/api-utils.ts:6:65)\r\n\r\n    console.error\r\n      {\u0022timestamp\u0022:\u00222026-11-27T17:13:26.056Z\u0022,\u0022level\u0022:\u0022ERROR\u0022,\u0022message\u0022:\u0022API handler error\u0022,\u0022context\u0022:{\u0022errorType\u0022:\u0022UnauthorizedError\u0022,\u0022duration\u0022:2},\u0022error\u0022:{\u0022name\u0022:\u0022UnauthorizedError\u0022,\u0022message\u0022:\u0022Unauthorized\u0022}}\r\n\r\n    \u001B[0m \u001B[90m  98 |\u001B[39m       \u001B[36mcase\u001B[39m \u001B[32m\u0022ERROR\u0022\u001B[39m\u001B[33m:\u001B[39m\r\n     \u001B[90m  99 |\u001B[39m       \u001B[36mcase\u001B[39m \u001B[32m\u0022FATAL\u0022\u001B[39m\u001B[33m:\u001B[39m\r\n    \u001B[31m\u001B[1m\u003E\u001B[22m\u001B[39m\u001B[90m 100 |\u001B[39m         console\u001B[33m.\u001B[39merror(logString)\u001B[33m;\u001B[39m\r\n     \u001B[90m     |\u001B[39m                 \u001B[31m\u001B[1m^\u001B[22m\u001B[39m\r\n     \u001B[90m 101 |\u001B[39m         \u001B[36mbreak\u001B[39m\u001B[33m;\u001B[39m\r\n     \u001B[90m 102 |\u001B[39m     }\r\n     \u001B[90m 103 |\u001B[39m   }\u001B[0m\r\n\r\n      at Logger.output (lib/logger.ts:100:17)\r\n      at Logger.error (lib/logger.ts:122:10)\r\n      at lib/api-utils.ts:32:12\r\n          at Generator.throw (\u003Canonymous\u003E)\r\n      at rejected (lib/api-utils.ts:6:65)\r\n\r\n    console.error\r\n      {\u0022timestamp\u0022:\u00222026-11-27T17:13:26.069Z\u0022,\u0022level\u0022:\u0022ERROR\u0022,\u0022message\u0022:\u0022API handler error\u0022,\u0022context\u0022:{\u0022errorType\u0022:\u0022UnauthorizedError\u0022,\u0022duration\u0022:3},\u0022error\u0022:{\u0022name\u0022:\u0022UnauthorizedError\u0022,\u0022message\u0022:\u0022Unauthorized\u0022}}\r\n\r\n    \u001B[0m \u001B[90m  98 |\u001B[39m       \u001B[36mcase\u001B[39m \u001B[32m\u0022ERROR\u0022\u001B[39m\u001B[33m:\u001B[39m\r\n     \u001B[90m  99 |\u001B[39m       \u001B[36mcase\u001B[39m \u001B[32m\u0022FATAL\u0022\u001B[39m\u001B[33m:\u001B[39m\r\n    \u001B[31m\u001B[1m\u003E\u001B[22m\u001B[39m\u001B[90m 100 |\u001B[39m         console\u001B[33m.\u001B[39merror(logString)\u001B[33m;\u001B[39m\r\n     \u001B[90m     |\u001B[39m                 \u001B[31m\u001B[1m^\u001B[22m\u001B[39m\r\n     \u001B[90m 101 |\u001B[39m         \u001B[36mbreak\u001B[39m\u001B[33m;\u001B[39m\r\n     \u001B[90m 102 |\u001B[39m     }\r\n     \u001B[90m 103 |\u001B[39m   }\u001B[0m\r\n\r\n      at Logger.output (lib/logger.ts:100:17)\r\n      at Logger.error (lib/logger.ts:122:10)\r\n      at lib/api-utils.ts:32:12\r\n          at Generator.throw (\u003Canonymous\u003E)\r\n      at rejected (lib/api-utils.ts:6:65)\r\n\r\n    console.error\r\n      [API] Claim update error: UnauthorizedError: Unauthorized\r\n          at C:\\Project_Files\\campus-connect\\lib\\auth\\middleware.ts:109:11\r\n          at Generator.next (\u003Canonymous\u003E)\r\n          at fulfilled (C:\\Project_Files\\campus-connect\\lib\\auth\\middleware.ts:5:58)\r\n\r\n    \u001B[0m \u001B[90m 121 |\u001B[39m       \u001B[36mreturn\u001B[39m \u001B[33mNextResponse\u001B[39m\u001B[33m.\u001B[39mjson(updatedClaim\u001B[33m,\u001B[39m { status\u001B[33m:\u001B[39m \u001B[3\n\u2026[truncated]",
+        "durationMs": 32854,
+        "testResults": {
+          "testFramework": "jest",
+          "runnerDetectedFrom": "package_json",
+          "testsTotal": 82,
+          "testsPassed": 78,
+          "testsFailed": 0,
+          "testsSkipped": 4,
+          "parseFailed": false
+        }
+      },
+      {
+        "name": "production-build",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E campus-connect@0.1.0 prebuild\r\n\u003E node scripts/copy-pdf-worker.js\r\n\r\n\r\n\u003E campus-connect@0.1.0 build\r\n\u003E next build\r\n\r\n\u25B2 Next.js 16.4.6 (Turbopack)\r\n- Environments: .env\r\n\u2713 Running next.config.mjs took 29ms\r\n- Experiments (use with caution):\r\n  \u00B7 optimizePackageImports\r\n  \u00B7 proxyClientMaxBodySize: \u002252mb\u0022\r\n\r\n  Creating an optimized production build ...\r\n\u2713 Compiled successfully in 4.8s\r\n  Running TypeScript ...\r\n  Finished TypeScript in 29.3s ...\r\n  Collecting page data using 15 workers ...\r\n  Generating static pages using 15 workers (0/38) ...\r\n  Generating static pages using 15 workers (9/38) \r\n  Generating static pages using 15 workers (18/38) \r\n  Generating static pages using 15 workers (28/38) \r\n\u2713 Generating static pages using 15 workers (38/38) in 2.7s\r\n  Finalizing page optimization ...\r\n\r\nRoute (app)\r\n\u250C \u25CB /\r\n\u251C \u25CB /_not-found\r\n\u251C \u0192 /admin\r\n\u251C \u0192 /api/analytics/vitals\r\n\u251C \u0192 /api/assignments\r\n\u251C \u0192 /api/assignments/[id]\r\n\u251C \u0192 /api/auth/confirm\r\n\u251C \u0192 /api/auth/resend-confirmation\r\n\u251C \u0192 /api/auth/reset-password\r\n\u251C \u0192 /api/auth/reset-password/confirm\r\n\u251C \u0192 /api/auth/session\r\n\u251C \u0192 /api/auth/signin\r\n\u251C \u0192 /api/auth/signout\r\n\u251C \u0192 /api/auth/signup\r\n\u251C \u0192 /api/claims\r\n\u251C \u0192 /api/claims/[id]\r\n\u251C \u0192 /api/feedback\r\n\u251C \u0192 /api/files/[id]\r\n\u251C \u0192 /api/health\r\n\u251C \u0192 /api/lost-items\r\n\u251C \u0192 /api/lost-items/[id]\r\n\u251C \u0192 /api/lost-items/messages\r\n\u251C \u0192 /api/profile\r\n\u251C \u0192 /api/profile/revalidate\r\n\u251C \u0192 /api/resources\r\n\u251C \u0192 /api/resources/[id]\r\n\u251C \u0192 /api/resources/[id]/download\r\n\u251C \u0192 /api/resources/[id]/preview\r\n\u251C \u0192 /api/resources/[id]/ratings\r\n\u251C \u0192 /api/upload\r\n\u251C \u0192 /api/uploads/[...path]\r\n\u251C \u0192 /assignments\r\n\u251C \u0192 /assignments/create\r\n\u251C \u0192 /auth/callback\r\n\u251C \u0192 /auth/error\r\n\u251C \u25CB /auth/forgot-password\r\n\u251C \u25CB /auth/login\r\n\u251C \u25CB /auth/reset-password\r\n\u251C \u25CB /auth/sign-up\r\n\u251C \u0192 /auth/sign-up-success\r\n\u251C \u0192 /dashboard\r\n\u251C \u0192 /feedback\r\n\u251C \u0192 /feedback/create\r\n\u251C \u0192 /lost-and-found\r\n\u251C \u0192 /lost-and-found/[id]\r\n\u251C \u0192 /lost-and-found/post\r\n\u251C \u0192 /profile\r\n\u251C \u0192 /resources\r\n\u251C \u0192 /resources/[id]\r\n\u251C \u0192 /resources/preview/[id]\r\n\u2514 \u0192 /resources/upload\r\n\r\n\r\n\u0192 Proxy (Middleware)\r\n\r\n\u25CB  (Static)   prerendered as static content\r\n\u0192  (Dynamic)  server-rendered on demand\r\n\r\n",
+        "durationMs": 47774
+      },
+      {
+        "name": "home-page-serves",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!DOCTYPE html\u003E\u003Chtml lang=\u0022en\u0022 class=\u0022font-sans\u0022\u003E\u003Chead\u003E\u003Cmeta charSet=\u0022utf-8\u0022/\u003E\u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1, maximum-scale=5\u0022/\u003E\u003Clink rel=\u0022stylesheet\u0022 href=\u0022/_next/static/chunks/app_globals_0yg4wg8plh8sv.css\u0022 data-precedence=\u0022next_static/chunks/app_globals_0yg4wg8plh8sv.css\u0022/\u003E\u003Clink rel=\u0022preload\u0022 as=\u0022script\u0022 fetchPriority=\u0022low\u0022 href=\u0022/_next/static/chunks/%5Bturbopack%5D_browser_dev_hmr-client_hmr-client_ts_0fb9-gqu7_t97._.js\u0022/\u003E\u003Cscript src=\u0022/_next/static/chunks/1daa_next_dist_compiled_react-dom_cjs_react-dom-client_development_0mp0cp_t-ezj9.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/1q96_modules_next_dist_compiled_react-dom_cjs_react-dom_development_1sqry0_53krp4.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_compiled_react-dom_0grqycjrj6mju._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_compiled_next-devtools_index_090k2jmam7qwg.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_compiled_1amofcmz--cdp._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_client_1165-soo5tfpf._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_%40swc_helpers_cjs_1r9vbqwj2323d._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/_1anvha4rlo79g._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/turbopack-_11q0wbt2n0d9y._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/_219uq1sj0q91c._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/lib_0j_m7pldpa3i2._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_00lhxrsy6hfgb._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/_0jd2e2w_6p4jx._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/app_error_tsx_01qd85jse_j4l._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/_0cm2j3u1idpq2._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cmeta name=\u0022theme-color\u0022 content=\u0022#1a1a1a\u0022 media=\u0022(prefers-color-scheme: light)\u0022/\u003E\u003Cmeta name=\u0022theme-color\u0022 content=\u0022#0a0a0a\u0022 media=\u0022(prefers-color-scheme: dark)\u0022/\u003E\u003Ctitle\u003ECampusConnect - Your Campus, Connected\u003C/title\u003E\u003Cmeta name=\u0022description\u0022 content=\u0022Share resources by semester, track assignments, and connect with your campus community. The all-in-one platform for students.\u0022/\u003E\u003Cmeta name=\u0022generator\u0022 content=\u0022v0.app\u0022/\u003E\u003Cmeta name=\u0022preconnect\u0022 content=\u0022https://cdn.jsdelivr.net\u0022/\u003E\u003Clink rel=\u0022icon\u0022 href=\u0022/cam_logo.png\u0022 media=\u0022(prefers-color-scheme: light)\u0022/\u003E\u003Clink rel=\u0022icon\u0022 href=\u0022/cam_logo.png\u0022 type=\u0022image/png\u0022/\u003E\u003Clink rel=\u0022apple-touch-icon\u0022 href=\u0022/cam_logo.png\u0022/\u003E\u003Clink rel=\u0022preconnect\u0022 href=\u0022https://fonts.googleapis.com\u0022/\u003E\u003Clink rel=\u0022preconnect\u0022 href=\u0022https://fonts.gstatic.com\u0022 crossorigin=\u0022anonymous\u0022/\u003E\u003Clink rel=\u0022dns-prefetch\u0022 href=\u0022https://api.supabase.co\u0022/\u003E\u003Cscript src=\u0022/_next/static/chunks/node_modules_next_dist_build_polyfills_polyfill-nomodule.js\u0022 noModule=\u0022\u0022\u003E\u003C/script\u003E\u003C/head\u003E\u003Cbody class=\u0022font-sans antialiased\u0022\u003E\u003Cdiv hidden=\u0022\u0022\u003E\u003C!--$--\u003E\u003C!--/$--\u003E\u003C/div\u003E\u003Cscript\u003E((e, i, s, u, m, a, l, h)=\u003E{\n    let d = document.documentElement, w = [\n        \u0022light\u0022,\n        \u0022dark\u0022\n    ];\n    function p(n) {\n        (Array.isArray(e) ? e : [\n            e\n        ]).forEach((y)=\u003E{\n            let k = y === \u0022class\u0022, S = k \u0026\u0026 a ? m.map((f)=\u003Ea[f] || f) : m;\n            k ? (d.classList.remove(...S), d.classList.add(a \u0026\u0026 a[n] ? a[n] : n)) : d.setAttribute(y, n);\n        }), R(n);\n    }\n    function R(n) {\n        h \u0026\u0026 w.includes(n) \u0026\u0026 (d.style.colorScheme = n);\n    }\n    function c() {\n        return window.matchMedia(\u0022(prefers-color-scheme: dark)\u0022).matches ? \u0022dark\u0022 : \u0022light\u0022;\n    }\n    if (u) p(u);\n    else try {\n        let n = localStorage.getItem(i) || s, y = l \u0026\u0026 n === \u0022system\u0022 ? c() : n;\n        p(y);\n    } catch (n) {}\n})(\u0022class\u0022,\u0022theme\u0022,\u0022system\u0022,null,[\u0022light\u0022,\u0022dark\u0022],null,true,false)\u003C/script\u003E\u003Cdiv class=\u0022min-h-svh bg-background\u0022\u003E\u003Cheader class=\u0022s\n\u2026[truncated]",
+        "durationMs": 11614
+      }
+    ],
+    "executions": [
+      {
+        "source": "setup[0]",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "ci"
+        ],
+        "cwd": "C:\\Project_Files\\campus-connect",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "test:ci"
+        ],
+        "cwd": "C:\\Project_Files\\campus-connect",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "auth-runtime-tests",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "test:auth-runtime"
+        ],
+        "cwd": "C:\\Project_Files\\campus-connect",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "production-build",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "C:\\Project_Files\\campus-connect",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "home-page-serves",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "dev",
+          "--",
+          "--port",
+          "3101"
+        ],
+        "cwd": "C:\\Project_Files\\campus-connect",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      }
+    ]
+  }
+}

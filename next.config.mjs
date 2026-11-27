@@ -23,17 +23,12 @@ const nextConfig = {
   // ✅ PERFORMANCE: Static optimization
   staticPageGenerationTimeout: 60,
 
-  // ✅ Handle dynamically uploaded files via API route
-  async rewrites() {
-    return [
-      {
-        source: '/uploads/:path*',
-        destination: '/api/uploads/:path*',
-      },
-    ];
-  },
 
   experimental: {
+    // The route accepts 50 MiB documents, plus multipart overhead.
+    // This is the Next proxy body clone/buffer limit; route validation
+    // independently rejects requests over 52 MiB and file-specific limits.
+    proxyClientMaxBodySize: "52mb",
     // ✅ PERFORMANCE: Enable optimizations for Turbopack
     optimizePackageImports: [
       "lucide-react",

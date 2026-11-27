@@ -15,7 +15,12 @@ const customJestConfig = {
     "^@/lib/(.*)$": "<rootDir>/lib/$1",
     "^@/hooks/(.*)$": "<rootDir>/hooks/$1",
     "^@/app/(.*)$": "<rootDir>/app/$1",
+    "^jose$": "<rootDir>/tests/mocks/jose.ts",
   },
+  modulePathIgnorePatterns: [
+    "<rootDir>/\\.next/",
+    "<rootDir>/node_modules/",
+  ],
   collectCoverageFrom: [
     "app/**/*.{js,jsx,ts,tsx}",
     "components/**/*.{js,jsx,ts,tsx}",
@@ -37,6 +42,10 @@ const customJestConfig = {
   },
   testMatch: ["<rootDir>/tests/**/*.test.ts", "<rootDir>/tests/**/*.test.tsx"],
   transform: {
+    "^.+\\.(js|jsx)$": [
+      "babel-jest",
+      { presets: ["next/babel"] },
+    ],
     "^.+\\.(ts|tsx)$": [
       "ts-jest",
       {
@@ -48,6 +57,7 @@ const customJestConfig = {
       },
     ],
   },
+  transformIgnorePatterns: ["node_modules/(?!(jose)/)"],
   // ============================================
   // TEST REPORTING - INDUSTRY STANDARDS
   // ============================================
@@ -61,7 +71,7 @@ const customJestConfig = {
         filename: "test-report.html",
         pageTitle: "CampusConnect Test Report",
         expand: true,
-        openReport: true,
+        openReport: false,
         failureDetails: true,
         logs: true,
         screenshots: false,
@@ -81,7 +91,6 @@ const customJestConfig = {
       },
     ],
   ],
-  collectCoverage: true,
   coverageReporters: [
     "text",
     "text-summary",
