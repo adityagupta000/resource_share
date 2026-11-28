@@ -117,7 +117,32 @@ describe("private upload database failure cleanup", () => {
       expect.any(Buffer),
       "notes.pdf",
       "resource",
+      "application/pdf",
     );
+  });
+
+  it("stores profile images as temporary profile assets", async () => {
+    jest.mocked(query).mockResolvedValue({ rows: [], rowCount: 1 } as never);
+    const file = new File([Buffer.from("synthetic image")], "profile.png", {
+      type: "image/png",
+    });
+    const formData = new FormData();
+    formData.set("file", file);
+    formData.set("type", "profile");
+
+    const response = await POST(new NextRequest("http://localhost/api/upload", {
+      method: "POST",
+      body: formData,
+    }));
+
+    expect(response.status).toBe(200);
+    expect(uploadPrivateFile).toHaveBeenCalledWith(
+      expect.any(Buffer),
+      "profile.png",
+      "profile",
+      "image/png",
+    );
+    expect(jest.mocked(query).mock.calls[0][1]?.[2]).toBe("profile");
   });
 });
 

@@ -15,7 +15,9 @@ describe("hosted direct database connection settings", () => {
     expect(
       getDirectDatabaseConfig(env, "DB_OWNER", "DB_OWNER_PASSWORD"),
     ).toEqual({
-      connectionString: env.DATABASE_DIRECT_URL,
+      host: "ep-example.ap-southeast-1.aws.neon.tech",
+      port: 5432,
+      database: "campusconnect",
       user: "campusconnect_owner",
       password: "synthetic-owner-password",
       ssl: { rejectUnauthorized: true },

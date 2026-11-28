@@ -5,6 +5,7 @@ const environmentKeys = [
   "NODE_ENV",
   "SMTP_HOST",
   "SMTP_PORT",
+  "SMTP_REQUIRE_TLS",
   "SMTP_USER",
   "SMTP_PASS",
 ] as const;
@@ -34,6 +35,7 @@ describe("confirmation email configuration", () => {
     setEnvironment("APP_URL", "http://localhost:3000/");
     setEnvironment("SMTP_HOST", "mailpit");
     setEnvironment("SMTP_PORT", "1025");
+    setEnvironment("SMTP_REQUIRE_TLS", "false");
     Reflect.deleteProperty(process.env, "SMTP_USER");
     Reflect.deleteProperty(process.env, "SMTP_PASS");
 
@@ -45,7 +47,8 @@ describe("confirmation email configuration", () => {
     setEnvironment("NODE_ENV", "production");
     setEnvironment("APP_URL", "http://demo.example.test");
     setEnvironment("SMTP_HOST", "smtp.example.test");
-    setEnvironment("SMTP_PORT", "587");
+    setEnvironment("SMTP_PORT", "2525");
+    setEnvironment("SMTP_REQUIRE_TLS", "true");
     setEnvironment("SMTP_USER", "demo");
     setEnvironment("SMTP_PASS", "synthetic-password");
 
@@ -54,6 +57,18 @@ describe("confirmation email configuration", () => {
     );
 
     setEnvironment("APP_URL", "https://demo.example.test");
+    expect(validateConfirmationEmailConfiguration()).toBeUndefined();
+  });
+
+  it("uses STARTTLS by default for external SMTP on non-465 ports", () => {
+    setEnvironment("NODE_ENV", "production");
+    setEnvironment("APP_URL", "https://demo.example.test");
+    setEnvironment("SMTP_HOST", "smtp.example.test");
+    setEnvironment("SMTP_PORT", "2525");
+    setEnvironment("SMTP_REQUIRE_TLS", "false");
+    setEnvironment("SMTP_USER", "demo");
+    setEnvironment("SMTP_PASS", "synthetic-password");
+
     expect(validateConfirmationEmailConfiguration()).toBeUndefined();
   });
 

@@ -4,6 +4,7 @@ jest.mock("child_process", () => ({
   execFile: jest.fn(),
   spawn: jest.fn(),
 }));
+jest.mock("pg", () => ({ Client: jest.fn() }));
 
 import { createHash } from "crypto";
 import { EventEmitter } from "events";
@@ -23,25 +24,65 @@ describe("paired private-file backups", () => {
   const previousUploadDir = process.env.UPLOAD_STORAGE_DIR;
   const previousRetention = process.env.BACKUP_RETENTION_DAYS;
   const previousDatabasePassword = process.env.DB_PASSWORD;
+  const previousDatabaseBackupUser = process.env.DB_BACKUP_USER;
+  const previousDatabaseBackupPassword = process.env.DB_BACKUP_PASSWORD;
+  const previousStorageBackend = process.env.UPLOAD_STORAGE_BACKEND;
+  const previousDirectDatabaseUrl = process.env.DATABASE_DIRECT_URL;
+  const previousExpectedNeonBranchId = process.env.EXPECTED_NEON_BRANCH_ID;
   let root: string;
   let backupDir: string;
   let uploadDir: string;
   let service: typeof import("../../scripts/backup-service");
+  let pgMock: { Client: jest.Mock };
+  let fixtureKey: string;
+  let fixtureBytes: Buffer;
+  let databaseQuery: jest.Mock;
 
   beforeEach(async () => {
     jest.resetModules();
     childProcess = require("child_process") as typeof childProcess;
+    pgMock = require("pg") as typeof pgMock;
     jest.clearAllMocks();
     root = await mkdtemp(path.join(os.tmpdir(), "campus-backup-pair-"));
     backupDir = path.join(root, "backups");
     uploadDir = path.join(root, "uploads");
     await mkdir(backupDir);
-    await mkdir(uploadDir);
-    await writeFile(path.join(uploadDir, "fixture.txt"), "synthetic upload bytes");
+    fixtureKey =
+      "resources/12345678-1234-1234-1234-123456789abc-0123456789abcdef-file.txt";
+    fixtureBytes = Buffer.from("synthetic upload bytes");
+    await mkdir(path.dirname(path.join(uploadDir, fixtureKey)), {
+      recursive: true,
+    });
+    await writeFile(path.join(uploadDir, fixtureKey), fixtureBytes);
     process.env.BACKUP_DIR = backupDir;
     process.env.UPLOAD_STORAGE_DIR = uploadDir;
+    process.env.UPLOAD_STORAGE_BACKEND = "local";
     process.env.BACKUP_RETENTION_DAYS = "30";
     process.env.DB_PASSWORD = "synthetic-backup-secret";
+    delete process.env.DATABASE_DIRECT_URL;
+    delete process.env.EXPECTED_NEON_BRANCH_ID;
+    databaseQuery = jest.fn(async (sql: string) => {
+      if (sql.includes("pg_export_snapshot")) {
+        return { rows: [{ snapshot_id: "00000001-00000001-1" }] };
+      }
+      if (sql.includes("FROM public.file_assets")) {
+        return {
+          rows: [
+            {
+              storage_key: fixtureKey,
+              sha256: createHash("sha256").update(fixtureBytes).digest("hex"),
+              size_bytes: String(fixtureBytes.length),
+            },
+          ],
+        };
+      }
+      return { rows: [] };
+    });
+    pgMock.Client.mockImplementation(() => ({
+      connect: jest.fn().mockResolvedValue(undefined),
+      end: jest.fn().mockResolvedValue(undefined),
+      query: databaseQuery,
+    }));
 
     childProcess.spawn.mockImplementation(() => {
       const process = new EventEmitter() as EventEmitter & {
@@ -94,6 +135,31 @@ describe("paired private-file backups", () => {
     } else {
       process.env.DB_PASSWORD = previousDatabasePassword;
     }
+    if (previousDatabaseBackupUser === undefined) {
+      delete process.env.DB_BACKUP_USER;
+    } else {
+      process.env.DB_BACKUP_USER = previousDatabaseBackupUser;
+    }
+    if (previousDatabaseBackupPassword === undefined) {
+      delete process.env.DB_BACKUP_PASSWORD;
+    } else {
+      process.env.DB_BACKUP_PASSWORD = previousDatabaseBackupPassword;
+    }
+    if (previousStorageBackend === undefined) {
+      delete process.env.UPLOAD_STORAGE_BACKEND;
+    } else {
+      process.env.UPLOAD_STORAGE_BACKEND = previousStorageBackend;
+    }
+    if (previousDirectDatabaseUrl === undefined) {
+      delete process.env.DATABASE_DIRECT_URL;
+    } else {
+      process.env.DATABASE_DIRECT_URL = previousDirectDatabaseUrl;
+    }
+    if (previousExpectedNeonBranchId === undefined) {
+      delete process.env.EXPECTED_NEON_BRANCH_ID;
+    } else {
+      process.env.EXPECTED_NEON_BRANCH_ID = previousExpectedNeonBranchId;
+    }
     await rm(root, { recursive: true, force: true });
   });
 
@@ -122,6 +188,21 @@ describe("paired private-file backups", () => {
     );
     expect(manifest.uploads.sha256).toBe(
       createHash("sha256").update(await readFile(uploadsPath)).digest("hex"),
+    );
+    expect(manifest.objects).toEqual([
+      {
+        storageKey: fixtureKey,
+        sizeBytes: fixtureBytes.length,
+        sha256: createHash("sha256").update(fixtureBytes).digest("hex"),
+      },
+    ]);
+    expect(databaseQuery).toHaveBeenCalledWith(
+      expect.stringContaining("pg_export_snapshot"),
+    );
+    expect(childProcess.spawn).toHaveBeenCalledWith(
+      "pg_dump",
+      expect.arrayContaining(["--snapshot=00000001-00000001-1"]),
+      expect.any(Object),
     );
   });
 
@@ -203,7 +284,106 @@ describe("paired private-file backups", () => {
   });
 
   it("requires an explicit write-pause confirmation", async () => {
-    await expect(service.createBackup()).rejects.toThrow(/stop the app and cron/i);
+    await expect(service.createBackup()).rejects.toThrow(/online snapshot/i);
     await expect(readdir(backupDir)).resolves.toEqual([]);
+  });
+
+  it("rejects a hosted backup before exporting a snapshot from the wrong Neon branch", async () => {
+    process.env.DATABASE_DIRECT_URL =
+      "postgresql://ep-candidate.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full";
+    process.env.EXPECTED_NEON_BRANCH_ID = "br-disposable";
+    databaseQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes("current_setting('neon.branch_id'")) {
+        return { rows: [{ branch_id: "br-unexpected" }] };
+      }
+      return { rows: [] };
+    });
+    jest.resetModules();
+    pgMock = require("pg") as typeof pgMock;
+    pgMock.Client.mockImplementation(() => ({
+      connect: jest.fn().mockResolvedValue(undefined),
+      end: jest.fn().mockResolvedValue(undefined),
+      query: databaseQuery,
+    }));
+    service = require("../../scripts/backup-service");
+
+    await expect(service.createBackup({ onlineSnapshot: true })).rejects.toThrow(
+      "Connected Neon branch does not match the configured target.",
+    );
+    expect(databaseQuery).not.toHaveBeenCalledWith(
+      expect.stringContaining("pg_export_snapshot"),
+    );
+    await expect(readdir(backupDir)).resolves.toEqual([]);
+  });
+
+  it("uses the verified direct database helper for hosted snapshot credentials", async () => {
+    const directUrl =
+      "postgresql://ep-candidate.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full";
+    const branchId = "br-synthetic";
+    const backupUser = "campusconnect_backup_login";
+    const backupPassword = "synthetic-direct-backup-password";
+    process.env.DATABASE_DIRECT_URL = directUrl;
+    process.env.DB_BACKUP_USER = backupUser;
+    process.env.DB_BACKUP_PASSWORD = backupPassword;
+    process.env.EXPECTED_NEON_BRANCH_ID = branchId;
+    const directQuery = jest.fn(async (sql: string) => {
+      if (sql.includes("current_setting('neon.branch_id'")) {
+        return { rows: [{ branch_id: branchId }] };
+      }
+      if (sql.includes("pg_export_snapshot")) {
+        return { rows: [{ snapshot_id: "00000001-00000001-1" }] };
+      }
+      if (sql.includes("FROM public.file_assets")) {
+        return { rows: [] };
+      }
+      return { rows: [] };
+    });
+
+    jest.resetModules();
+    childProcess = require("child_process") as typeof childProcess;
+    pgMock = require("pg") as typeof pgMock;
+    pgMock.Client.mockImplementation(() => ({
+      connect: jest.fn().mockResolvedValue(undefined),
+      end: jest.fn().mockResolvedValue(undefined),
+      query: directQuery,
+    }));
+    childProcess.spawn.mockImplementation(() => {
+      const process = new EventEmitter() as EventEmitter & {
+        stdout: PassThrough;
+        kill: jest.Mock;
+      };
+      process.stdout = new PassThrough();
+      process.kill = jest.fn();
+      setImmediate(() => {
+        process.stdout.end("synthetic SQL dump");
+        process.emit("close", 0);
+      });
+      return process;
+    });
+    childProcess.execFile.mockImplementation(
+      (
+        _command: string,
+        args: string[],
+        _options: unknown,
+        callback: (error: Error | null) => void,
+      ) => {
+        void writeFile(args[1], "synthetic upload archive").then(() => callback(null));
+      },
+    );
+    service = require("../../scripts/backup-service");
+
+    await service.createBackup({ onlineSnapshot: true });
+
+    expect(pgMock.Client).toHaveBeenCalledWith({
+      host: "ep-candidate.ap-southeast-1.aws.neon.tech",
+      port: 5432,
+      database: "neondb",
+      user: backupUser,
+      password: backupPassword,
+      ssl: { rejectUnauthorized: true },
+    });
+    expect(directQuery).toHaveBeenCalledWith(
+      expect.stringContaining("current_setting('neon.branch_id'"),
+    );
   });
 });

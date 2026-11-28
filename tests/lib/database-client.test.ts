@@ -13,8 +13,9 @@ describe("getDatabaseConfig TLS", () => {
     });
 
     expect(config).toMatchObject({
-      connectionString:
-        "postgresql://ep-example-pooler.ap-southeast-1.aws.neon.tech/campusconnect?sslmode=require",
+      host: "ep-example-pooler.ap-southeast-1.aws.neon.tech",
+      port: 5432,
+      database: "campusconnect",
       user: "campusconnect_app_login",
       password: "synthetic-app-password",
       ssl: { rejectUnauthorized: true },

@@ -1,0 +1,172 @@
+/** @jest-environment node */
+
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "fs/promises";
+import os from "os";
+import path from "path";
+
+type Asset = { id: string; storage_key: string };
+
+function createAsset(index: number): Asset {
+  const suffix = String(index).padStart(12, "0");
+  return {
+    id: `${String(index).padStart(8, "0")}-1234-1234-1234-${suffix}`,
+    storage_key: `resources/${String(index).padStart(8, "0")}-1234-1234-1234-${suffix}-0123456789abcdef-file.txt`,
+  };
+}
+
+describe("one-shot cleanup", () => {
+  let root: string;
+  let storageRoot: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(path.join(os.tmpdir(), "campus-cleanup-once-"));
+    storageRoot = path.join(root, "uploads");
+    await mkdir(path.join(storageRoot, "resources"), { recursive: true });
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it("drains multiple batches, retries a failed batch, and preserves active files", async () => {
+    const pending = Array.from({ length: 205 }, (_, index) =>
+      createAsset(index + 1),
+    );
+    const active = createAsset(999);
+    for (const asset of [...pending, active]) {
+      await writeFile(path.join(storageRoot, asset.storage_key), "synthetic");
+    }
+
+    let injectedBatchFailure = false;
+    let currentBatch: Asset[] = [];
+    let clientCount = 0;
+    const sleep = jest.fn().mockResolvedValue(undefined);
+    const clientFactory = () => {
+      clientCount += 1;
+      return {
+        connect: jest.fn().mockResolvedValue(undefined),
+        end: jest.fn().mockResolvedValue(undefined),
+        query: jest.fn(async (sql: string) => {
+          if (sql.includes("cleanup_expired_items")) {
+            return {
+              rows: [{ cleanup_expired_items: { archived_count: 2 } }],
+            };
+          }
+          if (sql.includes("SELECT id, storage_key")) {
+            expect(sql).toContain("status = 'pending_deletion'");
+            expect(sql).toContain("status = 'temporary'");
+            if (!injectedBatchFailure) {
+              injectedBatchFailure = true;
+              throw new Error("synthetic transient query failure");
+            }
+            currentBatch = pending.slice(0, 100);
+            return { rows: currentBatch };
+          }
+          if (sql.startsWith("DELETE FROM public.file_assets")) {
+            pending.splice(0, currentBatch.length);
+            return { rowCount: currentBatch.length };
+          }
+          return { rows: [] };
+        }),
+      };
+    };
+
+    const { runCleanupOnce } = require("../../scripts/cleanup-service") as {
+      runCleanupOnce: (options: Record<string, unknown>) => Promise<{
+        archived: { archived_count: number };
+        privateFilesDeleted: number;
+        batches: number;
+      }>;
+    };
+
+    const result = await runCleanupOnce({
+      clientFactory,
+      storageConfig: { backend: "local", root: storageRoot },
+      batchSize: 100,
+      attempts: 3,
+      delayMs: 0,
+      sleep,
+    });
+
+    expect(result).toEqual({
+      archived: { archived_count: 2 },
+      privateFilesDeleted: 205,
+      batches: 3,
+    });
+    expect(pending).toHaveLength(0);
+    expect(clientCount).toBe(5);
+    expect(sleep).toHaveBeenCalledTimes(1);
+    await expect(readFile(path.join(storageRoot, active.storage_key))).resolves
+      .toEqual(Buffer.from("synthetic"));
+    for (const asset of Array.from({ length: 205 }, (_, index) =>
+      createAsset(index + 1),
+    )) {
+      await expect(readFile(path.join(storageRoot, asset.storage_key))).rejects
+        .toMatchObject({ code: "ENOENT" });
+    }
+  });
+
+  it("fails after exhausting retries instead of returning success-shaped output", async () => {
+    const { runCleanupOnce } = require("../../scripts/cleanup-service") as {
+      runCleanupOnce: (options: Record<string, unknown>) => Promise<unknown>;
+    };
+    let failed = false;
+    const clientFactory = () => ({
+      connect: jest.fn().mockResolvedValue(undefined),
+      end: jest.fn().mockResolvedValue(undefined),
+      query: jest.fn(async (sql: string) => {
+        if (sql.includes("cleanup_expired_items")) {
+          return { rows: [{ cleanup_expired_items: { archived_count: 0 } }] };
+        }
+        if (sql.includes("SELECT id, storage_key")) {
+          if (!failed) {
+            failed = true;
+            throw new Error("synthetic transient query failure");
+          }
+          throw new Error("synthetic permanent query failure");
+        }
+        return { rows: [] };
+      }),
+    });
+
+    await expect(
+      runCleanupOnce({
+        clientFactory,
+        storageConfig: { backend: "local", root: storageRoot },
+        attempts: 2,
+        delayMs: 0,
+        sleep: jest.fn().mockResolvedValue(undefined),
+      }),
+    ).rejects.toThrow("synthetic permanent query failure");
+  });
+
+  it("refuses to clean a Neon branch that does not match the configured target", async () => {
+    let cleanupCalls = 0;
+    const clientFactory = () => ({
+      connect: jest.fn().mockResolvedValue(undefined),
+      end: jest.fn().mockResolvedValue(undefined),
+      query: jest.fn(async (sql: string) => {
+        if (sql.includes("current_setting('neon.branch_id'")) {
+          return { rows: [{ branch_id: "br-unexpected" }] };
+        }
+        if (sql.includes("cleanup_expired_items")) {
+          cleanupCalls += 1;
+        }
+        return { rows: [] };
+      }),
+    });
+    const { runCleanupOnce } = require("../../scripts/cleanup-service") as {
+      runCleanupOnce: (options: Record<string, unknown>) => Promise<unknown>;
+    };
+
+    await expect(
+      runCleanupOnce({
+        clientFactory,
+        expectedNeonBranchId: "br-disposable",
+        storageConfig: { backend: "local", root: storageRoot },
+        delayMs: 0,
+      }),
+    ).rejects.toThrow("Connected Neon branch does not match the configured target.");
+    expect(cleanupCalls).toBe(0);
+  });
+});
