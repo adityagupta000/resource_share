@@ -40,6 +40,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/scripts/seed-admin.js ./scripts/seed-admin.js
 COPY --from=builder --chown=nextjs:nodejs /app/scripts/database-connection.js ./scripts/database-connection.js
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/private-object-storage.js ./scripts/private-object-storage.js
 
 RUN mkdir -p .next/cache/fetch-cache .next/cache/images data/uploads && \
     chown -R nextjs:nodejs .next data
@@ -66,7 +67,9 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && rm -rf /tmp/npm-cache
 
 COPY scripts/cron-service.js ./scripts/
+COPY scripts/cleanup-service.js ./scripts/
 COPY scripts/private-file-storage.js ./scripts/
+COPY scripts/private-object-storage.js ./scripts/
 COPY scripts/database-connection.js ./scripts/
 ENV NODE_ENV=production
 CMD ["node", "scripts/cron-service.js"]
@@ -76,12 +79,14 @@ FROM node:22-alpine AS backup
 WORKDIR /app
 ENV npm_config_cache=/tmp/npm-cache
 
-RUN apk add --no-cache postgresql-client
+RUN apk add --no-cache ca-certificates postgresql18-client
+ENV PGSSLROOTCERT=/etc/ssl/cert.pem
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && rm -rf /tmp/npm-cache
 
 COPY scripts/backup-service.js ./scripts/
+COPY scripts/private-object-storage.js ./scripts/
 COPY scripts/database-connection.js ./scripts/
 ENV NODE_ENV=production
 CMD ["node", "scripts/backup-service.js"]
