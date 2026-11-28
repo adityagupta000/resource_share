@@ -23,8 +23,8 @@ flowchart TD
         DB["auth + public schemas<br/>User, application, and private-file data<br/>Indexes, row-level policies, and triggers"]
     end
 
-    subgraph FileStorage["Private filesystem storage"]
-        FS["Private uploads · authenticated file routes"]
+    subgraph FileStorage["Private object storage"]
+        FS["Local filesystem or private S3 · authenticated file routes"]
     end
 
     Browser -- "HTTP / HTTPS" --> AppServer
@@ -50,8 +50,9 @@ flowchart TD
     H --> I["User context passed\nto route handlers"]
 ```
 
-New uploads are stored on the private filesystem and referenced through
-authenticated `/api/files/{id}` routes. The Supabase SDK remains only for
+New uploads are stored on the configured private filesystem or S3-compatible
+backend and referenced through authenticated `/api/files/{id}` routes. The
+Supabase SDK remains only for
 cleanup of legacy file URLs. Authentication, sessions, and application data
 use the self-hosted PostgreSQL database.
 

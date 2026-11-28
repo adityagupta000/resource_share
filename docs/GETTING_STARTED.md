@@ -63,7 +63,8 @@ persist both its `postgres_data` volume and the `private_uploads` volume.
 Configure `APP_URL` to the canonical HTTPS origin, set
 `SESSION_COOKIE_SECURE=true` and `EMAIL_CONFIRMATION_REQUIRED=true`, and supply
 working external SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
-`SMTP_PASS`, and a verified `SMTP_FROM`).
+`SMTP_PASS`, and a verified `SMTP_FROM`). Remote SMTP uses STARTTLS except on
+port 465, which uses direct TLS; certificate verification remains enabled.
 
 Place the app behind a trusted HTTPS proxy. Forward the original `Host` and
 set `X-Forwarded-Proto` to the verified external scheme; strip

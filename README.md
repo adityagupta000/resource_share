@@ -25,7 +25,7 @@ CampusConnect is a on-premises platform for educational institutions to manage s
 - **Self-Hosted Auth** — Argon2id password hashing, JWT sessions, CSRF protection, input sanitization
 - **Dark Mode** — System-aware theme with manual toggle
 - **Search** — PostgreSQL full-text search; reads query PostgreSQL directly
-- **Paired Recovery Backups** — On-demand PostgreSQL and private-upload backups with a SHA-256 manifest
+- **Paired Recovery Backups** — Snapshot-consistent PostgreSQL and private-object archives with checksums and encrypted off-repository retention
 
 ---
 
@@ -70,19 +70,23 @@ docker compose -f compose.yaml config --quiet
 ```
 
 Create a paired backup from the project root. The command pauses the running
-app and cleanup worker, writes the database archive, private-upload archive,
-and SHA-256 manifest to the Compose `backups` volume, then resumes whichever
-services were running—even when backup creation fails:
+app and cleanup worker, writes the direct PostgreSQL snapshot, private-file
+archive, and SHA-256 manifest to the Compose `backups` volume, then resumes
+whichever services were running—even when backup creation fails:
 
 ```bash
 COMPOSE_PROJECT_NAME=campusconnect bash scripts/manual-backup.sh
 ```
 
-Pause any external database writers before running it. Compose has no automatic
-backup schedule: an operator or host scheduler must run this command. Backups
-remain in the project-specific Docker-managed `backups` volume; the operator
-must copy each complete three-file set to durable off-host storage. Compose does
-not perform off-host copying.
+The Compose command is a local, on-demand backup. It does not copy files
+off-host. The prepared GitHub Actions workflows provide daily hosted cleanup
+and encrypted backups to a private Google Drive folder; they remain pending
+until configured and published on the repository's default branch. The hosted
+backup uses a PostgreSQL exported snapshot and only the private objects
+referenced by that same snapshot. A concurrent deletion that makes an object
+unavailable causes that backup to fail rather than publish an incomplete pair.
+See [disaster recovery](docs/DISASTER_RECOVERY.md) for retention, encryption,
+and recovery-key handling.
 
 Restore only into a new, empty Compose project with its own environment file.
 The script refuses a project that already has containers, volumes, or a network:
@@ -97,7 +101,9 @@ docker compose --env-file /path/to/restore.env \
 ```
 
 The Compose cleanup worker runs item archival and private-file cleanup daily at
-02:00 UTC. pg_cron does not schedule a second lost-item archival job.
+02:00 UTC. The prepared hosted cleanup workflow runs around 02:17 UTC after
+publication and configuration. pg_cron does not schedule a second lost-item
+archival job.
 
 ### Run locally (development)
 
@@ -130,7 +136,7 @@ npm run dev
 - **Frontend**: Next.js 16 App Router, React 19, Tailwind CSS v4, shadcn/ui
 - **Backend**: Next.js API Routes, PostgreSQL 17 via `pg` driver (direct queries, no ORM)
 - **Auth**: Self-hosted JWT sessions + Argon2id password hashing — no Supabase Auth
-- **Storage**: Private local filesystem uploads served through authenticated API routes
+- **Storage**: Private local-filesystem or S3-compatible uploads served through authenticated API routes
 - **Database**: PostgreSQL 17 with row-level security, indexes, and full-text search
 
 The Compose stack uses persistent `postgres_data` and `private_uploads` volumes.
@@ -206,7 +212,8 @@ See [.env.template](.env.template) for local Compose settings. For a hosted
 single-instance deployment, set `APP_URL` to the canonical HTTPS origin,
 `SESSION_COOKIE_SECURE=true`, and `EMAIL_CONFIRMATION_REQUIRED=true`. Configure
 a working SMTP provider (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and
-a verified `SMTP_FROM` sender). Keep PostgreSQL and uploads on persistent
+a verified `SMTP_FROM` sender). Remote SMTP uses STARTTLS except on port 465,
+which uses direct TLS; certificate verification remains enabled. Keep PostgreSQL and uploads on persistent
 storage and back up both together. Configure the trusted reverse proxy to
 set `Host` to the canonical host and `X-Forwarded-Proto` to the verified
 external scheme, and to overwrite/sanitize `X-CampusConnect-Client-IP` with the

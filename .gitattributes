@@ -1,0 +1,3 @@
+/scripts/hosted-db-operator.sh text eol=lf
+/scripts/restore-backup.sh text eol=lf
+/database/postgres-entrypoint.sh text eol=lf

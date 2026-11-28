@@ -38,7 +38,10 @@ scripts use the direct endpoint and provide the role credentials separately.
 The operator command also checks that the direct and pooled hostnames belong to
 the same Neon endpoint and branch before it connects.
 Node `pg` verifies certificates with `rejectUnauthorized: true`; the
-`psql`/`pg_dump` tools require `sslmode=verify-full` on the direct URL.
+`psql`/`pg_dump` tools require `sslmode=verify-full` on the direct URL. The
+operator and backup images use PostgreSQL 18 clients (the Neon Free project
+created for this check runs PostgreSQL 18) and include system CA bundles for
+hostname-verified TLS.
 
 For the local web login/session check, use a separate ignored
 `.env.neon-app.local` containing only `NODE_ENV`, `PORT`, `APP_URL`,
@@ -59,8 +62,9 @@ Run one operation at a time from the repository root, with Docker available:
    npm run db:migrate:neon
    ```
 
-   The command uses `psql` from the official PostgreSQL container so repository
-   directives such as `\getenv`, `\if`, `\gexec`, and `\ir` execute unchanged.
+   The command builds a small PostgreSQL operator image with trusted system CAs,
+   then uses `psql` so repository directives such as `\getenv`, `\if`, `\gexec`,
+   and `\ir` execute unchanged.
    It applies `database/init/01` through `08` in lexical order, then sorted
    migration files except `*.down.sql`. The role migration sources
    `database/init/09_runtime_roles.sql`. A filename is recorded only after its

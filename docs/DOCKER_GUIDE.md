@@ -64,8 +64,9 @@ For a hosted single-instance Compose deployment, supply:
   route), and `SESSION_COOKIE_SECURE=true`.
 - `EMAIL_CONFIRMATION_REQUIRED=true`.
 - A working SMTP service through `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
-  `SMTP_PASS`, and a verified `SMTP_FROM` sender. Port 465 uses direct TLS;
-  other configured ports use the normal SMTP transport.
+  `SMTP_PASS`, and a verified `SMTP_FROM` sender. Remote SMTP uses STARTTLS on
+  ports other than 465; port 465 uses direct TLS. Certificate verification is
+  enabled for both.
 - Persistent storage for both `postgres_data` and `private_uploads`. Keep both
   in the same backup and recovery set.
 - A trusted HTTPS reverse proxy that forwards the original `Host` and
@@ -129,23 +130,28 @@ interpolation; it does not start containers or replace the secrets in `.env`.
 
 ## Paired backup and restore
 
-The `backup` service is an on-demand Compose service, not a scheduled job.
-Create one consistent recovery set from the repository root:
+The `backup` service is an on-demand Compose service. Create one recovery set
+from the repository root:
 
 ```bash
 COMPOSE_PROJECT_NAME=campusconnect bash scripts/manual-backup.sh
 ```
 
-The script pauses the running `app` and `cron` services, runs the paired backup,
-and resumes whichever services were running even if the backup fails. Pause
-external database writers separately. Each set contains a compressed database
-archive, a private-upload tar archive, and a manifest with both SHA-256 hashes.
-They are stored together in the project-specific Docker-managed `backups`
-volume. Retention is applied to complete sets when a new backup is created.
+The script pauses the running `app` and `cron` services and resumes whichever
+were running even if backup creation fails. Each set contains a compressed
+database dump, a private-object tar archive, a manifest with SHA-256 checksums,
+and a per-object inventory for checksum verification. The local Compose set is
+stored in the project-specific Docker-managed `backups` volume.
 
-There is no automatic backup schedule or off-host copy job. The operator or a
-host scheduler must run the command and copy the complete three-file set from
-the Docker volume to durable off-host storage.
+The prepared hosted workflows use a PostgreSQL exported snapshot and matching
+private-object inventory to tolerate concurrent uploads; a deletion that races
+the object read causes the run to fail instead of saving an incomplete set.
+After configuration and publication on the default branch, GitHub Actions
+runs cleanup around 02:17 UTC and encrypted backup around 03:17 UTC. The
+encrypted archive is copied to a private Google Drive folder, not uploaded as a
+GitHub artifact. Both workflows share a concurrency group. They are not active
+yet; see [disaster recovery](DISASTER_RECOVERY.md) for required secrets,
+retention, and restore-key recovery.
 
 ## Resetting disposable test data
 
@@ -173,10 +179,11 @@ docker compose --env-file /path/to/restore.env \
   --project-name cc-restore-2026-11-27 -f compose.yaml up -d app cron
 ```
 
-The restore script verifies the manifest and both archive checksums before
-creating target resources. It rejects existing project containers, volumes,
-and networks, then restores the database and uploads into the new project's
-volumes. If restore fails, leave that disposable project stopped and investigate
+The restore script verifies the manifest and archive checksums before creating
+target resources. For new-format backups, it also verifies every restored
+private object against the manifest inventory. It rejects existing project
+containers, volumes, and networks, then restores the database and uploads into
+the new project's volumes. If restore fails, leave that disposable project stopped and investigate
 it; production writers remain unaffected. To retry, use a different new project
 name rather than deleting or reusing a target that may contain partial data.
 
