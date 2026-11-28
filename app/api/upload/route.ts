@@ -107,14 +107,15 @@ async function handlePOST(request: NextRequest) {
         { status: 400 },
       );
     }
-    if (fileType !== "resource" && fileType !== "image") {
+    if (fileType !== "resource" && fileType !== "image" && fileType !== "profile") {
       return NextResponse.json(
-        { error: "Upload type must be resource or image" },
+        { error: "Upload type must be resource, image, or profile" },
         { status: 400 },
       );
     }
 
-    const maxSize = fileType === "image" ? IMAGE_MAX_BYTES : RESOURCE_MAX_BYTES;
+    const isImageUpload = fileType === "image" || fileType === "profile";
+    const maxSize = isImageUpload ? IMAGE_MAX_BYTES : RESOURCE_MAX_BYTES;
     if (file.size === 0) {
       return NextResponse.json(
         { error: "The uploaded file is empty" },
@@ -125,7 +126,7 @@ async function handlePOST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            fileType === "image"
+            isImageUpload
               ? "Image exceeds the 10 MiB limit"
               : "Document exceeds the 50 MiB limit",
         },
@@ -134,12 +135,12 @@ async function handlePOST(request: NextRequest) {
     }
 
     // Validate file type
-    const category = fileType === "image" ? "image" : "document";
+    const category = isImageUpload ? "image" : "document";
     if (!validateFileType(file.type, category)) {
       return NextResponse.json(
         {
           error:
-            category === "image"
+            isImageUpload
               ? "Unsupported or mismatched image type"
               : "Unsupported or mismatched document type",
         },
@@ -157,7 +158,7 @@ async function handlePOST(request: NextRequest) {
 
     // Server-side file validation
     const validationOptions = {
-      allowImages: fileType === "image",
+      allowImages: isImageUpload,
       maxSize,
       verifySignature: true,
     };
@@ -180,10 +181,17 @@ async function handlePOST(request: NextRequest) {
     const buffer = Buffer.from(arrayBuffer);
 
     // Upload to local storage
+    const purpose =
+      fileType === "profile"
+        ? "profile"
+        : fileType === "image"
+          ? "lost_item"
+          : "resource";
     const uploaded = await uploadPrivateFile(
       buffer,
       file.name,
-      fileType === "image" ? "lost_item" : "resource",
+      purpose,
+      file.type,
     );
     const assetId = uploaded.id;
     try {
@@ -194,7 +202,7 @@ async function handlePOST(request: NextRequest) {
         [
           assetId,
           userId,
-          fileType === "image" ? "lost_item" : "resource",
+          purpose,
           uploaded.storageKey,
           uploaded.originalName,
           file.type,

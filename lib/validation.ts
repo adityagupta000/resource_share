@@ -186,6 +186,7 @@ export const updateProfileSchema = z.object({
   roll_number: z.string().max(50).nullable().optional(),
   semester: semesterSchema.nullable().optional(),
   branch: branchSchema.nullable().optional(),
+  profile_picture_asset_id: uuidSchema.optional(),
 });
 
 // ============================================
