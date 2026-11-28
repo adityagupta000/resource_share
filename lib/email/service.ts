@@ -7,10 +7,18 @@ import nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 
 // Email configuration from environment variables
+const smtpHost = process.env.SMTP_HOST || "smtp.gmail.com";
+const smtpPort = parseInt(process.env.SMTP_PORT || "587", 10);
+const localSmtpHosts = ["mailpit", "localhost", "127.0.0.1", "[::1]", "::1"];
+const isLocalSmtp = localSmtpHosts.includes(smtpHost.toLowerCase());
 const config = {
-  host: process.env.SMTP_HOST || 'smtp.gmail.com',
-  port: parseInt(process.env.SMTP_PORT || '587', 10),
-  secure: Number(process.env.SMTP_PORT || "587") === 465,
+  host: smtpHost,
+  port: smtpPort,
+  secure: smtpPort === 465,
+  requireTLS:
+    smtpPort !== 465 &&
+    (process.env.SMTP_REQUIRE_TLS === "true" || !isLocalSmtp),
+  tls: { rejectUnauthorized: true },
   auth:
     process.env.SMTP_USER && process.env.SMTP_PASS
       ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
@@ -70,7 +78,6 @@ export function validateConfirmationEmailConfiguration(): void {
     throw new Error("SMTP_HOST must be configured");
   }
 
-  const localSmtpHosts = ["mailpit", "localhost", "127.0.0.1", "[::1]", "::1"];
   if (
     !localSmtpHosts.includes(smtpHost) &&
     (!process.env.SMTP_USER || !process.env.SMTP_PASS)

@@ -35,7 +35,9 @@ export function getDatabaseConfig(
     }
 
     return {
-      connectionString: env.DATABASE_URL,
+      host: databaseUrl.hostname,
+      port: databaseUrl.port ? Number(databaseUrl.port) : 5432,
+      database: decodeURIComponent(databaseUrl.pathname.slice(1)),
       user: env.DB_APP_USER,
       password: env.DB_APP_PASSWORD,
       max: 10,
@@ -92,7 +94,7 @@ export function validateDatabaseConfig(
   env: Record<string, string | undefined> = process.env,
 ): PoolConfig {
   if (
-    config.connectionString &&
+    (config.connectionString || env.DATABASE_URL) &&
     (!env.DB_APP_USER || !env.DB_APP_PASSWORD)
   ) {
     throw new Error(
