@@ -7,6 +7,11 @@ import { writeFile, mkdir, unlink, open, realpath } from 'fs/promises';
 import { existsSync } from 'fs';
 import path from 'path';
 import { createHash, randomBytes, randomUUID } from 'crypto';
+import {
+  deletePrivateObject,
+  getPrivateStorageConfig,
+  putPrivateObject,
+} from '../../scripts/private-object-storage';
 
 // Storage directory (inside public for serving static files)
 const STORAGE_ROOT = path.join(process.cwd(), 'public', 'uploads');
@@ -133,10 +138,11 @@ export function isAllowedExtension(filename: string, category: 'image' | 'docume
 }
 
 function getPrivateRoot(): string {
-  return path.resolve(
-    /*turbopackIgnore: true*/ process.env.UPLOAD_STORAGE_DIR ||
-      path.join(process.cwd(), 'data', 'uploads'),
-  );
+  const config = getPrivateStorageConfig();
+  if (config.backend !== 'local') {
+    throw new Error('Filesystem storage is not configured');
+  }
+  return config.root;
 }
 
 function validatePrivateKey(storageKey: string): { category: string; fileName: string } {
@@ -203,6 +209,7 @@ export async function uploadPrivateFile(
   file: Buffer,
   originalName: string,
   purpose: 'resource' | 'lost_item' | 'profile' | 'resources' | 'lost-items' | 'profiles',
+  contentType = 'application/octet-stream',
 ): Promise<{
   id: string;
   storageKey: string;
@@ -215,13 +222,18 @@ export async function uploadPrivateFile(
     : purpose === 'profile' || purpose === 'profiles'
       ? 'profiles'
       : 'resources';
-  const root = getPrivateRoot();
-  const categoryDir = path.join(/*turbopackIgnore: true*/ root, category);
-  await mkdir(/*turbopackIgnore: true*/ categoryDir, { recursive: true });
   const safeName = generateSafeFilename(originalName);
   const id = randomUUID();
   const storageKey = `${category}/${id}-${safeName}`;
-  await writeFile(/*turbopackIgnore: true*/ path.join(root, storageKey), file, { flag: 'wx' });
+  const config = getPrivateStorageConfig();
+  if (config.backend === 's3') {
+    await putPrivateObject(storageKey, file, contentType, config);
+  } else {
+    const root = config.root;
+    const categoryDir = path.join(/*turbopackIgnore: true*/ root, category);
+    await mkdir(/*turbopackIgnore: true*/ categoryDir, { recursive: true });
+    await writeFile(/*turbopackIgnore: true*/ path.join(root, storageKey), file, { flag: 'wx' });
+  }
   return {
     id,
     storageKey,
@@ -233,8 +245,13 @@ export async function uploadPrivateFile(
 
 export async function deletePrivateFile(storageKey: string): Promise<void> {
   validatePrivateKey(storageKey);
+  const config = getPrivateStorageConfig();
+  if (config.backend === 's3') {
+    await deletePrivateObject(storageKey, config);
+    return;
+  }
   const target = path.join(
-    /*turbopackIgnore: true*/ getPrivateRoot(),
+    /*turbopackIgnore: true*/ config.root,
     storageKey,
   );
   try {

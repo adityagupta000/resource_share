@@ -8,6 +8,10 @@ import { existsSync } from 'fs';
 import path from 'path';
 import { Readable } from 'node:stream';
 import { openPrivateFileHandle } from './local';
+import {
+  getPrivateObject,
+  getPrivateStorageConfig,
+} from '../../scripts/private-object-storage';
 
 const STORAGE_ROOT = path.join(process.cwd(), 'public', 'uploads');
 
@@ -103,14 +107,6 @@ export async function servePrivateFile(
   request: { headers: Headers },
   disposition: "inline" | "attachment" = "inline",
 ): Promise<Response> {
-  const fileHandle = await openPrivateFileHandle(asset.storage_key);
-  let size: number;
-  try {
-    size = (await fileHandle.stat()).size;
-  } catch (error) {
-    await fileHandle.close();
-    throw error;
-  }
   const range = request.headers.get('range');
   const safeName = asset.original_name.replace(/[^a-zA-Z0-9._-]/g, '_');
   const commonHeaders = {
@@ -121,6 +117,55 @@ export async function servePrivateFile(
     'accept-ranges': 'bytes',
   };
 
+  const config = getPrivateStorageConfig();
+  if (config.backend === 's3') {
+    const parsedRange = parseByteRange(range, asset.size_bytes);
+    if (parsedRange === false) {
+      return new Response(null, {
+        status: 416,
+        headers: { ...commonHeaders, 'content-range': `bytes */${asset.size_bytes}` },
+      });
+    }
+
+    const s3Range = parsedRange
+      ? `bytes=${parsedRange.start}-${parsedRange.end}`
+      : undefined;
+    const result = await getPrivateObject(
+      asset.storage_key,
+      s3Range,
+      config,
+    );
+    if (!result.Body) {
+      throw new Error('Private object response did not contain a body');
+    }
+    const responseSize = parsedRange
+      ? parsedRange.end - parsedRange.start + 1
+      : asset.size_bytes;
+    const headers: Record<string, string> = {
+      ...commonHeaders,
+      'content-length': String(responseSize),
+    };
+    if (parsedRange) {
+      headers['content-range'] =
+        `bytes ${parsedRange.start}-${parsedRange.end}/${asset.size_bytes}`;
+    }
+    return new Response(
+      Readable.toWeb(result.Body as Readable) as ReadableStream<Uint8Array>,
+      {
+        status: parsedRange ? 206 : 200,
+        headers,
+      },
+    );
+  }
+
+  const fileHandle = await openPrivateFileHandle(asset.storage_key);
+  let size: number;
+  try {
+    size = (await fileHandle.stat()).size;
+  } catch (error) {
+    await fileHandle.close();
+    throw error;
+  }
   if (!range) {
     const stream = fileHandle.createReadStream({ autoClose: true });
     return new Response(Readable.toWeb(stream) as ReadableStream<Uint8Array>, {
@@ -128,39 +173,15 @@ export async function servePrivateFile(
       headers: { ...commonHeaders, 'content-length': String(size) },
     });
   }
-  const match = /^bytes=(\d*)-(\d*)$/.exec(range);
-  if (!match) {
+  const parsedRange = parseByteRange(range, size);
+  if (parsedRange === false) {
     await fileHandle.close();
     return new Response(null, {
       status: 416,
       headers: { ...commonHeaders, 'content-range': `bytes */${size}` },
     });
   }
-  let start = match[1] ? Number(match[1]) : 0;
-  let end = match[2] ? Number(match[2]) : size - 1;
-  if (
-    (!match[1] && !match[2]) ||
-    !Number.isSafeInteger(start) ||
-    !Number.isSafeInteger(end)
-  ) {
-    await fileHandle.close();
-    return new Response(null, {
-      status: 416,
-      headers: { ...commonHeaders, 'content-range': `bytes */${size}` },
-    });
-  }
-  if (!match[1] && match[2]) {
-    start = Math.max(0, size - Number(match[2]));
-    end = size - 1;
-  }
-  if (start > end || start >= size) {
-    await fileHandle.close();
-    return new Response(null, {
-      status: 416,
-      headers: { ...commonHeaders, 'content-range': `bytes */${size}` },
-    });
-  }
-  end = Math.min(end, size - 1);
+  const { start, end } = parsedRange!;
   const stream = fileHandle.createReadStream({ start, end, autoClose: true });
   return new Response(Readable.toWeb(stream) as ReadableStream<Uint8Array>, {
     status: 206,
@@ -171,4 +192,31 @@ export async function servePrivateFile(
       'accept-ranges': 'bytes',
     },
   });
+}
+
+function parseByteRange(
+  range: string | null,
+  size: number,
+): { start: number; end: number } | null | false {
+  if (!range) {
+    return null;
+  }
+  const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+  if (!match || (!match[1] && !match[2])) {
+    return false;
+  }
+
+  let start = match[1] ? Number(match[1]) : 0;
+  let end = match[2] ? Number(match[2]) : size - 1;
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
+    return false;
+  }
+  if (!match[1] && match[2]) {
+    start = Math.max(0, size - Number(match[2]));
+    end = size - 1;
+  }
+  if (start > end || start >= size) {
+    return false;
+  }
+  return { start, end: Math.min(end, size - 1) };
 }
