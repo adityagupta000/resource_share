@@ -20,6 +20,13 @@ function getEnvFile(args) {
 
 function generateEnvironment() {
   const secret = () => randomBytes(32).toString("hex");
+  const jwtSecret = () => {
+    let value;
+    do {
+      value = secret();
+    } while (new Set(value).size < 16);
+    return value;
+  };
 
   return [
     "# Generated locally by scripts/generate-secrets.js. Keep this file private.",
@@ -33,7 +40,7 @@ function generateEnvironment() {
     `DB_CRON_PASSWORD=${secret()}`,
     `DB_BACKUP_PASSWORD=${secret()}`,
     "DB_SSL=false",
-    `JWT_SECRET=${secret()}`,
+    `JWT_SECRET=${jwtSecret()}`,
     "JWT_EXPIRY=30d",
     "SESSION_COOKIE_SECURE=false",
     "SESSION_COOKIE_SAMESITE=lax",
@@ -43,6 +50,7 @@ function generateEnvironment() {
     "ADMIN_NAME=CampusConnect Administrator",
     "SMTP_HOST=mailpit",
     "SMTP_PORT=1025",
+    "SMTP_REQUIRE_TLS=false",
     "SMTP_USER=",
     "SMTP_PASS=",
     "SMTP_FROM=CampusConnect Demo <demo@example.test>",

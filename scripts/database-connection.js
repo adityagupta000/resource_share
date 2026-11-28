@@ -30,11 +30,12 @@ function getDirectDatabaseUrl(env = process.env) {
 }
 
 function getDirectDatabaseConfig(env, userVariable, passwordVariable) {
-  const connectionString = getDirectDatabaseUrl(env);
-  if (!connectionString) {
+  const databaseUrl = getDirectDatabaseUrl(env);
+  if (!databaseUrl) {
     return null;
   }
 
+  const url = new URL(databaseUrl);
   const user = env[userVariable];
   const password = env[passwordVariable];
   if (!user || !password) {
@@ -42,7 +43,9 @@ function getDirectDatabaseConfig(env, userVariable, passwordVariable) {
   }
 
   return {
-    connectionString,
+    host: url.hostname,
+    port: url.port ? Number(url.port) : 5432,
+    database: decodeURIComponent(url.pathname.slice(1)),
     user,
     password,
     ssl: { rejectUnauthorized: true },

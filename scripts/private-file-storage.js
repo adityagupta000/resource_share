@@ -1,5 +1,8 @@
 const fs = require("fs/promises");
 const path = require("path");
+const {
+  deletePrivateObject,
+} = require("./private-object-storage");
 
 const STORAGE_KEY_PATTERN =
   /^(resources|lost-items|profiles)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:-[0-9a-f]{16}-[a-z0-9._-]+)?\.[a-z0-9]{1,10}$/i;
@@ -20,9 +23,15 @@ async function deletePrivateStorageFile(storageKey, storageRoot) {
     throw new Error("Private storage root is not configured");
   }
 
-  const root = path.resolve(
-    storageRoot,
-  );
+  const config =
+    typeof storageRoot === "object"
+      ? storageRoot
+      : { backend: "local", root: storageRoot };
+  if (config.backend === "s3") {
+    await deletePrivateObject(storageKey, config);
+    return;
+  }
+  const root = path.resolve(config.root);
   const [category, filename] = storageKey.split("/");
   const categoryPath = path.join(root, category);
   const filePath = path.join(categoryPath, filename);

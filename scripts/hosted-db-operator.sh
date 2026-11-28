@@ -9,7 +9,13 @@ db_owner=${DB_OWNER:?DB_OWNER must be set}
 export POSTGRES_USER=$db_owner
 export PGPASSWORD=${DB_OWNER_PASSWORD:?DB_OWNER_PASSWORD must be set}
 
-case "$database_url" in
+url_authority() {
+  authority=${1#*://}
+  authority=${authority%%/*}
+  printf '%s\n' "$authority"
+}
+
+case "$(url_authority "$database_url")" in
   *@*)
     echo "DATABASE_DIRECT_URL must not contain credentials." >&2
     exit 1
@@ -18,13 +24,15 @@ case "$database_url" in
     echo "DATABASE_DIRECT_URL must use the direct, non-pooler Neon endpoint." >&2
     exit 1
     ;;
+esac
+case "$database_url" in
   *sslmode=verify-full*) ;;
   *)
     echo "DATABASE_DIRECT_URL must use sslmode=verify-full." >&2
     exit 1
     ;;
 esac
-case "$pooled_url" in
+case "$(url_authority "$pooled_url")" in
   *@*)
     echo "DATABASE_URL must not contain credentials." >&2
     exit 1
@@ -73,6 +81,13 @@ psql_db() {
   psql -X --no-password --dbname="$database_url" --username="$db_owner" "$@"
 }
 
+record_migration() {
+  psql_db -v ON_ERROR_STOP=1 -v applied_name="$1" <<'SQL'
+INSERT INTO public.campusconnect_schema_migrations (migration_name)
+VALUES (:'applied_name');
+SQL
+}
+
 case "${1:-}" in
   migrate)
     database_has_schema=$(psql_db -Atqc \
@@ -80,7 +95,7 @@ case "${1:-}" in
     tracking_exists=$(psql_db -Atqc \
       "SELECT (to_regclass('public.campusconnect_schema_migrations') IS NOT NULL)::text")
 
-    if [ "$database_has_schema" = "t" ] && [ "$tracking_exists" != "t" ]; then
+    if [ "$database_has_schema" = "true" ] && [ "$tracking_exists" != "true" ]; then
       echo "Database schema exists without CampusConnect migration history; refusing to reinitialize it." >&2
       exit 1
     fi
@@ -108,7 +123,7 @@ SQL
       init_name="init/${init_file##*/}"
       applied=$(psql_db -Atqc \
         "SELECT EXISTS (SELECT 1 FROM public.campusconnect_schema_migrations WHERE migration_name = '$init_name')::text")
-      if [ "$applied" = "t" ]; then
+      if [ "$applied" = "true" ]; then
         echo "Initialization already applied: $init_name"
         continue
       fi
@@ -118,8 +133,7 @@ SQL
         echo "Initialization failed at $init_name. Inspect the error; if this was the initial bootstrap, use a fresh disposable branch before retrying." >&2
         exit 1
       fi
-      psql_db -v ON_ERROR_STOP=1 -v applied_name="$init_name" \
-        --command="INSERT INTO public.campusconnect_schema_migrations (migration_name) VALUES (:'applied_name')"
+      record_migration "$init_name"
     done
     if [ "$init_count" -eq 0 ]; then
       echo "No ordered database initialization files were found." >&2
@@ -137,7 +151,7 @@ SQL
       migration_name=${migration##*/}
       applied=$(psql_db -Atqc \
         "SELECT EXISTS (SELECT 1 FROM public.campusconnect_schema_migrations WHERE migration_name = '$migration_name')::text")
-      if [ "$applied" = "t" ]; then
+      if [ "$applied" = "true" ]; then
         echo "Migration already applied: $migration_name"
         continue
       fi
@@ -147,8 +161,7 @@ SQL
         echo "Migration failed at $migration_name. Review the error, then rerun this command after resolving it; recorded migrations will be skipped." >&2
         exit 1
       fi
-      psql_db -v ON_ERROR_STOP=1 -v applied_name="$migration_name" \
-        --command="INSERT INTO public.campusconnect_schema_migrations (migration_name) VALUES (:'applied_name')"
+      record_migration "$migration_name"
     done
     if [ "$migration_count" -eq 0 ]; then
       echo "No forward SQL migrations were found." >&2

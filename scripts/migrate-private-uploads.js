@@ -7,6 +7,11 @@ const fs = require("fs/promises");
 const path = require("path");
 const { Client } = require("pg");
 const { getDirectDatabaseConfig } = require("./database-connection");
+const {
+  deletePrivateObject,
+  getPrivateStorageConfig,
+  putPrivateObject,
+} = require("./private-object-storage");
 
 const STORAGE_CATEGORIES = {
   resources: "resource",
@@ -119,7 +124,13 @@ async function checksumFile(filePath) {
   return hash.digest("hex");
 }
 
-async function migrateOne(client, record, sourceRoot, storageRoot) {
+async function migrateOne(client, record, sourceRoot, storageConfig) {
+  if (typeof storageConfig === "string") {
+    storageConfig = {
+      backend: "local",
+      root: path.resolve(storageConfig),
+    };
+  }
   const legacy = getLegacyFilePath(record.reference);
   if (!legacy || legacy.ownerId !== record.owner_id) {
     throw new Error("Legacy reference is invalid or does not match its owner");
@@ -134,38 +145,54 @@ async function migrateOne(client, record, sourceRoot, storageRoot) {
   const sha256 = await checksumFile(source.sourcePath);
   const id = randomUUID();
   const storageKey = `${legacy.category}/${id}${legacy.extension}`;
-  const targetCategoryPath = path.join(storageRoot, legacy.category);
-  await fs.mkdir(storageRoot, { recursive: true, mode: 0o700 });
-  await fs.mkdir(targetCategoryPath, { recursive: true, mode: 0o700 });
-  const storageRootInfo = await fs.lstat(storageRoot);
-  const targetInfo = await fs.lstat(targetCategoryPath);
-  if (
-    !storageRootInfo.isDirectory() ||
-    storageRootInfo.isSymbolicLink() ||
-    !targetInfo.isDirectory() ||
-    targetInfo.isSymbolicLink()
-  ) {
-    throw new Error("Private storage category is not a regular directory");
-  }
-  const storageRootRealPath = await fs.realpath(storageRoot);
-  if (
-    !samePath(storageRootRealPath, storageRoot) ||
-    !samePath(
-      await fs.realpath(targetCategoryPath),
-      path.join(storageRootRealPath, legacy.category),
-    )
-  ) {
-    throw new Error("Private storage category escaped its root");
-  }
-  const targetPath = path.join(storageRoot, storageKey);
-  let copied = false;
+  const targetPath =
+    storageConfig.backend === "local"
+      ? path.join(storageConfig.root, storageKey)
+      : null;
+  let stored = false;
   try {
-    await fs.copyFile(source.sourcePath, targetPath, fsConstants.COPYFILE_EXCL);
-    copied = true;
-    await fs.chmod(targetPath, 0o600);
-    if ((await checksumFile(targetPath)) !== sha256) {
-      throw new Error("Copied object checksum mismatch");
+    if (storageConfig.backend === "s3") {
+      const bytes = await fs.readFile(source.sourcePath);
+      if (createHash("sha256").update(bytes).digest("hex") !== sha256) {
+        throw new Error("Source object checksum changed during migration");
+      }
+      await putPrivateObject(
+        storageKey,
+        bytes,
+        MIME_TYPES[legacy.extension],
+        storageConfig,
+      );
+    } else {
+      const targetCategoryPath = path.join(storageConfig.root, legacy.category);
+      await fs.mkdir(storageConfig.root, { recursive: true, mode: 0o700 });
+      await fs.mkdir(targetCategoryPath, { recursive: true, mode: 0o700 });
+      const storageRootInfo = await fs.lstat(storageConfig.root);
+      const targetInfo = await fs.lstat(targetCategoryPath);
+      if (
+        !storageRootInfo.isDirectory() ||
+        storageRootInfo.isSymbolicLink() ||
+        !targetInfo.isDirectory() ||
+        targetInfo.isSymbolicLink()
+      ) {
+        throw new Error("Private storage category is not a regular directory");
+      }
+      const storageRootRealPath = await fs.realpath(storageConfig.root);
+      if (
+        !samePath(storageRootRealPath, storageConfig.root) ||
+        !samePath(
+          await fs.realpath(targetCategoryPath),
+          path.join(storageRootRealPath, legacy.category),
+        )
+      ) {
+        throw new Error("Private storage category escaped its root");
+      }
+      await fs.copyFile(source.sourcePath, targetPath, fsConstants.COPYFILE_EXCL);
+      await fs.chmod(targetPath, 0o600);
+      if ((await checksumFile(targetPath)) !== sha256) {
+        throw new Error("Copied object checksum mismatch");
+      }
     }
+    stored = true;
 
     await client.query("BEGIN");
     await client.query(
@@ -213,13 +240,32 @@ async function migrateOne(client, record, sourceRoot, storageRoot) {
     await client.query("COMMIT");
     return true;
   } catch (error) {
+    const cleanupErrors = [];
     try {
       await client.query("ROLLBACK");
-    } catch {
-      // The original migration failure is reported below.
+    } catch (rollbackError) {
+      cleanupErrors.push(rollbackError);
     }
-    if (copied) {
-      await fs.unlink(targetPath).catch(() => undefined);
+    if (stored) {
+      if (storageConfig.backend === "s3") {
+        try {
+          await deletePrivateObject(storageKey, storageConfig);
+        } catch (cleanupError) {
+          cleanupErrors.push(cleanupError);
+        }
+      } else {
+        try {
+          await fs.unlink(targetPath);
+        } catch (cleanupError) {
+          cleanupErrors.push(cleanupError);
+        }
+      }
+    }
+    if (cleanupErrors.length > 0) {
+      throw new AggregateError(
+        [error, ...cleanupErrors],
+        "Private upload migration failed and compensation was incomplete",
+      );
     }
     throw error;
   }
@@ -239,9 +285,7 @@ async function main() {
       process.env.UPLOAD_STORAGE_DIR ||
       path.join(process.cwd(), "public", "uploads"),
   );
-  const storageRoot = path.resolve(
-    process.env.UPLOAD_STORAGE_DIR || path.join(process.cwd(), "data", "uploads"),
-  );
+  const storageConfig = getPrivateStorageConfig();
   const directConfig = getDirectDatabaseConfig(
     process.env,
     "DB_OWNER",
@@ -289,7 +333,7 @@ async function main() {
         await checksumFile(source.sourcePath);
         eligible += 1;
         if (apply) {
-          await migrateOne(client, record, sourceRoot, storageRoot);
+          await migrateOne(client, record, sourceRoot, storageConfig);
           migrated += 1;
         }
       } catch {

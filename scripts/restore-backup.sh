@@ -146,5 +146,10 @@ docker run --rm -v "$upload_volume:/data" alpine:3.21 sh -c \
   'test -z "$(find /data -mindepth 1 -print -quit)"'
 docker run --rm -i -v "$upload_volume:/data" alpine:3.21 \
   sh -c 'tar -xz -C /data' < "$backup_dir/$uploads_name"
+docker run --rm \
+  -v "$upload_volume:/data:ro" \
+  -v "$backup_dir:/backup:ro" \
+  -v "$repo_root/scripts/verify-backup-objects.js:/verify.js:ro" \
+  node:22-alpine node /verify.js /data "/backup/$manifest_name"
 
 echo "Restored backup set $manifest_name into Compose project $project."
