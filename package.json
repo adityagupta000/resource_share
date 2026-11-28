@@ -30,15 +30,17 @@
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:debug": "playwright test --debug",
     "test:e2e:report": "playwright test && playwright show-report test-reports/e2e",
-    "db:migrate:neon": "docker compose -f compose.neon-operations.yaml --env-file .env.neon.local run --rm db-operator migrate",
-    "db:verify:neon": "docker compose -f compose.neon-operations.yaml --env-file .env.neon.local run --rm db-operator verify",
-    "db:admin:neon": "node --env-file=.env.neon.local scripts/seed-admin.js"
+    "db:migrate:neon": "docker compose -f compose.neon-operations.yaml --env-file .env.neon.local run --build --rm db-operator migrate",
+    "db:verify:neon": "docker compose -f compose.neon-operations.yaml --env-file .env.neon.local run --build --rm db-operator verify",
+    "db:admin:neon": "node --env-file=.env.neon.local scripts/seed-admin.js",
+    "db:cleanup:neon:once": "node --env-file=.env.neon.local --env-file=.env.neon-storage.local --env-file=.env.phase5.local scripts/cleanup-service.js --once"
   },
   "engines": {
     "node": ">=22.13.0",
     "npm": ">=10"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1179.0",
     "@hookform/resolvers": "^7.0.9",
     "@radix-ui/react-accordion": "1.3.1",
     "@radix-ui/react-alert-dialog": "1.2.1",
