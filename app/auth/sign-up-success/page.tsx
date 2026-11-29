@@ -10,6 +10,7 @@ type SignUpSuccessPageProps = {
     retry?: string | string[];
     resent?: string | string[];
     error?: string | string[];
+    confirmed?: string | string[];
   }>;
 };
 
@@ -20,6 +21,7 @@ export default async function SignUpSuccessPage({
   const token = typeof params.token === "string" ? params.token : null;
   const retryEmail = typeof params.retry === "string" ? params.retry : null;
   const error = typeof params.error === "string" ? params.error : null;
+  const confirmed = params.confirmed === "1";
 
   return (
     <div className="flex min-h-svh w-full items-center justify-center bg-background p-6 md:p-10">
@@ -40,11 +42,17 @@ export default async function SignUpSuccessPage({
                 <Mail className="h-8 w-8 text-primary" />
               </div>
               <CardTitle className="text-2xl">
-                {token ? "Confirm your email" : "Check your email"}
+                {token
+                  ? "Confirm your email"
+                  : confirmed
+                    ? "Email confirmed"
+                    : "Check your email"}
               </CardTitle>
               <CardDescription>
                 {token
                   ? "Review the address you signed up with, then confirm to activate your account."
+                  : confirmed
+                    ? "Your email has been confirmed. Please sign in to continue."
                   : "We&apos;ve sent you a confirmation link"}
               </CardDescription>
             </CardHeader>
@@ -64,6 +72,11 @@ export default async function SignUpSuccessPage({
                     </Button>
                   </form>
                 </>
+              ) : confirmed ? (
+                <p className="mb-6 text-sm text-muted-foreground">
+                  We couldn&apos;t sign you in automatically, but your email is
+                  confirmed. Please sign in to continue.
+                </p>
               ) : (
                 <>
                   <p className="mb-6 text-sm text-muted-foreground">

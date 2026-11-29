@@ -8,6 +8,7 @@ import { SignJWT, jwtVerify } from 'jose';
 import { query, transaction } from '@/lib/database/client';
 import { createHash, randomBytes } from 'crypto';
 import { randomUUID } from 'crypto';
+import { isIP } from 'node:net';
 import { getJwtSecret } from './jwt-secret';
 import { JwtConfigurationError } from './jwt-secret';
 import { validatePasswordStrength } from './password-validation';
@@ -110,6 +111,11 @@ export async function generateJWT(userId: string, email: string): Promise<string
   return token;
 }
 
+function normalizeSessionIpAddress(ipAddress?: string): string | null {
+  const firstAddress = ipAddress?.split(",", 1)[0]?.trim();
+  return firstAddress && isIP(firstAddress) ? firstAddress : null;
+}
+
 export function getJWTExpirationDate(token: string): Date {
   const segments = token.split('.');
   if (segments.length !== 3) {
@@ -173,7 +179,7 @@ export async function createUserSession(
     `INSERT INTO auth.sessions (user_id, token, expires_at, ip_address, user_agent)
      VALUES ($1, $2, $3, $4, $5)
      RETURNING *`,
-    [userId, token, expiresAt, ipAddress || null, userAgent || null],
+    [userId, token, expiresAt, normalizeSessionIpAddress(ipAddress), userAgent || null],
   );
 
   return { token, session: result.rows[0] };

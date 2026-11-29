@@ -46,6 +46,9 @@ export async function GET(request: NextRequest) {
 }
 
 async function handleConfirmation(request: NextRequest) {
+  let confirmationSucceeded = false;
+  const appUrl = getCanonicalAppUrl();
+
   try {
     const token = request.nextUrl.searchParams.get("token");
 
@@ -70,6 +73,7 @@ async function handleConfirmation(request: NextRequest) {
       );
     }
 
+    confirmationSucceeded = true;
     console.log("[Auth] Email confirmed for user:", user.id);
 
     // Get user profile for name
@@ -115,6 +119,13 @@ async function handleConfirmation(request: NextRequest) {
     return response;
   } catch (error) {
     console.error("[Auth] Email confirmation failed:", error);
+
+    if (confirmationSucceeded) {
+      return NextResponse.redirect(
+        new URL("/auth/sign-up-success?confirmed=1", appUrl),
+        303,
+      );
+    }
 
     return confirmationFailure(
       request,

@@ -136,4 +136,40 @@ describe("/api/auth/confirm", () => {
     );
     expect(createUserSessionMock).not.toHaveBeenCalled();
   });
+
+  it("shows the confirmed state if session creation fails after consuming the token", async () => {
+    confirmEmailMock.mockResolvedValueOnce({
+      id: "user-id",
+      email: "student@example.test",
+      email_confirmed_at: new Date(),
+      created_at: new Date(),
+      updated_at: new Date(),
+      last_sign_in_at: null,
+      raw_user_meta_data: { name: "Test Student" },
+    });
+    queryMock.mockResolvedValueOnce({
+      command: "SELECT",
+      rowCount: 1,
+      oid: 0,
+      fields: [],
+      rows: [{ name: "Test Student" }],
+    });
+    createUserSessionMock.mockRejectedValueOnce(
+      new Error("Synthetic session creation failure"),
+    );
+
+    const response = await POST(
+      request(
+        "POST",
+        "https://demo.example.test/api/auth/confirm?token=synthetic",
+        "text/html",
+      ),
+    );
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(
+      "https://demo.example.test/auth/sign-up-success?confirmed=1",
+    );
+    expect(setSessionCookieMock).not.toHaveBeenCalled();
+  });
 });
