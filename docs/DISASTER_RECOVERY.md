@@ -2,11 +2,11 @@
 
 ## Status and cost estimate
 
-The GitHub Actions workflows are prepared in this branch, but are not published
-to the repository's default branch and have not run. They therefore have no
-live schedule yet. The cleanup schedule is 02:17 UTC; the encrypted backup
-schedule is 03:17 UTC. Manual `workflow_dispatch` triggers are also defined.
-Both workflows share a non-cancelling concurrency group so they do not overlap.
+The prepared workflow revision is manual-only: it retains
+`workflow_dispatch` and intentionally omits scheduled triggers until they are
+approved. The published default-branch workflows must be checked separately
+before assuming schedules are disabled. Both workflows share a non-cancelling
+concurrency group so they do not overlap.
 
 The one-shot hosted cleanup command is `npm run db:cleanup:neon:once`. It uses
 the direct database endpoint, the restricted cron role, and the ignored Neon
@@ -130,12 +130,12 @@ Repository **Settings → Secrets and variables → Actions → Variables**:
 
 GitHub documents repository [Actions secrets and
 variables](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets).
-The workflows remain inactive until these files are published to the default
-branch and explicitly approved. After approval, a scheduled/manual run reads
-the database and private objects, encrypts the paired archives, uploads only
-ciphertext plus its checksum to Drive, and prunes the dedicated folder to 30
-days. Recovery remains possible without Neon or GitHub: use the age private
-key stored separately to decrypt the copy retrieved from Drive.
+After the manual-only revision is published, an approved `workflow_dispatch`
+run reads the database and private objects, encrypts the paired archives,
+uploads only ciphertext plus its checksum to Drive, and prunes the dedicated
+folder to 30 days. Add a schedule only after a separate review and explicit
+approval. Recovery remains possible without Neon or GitHub: use the age
+private key stored separately to decrypt the copy retrieved from Drive.
 
 Use the direct endpoint and restricted Neon roles; do not put pooled application
 credentials in the backup or cleanup secrets. Storage credentials are
@@ -157,5 +157,5 @@ anonymous bucket access returned 403. The restore took 131.9 seconds.
 No additional hosted restore target was created. Only the synthetic source
 account, asset row, and object were removed after verification; the Drive
 archives were preserved. The manual one-shot cleanup command has not yet been
-run. The workflows remain unpublished, no live schedule is enabled, and the
-first scheduled execution is pending review and approval.
+run. The prepared workflow revision is manual-only; the first scheduled
+execution remains pending separate review and approval.
