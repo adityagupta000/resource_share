@@ -225,6 +225,16 @@ function getPgDumpFailureCode(stderr) {
   ) {
     return "PG_DUMP_TLS_FAILURE";
   }
+  if (/\btimeout expired\b|\bconnection timed out\b|\btimed out\b/i.test(text)) {
+    return "PG_DUMP_CONNECTION_TIMEOUT";
+  }
+  if (
+    /could not translate host name|could not resolve host|could not connect to server|connection refused|connection to server at .{0,300} failed|network is unreachable|no route to host|server closed the connection unexpectedly/i.test(
+      text,
+    )
+  ) {
+    return "PG_DUMP_CONNECTION_FAILURE";
+  }
   return null;
 }
 
@@ -255,17 +265,44 @@ async function runPgDumpWithSnapshot(outputPath, snapshotId) {
     },
   );
   const maxStderrBytes = 64 * 1024;
-  const stderrChunks = [];
-  let stderrBytes = 0;
+  const stderrHeadLimit = Math.floor(maxStderrBytes / 2);
+  const stderrTailLimit = maxStderrBytes - stderrHeadLimit;
+  const stderrHeadChunks = [];
+  let stderrHeadBytes = 0;
+  let stderrTotalBytes = 0;
+  let stderrTail = Buffer.alloc(0);
   if (child.stderr) {
     child.stderr.on("data", (chunk) => {
-      if (stderrBytes >= maxStderrBytes) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      stderrTotalBytes = Math.min(
+        maxStderrBytes + 1,
+        stderrTotalBytes + buffer.length,
+      );
+
+      const headLength = Math.min(
+        buffer.length,
+        stderrHeadLimit - stderrHeadBytes,
+      );
+      if (headLength > 0) {
+        stderrHeadChunks.push(Buffer.from(buffer.subarray(0, headLength)));
+        stderrHeadBytes += headLength;
+      }
+
+      if (buffer.length >= stderrTailLimit) {
+        stderrTail = Buffer.from(
+          buffer.subarray(buffer.length - stderrTailLimit),
+        );
         return;
       }
-      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      const captured = buffer.subarray(0, maxStderrBytes - stderrBytes);
-      stderrChunks.push(captured);
-      stderrBytes += captured.length;
+
+      const tailOverflow = Math.max(
+        0,
+        stderrTail.length + buffer.length - stderrTailLimit,
+      );
+      stderrTail = Buffer.concat([
+        stderrTail.subarray(tailOverflow),
+        buffer,
+      ]);
     });
   }
   const exit = new Promise((resolve, reject) => {
@@ -278,8 +315,17 @@ async function runPgDumpWithSnapshot(outputPath, snapshotId) {
       if (code === 0) {
         resolve();
       } else {
-        const stderr = Buffer.concat(stderrChunks, stderrBytes);
-        stderrChunks.length = 0;
+        const stderrHead = Buffer.concat(stderrHeadChunks, stderrHeadBytes);
+        const overlap = Math.max(
+          0,
+          stderrHeadBytes + stderrTail.length - stderrTotalBytes,
+        );
+        const stderr = Buffer.concat(
+          [stderrHead, stderrTail.subarray(overlap)],
+          stderrHeadBytes + stderrTail.length - overlap,
+        );
+        stderrHeadChunks.length = 0;
+        stderrTail = Buffer.alloc(0);
         const diagnosticCode = getPgDumpFailureCode(stderr);
         reject(
           new BackupStageFailure(

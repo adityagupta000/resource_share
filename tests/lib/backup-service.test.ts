@@ -19,7 +19,10 @@ let childProcess = require("child_process") as {
   spawn: jest.Mock;
 };
 
-function createMockDumpProcess(exitCode: number, stderrText: string) {
+function createMockDumpProcess(
+  exitCode: number,
+  stderrText: string | string[],
+) {
   const child = new EventEmitter() as EventEmitter & {
     stdout: PassThrough;
     stderr: PassThrough;
@@ -32,7 +35,16 @@ function createMockDumpProcess(exitCode: number, stderrText: string) {
     child.stdout.once("end", () => child.emit("close", exitCode, null));
     child.stdout.end();
   });
-  setImmediate(() => child.stderr.end(stderrText));
+  setImmediate(() => {
+    if (Array.isArray(stderrText)) {
+      for (const chunk of stderrText) {
+        child.stderr.write(chunk);
+      }
+      child.stderr.end();
+    } else {
+      child.stderr.end(stderrText);
+    }
+  });
   return child;
 }
 
@@ -389,6 +401,77 @@ describe("paired private-file backups", () => {
       expect(failure.message).not.toContain("private-");
     },
   );
+
+  it.each([
+    [
+      "connection timeout",
+      [
+        "pg_dump: error: connection to server at private-host failed: timeout ex",
+        "pired",
+      ],
+      "PG_DUMP_CONNECTION_TIMEOUT",
+    ],
+    [
+      "connection failure",
+      [
+        "pg_dump: error: could not translate host",
+        " name private-host",
+      ],
+      "PG_DUMP_CONNECTION_FAILURE",
+    ],
+  ])(
+    "classifies %s from the bounded stderr tail without exposing raw output",
+    async (_category, stderrTail, safeCode) => {
+      childProcess.spawn.mockImplementation(() =>
+        createMockDumpProcess(
+          1,
+          [`${"x".repeat(70 * 1024)} `, ...stderrTail, " private-tail-marker"],
+        ),
+      );
+
+      const failure = await service
+        .createBackup({ writePauseConfirmed: true })
+        .then(
+          () => {
+            throw new Error("Expected the pg_dump probe to fail.");
+          },
+          (error: Error) => error,
+        );
+
+      expect(failure).toMatchObject({
+        stage: "pg_dump",
+        safeCode,
+        message: `stage=pg_dump code=${safeCode}`,
+      });
+      expect(failure.message).not.toContain("private-tail-marker");
+      expect(failure.message).not.toContain("private-host");
+    },
+  );
+
+  it("retains the beginning of oversized stderr for classification", async () => {
+    childProcess.spawn.mockImplementation(() =>
+      createMockDumpProcess(
+        1,
+        `pg_dump: error: password authentication failed for user private-head-marker ${"x".repeat(70 * 1024)}`,
+      ),
+    );
+
+    const failure = await service
+      .createBackup({ writePauseConfirmed: true })
+      .then(
+        () => {
+          throw new Error("Expected the pg_dump probe to fail.");
+        },
+        (error: Error) => error,
+      );
+
+    expect(failure).toMatchObject({
+      stage: "pg_dump",
+      safeCode: "PG_DUMP_AUTHENTICATION_FAILURE",
+      message: "stage=pg_dump code=PG_DUMP_AUTHENTICATION_FAILURE",
+    });
+    expect(failure.message).not.toContain("private-head-marker");
+  });
 
   it("requires an explicit write-pause confirmation", async () => {
     await expect(service.createBackup()).rejects.toMatchObject({
