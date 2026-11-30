@@ -17,7 +17,10 @@ async function handleResendConfirmation(request: NextRequest) {
     const parsed = resendSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Enter a valid email address." },
+        {
+          error: "Enter a valid email address.",
+          fieldErrors: { email: "Enter a valid email address." },
+        },
         { status: 400 },
       );
     }

@@ -24,7 +24,10 @@ async function handleResetRequest(request: NextRequest) {
     if (!validationResult.success) {
       const firstError = validationResult.error.issues[0];
       return NextResponse.json(
-        { error: firstError.message || "Validation failed" },
+        {
+          error: firstError.message || "Validation failed",
+          fieldErrors: validationResult.error.flatten().fieldErrors,
+        },
         { status: 400 },
       );
     }

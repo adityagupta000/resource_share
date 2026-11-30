@@ -28,10 +28,10 @@ const signupSchema = z.object({
       (password) => validatePasswordStrength(password).isValid,
       "Password must meet the account password requirements",
     ),
-  name: z.string().min(2, "Name must be at least 2 characters"),
-  roll_number: z.string().optional(),
-  branch: z.string().optional(),
-  semester: z.number().min(1).max(8).optional(),
+  name: z.string().min(2, "Name must be at least 2 characters").max(100, "Name cannot exceed 100 characters"),
+  roll_number: z.string().max(50, "Roll number cannot exceed 50 characters").optional(),
+  branch: z.enum(["CSE", "ECE", "EEE", "ME", "CE", "IT", "AI/ML", "Data Science"]).optional(),
+  semester: z.number().int().min(1).max(8).optional(),
 });
 
 async function handleSignUp(request: NextRequest) {
@@ -57,7 +57,10 @@ async function handleSignUp(request: NextRequest) {
     if (!validationResult.success) {
       const firstError = validationResult.error.issues[0];
       return NextResponse.json(
-        { error: firstError.message || "Validation failed" },
+        {
+          error: firstError.message || "Validation failed",
+          fieldErrors: validationResult.error.flatten().fieldErrors,
+        },
         { status: 400 },
       );
     }
