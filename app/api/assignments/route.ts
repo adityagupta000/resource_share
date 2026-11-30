@@ -16,7 +16,10 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
       const parsed = createAssignmentSchema.safeParse(body);
       if (!parsed.success) {
         return NextResponse.json(
-          { error: parsed.error.issues[0]?.message || "Invalid assignment" },
+          {
+            error: parsed.error.issues[0]?.message || "Invalid assignment",
+            fieldErrors: parsed.error.flatten().fieldErrors,
+          },
           { status: 400 },
         );
       }

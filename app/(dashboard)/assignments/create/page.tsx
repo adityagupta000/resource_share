@@ -5,6 +5,8 @@ import type React from "react"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
+import { useFormDraft } from "@/hooks/use-form-draft"
+import { getApiFieldErrors } from "@/lib/api-field-errors"
 import { fetchWithCSRF } from "@/lib/csrf"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -18,8 +20,8 @@ import Link from "next/link"
 export default function CreateAssignmentPage() {
   const router = useRouter()
   const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [formData, setFormData] = useState({
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const { formData, setFormData, clearDraft, resetDraft } = useFormDraft("assignment-create", {
     title: "",
     subject: "",
     description: "",
@@ -31,7 +33,7 @@ export default function CreateAssignmentPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsLoading(true)
-    setError(null)
+    setFieldErrors({})
 
     try {
       // Combine date and time
@@ -55,15 +57,20 @@ export default function CreateAssignmentPage() {
 
       if (!response.ok) {
         const data = await response.json();
-        throw new Error(data.error || "Failed to create assignment");
+        const apiFieldErrors = getApiFieldErrors(data)
+        setFieldErrors(apiFieldErrors)
+        if (Object.keys(apiFieldErrors).length === 0) {
+          toast.error(data.error || "Failed to create assignment")
+        }
+        return
       }
 
+      clearDraft()
       toast.success("Assignment created successfully");
       router.push("/assignments")
       router.refresh()
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : "Failed to create assignment";
-      setError(errorMsg);
       toast.error(errorMsg);
     } finally {
       setIsLoading(false)
@@ -106,8 +113,12 @@ export default function CreateAssignmentPage() {
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                 required
+                maxLength={200}
+                aria-invalid={Boolean(fieldErrors.title)}
+                aria-describedby={fieldErrors.title ? "title-error" : "title-limit"}
                 className="bg-background"
               />
+              <p id={fieldErrors.title ? "title-error" : "title-limit"} className={fieldErrors.title ? "text-sm text-destructive" : "text-xs text-muted-foreground"}>{fieldErrors.title || "3–200 characters."}</p>
             </div>
 
             {/* Subject */}
@@ -119,8 +130,12 @@ export default function CreateAssignmentPage() {
                 placeholder="e.g., Data Structures"
                 value={formData.subject}
                 onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
+                maxLength={100}
+                aria-invalid={Boolean(fieldErrors.subject)}
+                aria-describedby={fieldErrors.subject ? "subject-error" : "subject-limit"}
                 className="bg-background"
               />
+              <p id={fieldErrors.subject ? "subject-error" : "subject-limit"} className={fieldErrors.subject ? "text-sm text-destructive" : "text-xs text-muted-foreground"}>{fieldErrors.subject || "Up to 100 characters."}</p>
             </div>
 
             {/* Description */}
@@ -133,8 +148,12 @@ export default function CreateAssignmentPage() {
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 rows={3}
+                maxLength={1000}
+                aria-invalid={Boolean(fieldErrors.description)}
+                aria-describedby={fieldErrors.description ? "description-error" : "description-limit"}
                 className="bg-background"
               />
+              <p id={fieldErrors.description ? "description-error" : "description-limit"} className={fieldErrors.description ? "text-sm text-destructive" : "text-xs text-muted-foreground"}>{fieldErrors.description || "Up to 1,000 characters."}</p>
             </div>
 
             {/* Due Date & Time */}
@@ -149,8 +168,11 @@ export default function CreateAssignmentPage() {
                   value={formData.dueDate}
                   onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })}
                   required
+                  aria-invalid={Boolean(fieldErrors.due_date)}
+                  aria-describedby={fieldErrors.due_date ? "due-date-error" : undefined}
                   className="bg-background"
                 />
+                {fieldErrors.due_date && <p id="due-date-error" className="text-sm text-destructive">{fieldErrors.due_date}</p>}
               </div>
 
               <div className="space-y-2">
@@ -183,9 +205,9 @@ export default function CreateAssignmentPage() {
               </Select>
             </div>
 
-            {error && <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
-
-            <Button type="submit" className="w-full" disabled={isLoading}>
+            <div className="flex gap-3">
+            <Button type="button" variant="outline" className="flex-1" onClick={resetDraft}>Reset</Button>
+            <Button type="submit" className="flex-1" disabled={isLoading}>
               {isLoading ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -198,6 +220,7 @@ export default function CreateAssignmentPage() {
                 </>
               )}
             </Button>
+            </div>
           </form>
         </CardContent>
       </Card>

@@ -247,7 +247,7 @@ export function AssignmentList({ assignments }: AssignmentListProps) {
                   </div>
 
                   {assignment.description && (
-                    <p className="mt-2 text-sm text-muted-foreground line-clamp-2">
+                    <p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">
                       {assignment.description}
                     </p>
                   )}
