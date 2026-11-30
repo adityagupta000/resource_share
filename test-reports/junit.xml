@@ -1,19 +1,69 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuites name="jest tests" tests="7" failures="0" errors="0" time="2.473">
-  <testsuite name="paired private-file backups" errors="0" failures="0" skipped="0" timestamp="2026-11-28T12:21:13" time="1.385" tests="7">
-    <testcase classname="paired private-file backups" name="writes a manifest that binds both archives to one backup ID and checksums" time="0.062">
+<testsuites name="jest tests" tests="29" failures="0" errors="0" time="5.424">
+  <testsuite name="private upload database failure cleanup" errors="0" failures="0" skipped="0" timestamp="2026-11-30T02:44:29" time="0.906" tests="7">
+    <testcase classname="private upload database failure cleanup" name="removes uploaded bytes when the inventory insert fails" time="0.032">
     </testcase>
-    <testcase classname="paired private-file backups" name="removes both partial archives when either side of the pair fails" time="0.028">
+    <testcase classname="private upload database failure cleanup" name="returns an inline file error when an image exceeds the shared limit" time="0.017">
     </testcase>
-    <testcase classname="paired private-file backups" name="removes expired complete sets as a unit and retains recent sets" time="0.034">
+    <testcase classname="private upload database failure cleanup" name="returns the typed private asset reference from the upload API" time="0.002">
     </testcase>
-    <testcase classname="paired private-file backups" name="preserves the last good set when a later database dump fails" time="0.022">
+    <testcase classname="private upload database failure cleanup" name="stores profile images as temporary profile assets" time="0.002">
     </testcase>
-    <testcase classname="paired private-file backups" name="requires an explicit write-pause confirmation" time="0.011">
+    <testcase classname="private upload database failure cleanup" name="logs the object-write stage and provider code without exposing error details" time="0.003">
     </testcase>
-    <testcase classname="paired private-file backups" name="rejects a hosted backup before exporting a snapshot from the wrong Neon branch" time="0.009">
+    <testcase classname="" name="rejects missing file and malformed upload parts" time="0.002">
     </testcase>
-    <testcase classname="paired private-file backups" name="uses the verified direct database helper for hosted snapshot credentials" time="0.02">
+    <testcase classname="" name="returns 415 for unsupported or mismatched file formats" time="0.001">
+    </testcase>
+  </testsuite>
+  <testsuite name="ClaimForm" errors="0" failures="0" skipped="0" timestamp="2026-11-30T02:44:31" time="1.303" tests="15">
+    <testcase classname="ClaimForm › when user is the owner" name="should show &apos;This is Your Item&apos; info box" time="0.146">
+    </testcase>
+    <testcase classname="ClaimForm › when user is the owner" name="should not show the claim form" time="0.006">
+    </testcase>
+    <testcase classname="ClaimForm › when user is the owner" name="should show explanation that owner cannot claim" time="0.005">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should render the claim form" time="0.013">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should render textarea for claim description" time="0.005">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should disable submit button when textarea is empty" time="0.034">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should enable submit button when text is entered" time="0.015">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should still disable submit for whitespace-only input" time="0.013">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should call fetchWithCSRF on submit" time="0.031">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should show success toast on successful submit" time="0.029">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should clear textarea after successful submit" time="0.023">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should refresh router after successful submit" time="0.037">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should show error toast on failed submit" time="0.025">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should show general request failures in the shared toast" time="0.031">
+    </testcase>
+    <testcase classname="ClaimForm › when user is NOT the owner" name="should show loading state during submit" time="0.027">
+    </testcase>
+  </testsuite>
+  <testsuite name="useFormDraft" errors="0" failures="0" skipped="0" timestamp="2026-11-30T02:44:32" time="0.331" tests="2">
+    <testcase classname="useFormDraft" name="restores only allowed fields from the user-specific tab draft" time="0.017">
+    </testcase>
+    <testcase classname="useFormDraft" name="omits excluded fields when saving and clears drafts on request" time="0.03">
+    </testcase>
+  </testsuite>
+  <testsuite name="private S3-compatible storage" errors="0" failures="0" skipped="0" timestamp="2026-11-30T02:44:33" time="0.289" tests="5">
+    <testcase classname="private S3-compatible storage" name="writes private upload bytes with server-side MIME metadata and a SHA-256 digest" time="0.012">
+    </testcase>
+    <testcase classname="private S3-compatible storage" name="streams full and ranged private objects and rejects an invalid range without an S3 read" time="0.007">
+    </testcase>
+    <testcase classname="private S3-compatible storage" name="deletes through the configured private bucket" time="0.003">
+    </testcase>
+    <testcase classname="private S3-compatible storage" name="uses the same private backend for expired-object cleanup and can retry after a database failure" time="0.018">
+    </testcase>
+    <testcase classname="private S3-compatible storage" name="keeps local storage as the default and rejects incomplete or insecure S3 settings" time="0.033">
     </testcase>
   </testsuite>
 </testsuites>
