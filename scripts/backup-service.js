@@ -239,17 +239,16 @@ function getPgDumpFailureCode(stderr) {
 }
 
 function getPgDumpArgs(snapshotId) {
+  const directDatabaseConfig = config.databaseDirectUrl
+    ? getSnapshotDatabaseConfig()
+    : null;
   return [
-    ...(config.databaseDirectUrl
-      ? ["--dbname", config.databaseDirectUrl]
-      : [
-          "-h",
-          config.dbHost,
-          "-p",
-          config.dbPort,
-          "-d",
-          config.dbName,
-        ]),
+    "-h",
+    directDatabaseConfig ? directDatabaseConfig.host : config.dbHost,
+    "-p",
+    String(directDatabaseConfig ? directDatabaseConfig.port : config.dbPort),
+    "-d",
+    directDatabaseConfig ? directDatabaseConfig.database : config.dbName,
     "-U",
     config.dbUser,
     "--no-owner",
@@ -260,7 +259,11 @@ function getPgDumpArgs(snapshotId) {
 }
 
 function getPgDumpEnvironment() {
-  return { ...process.env, PGPASSWORD: config.dbPassword };
+  return {
+    ...process.env,
+    ...(config.databaseDirectUrl ? { PGSSLMODE: "verify-full" } : {}),
+    PGPASSWORD: config.dbPassword,
+  };
 }
 
 function getSafeStreamErrorCode(error, fallbackCode) {

@@ -518,9 +518,9 @@ describe("paired private-file backups", () => {
     await expect(readdir(backupDir)).resolves.toEqual([]);
   });
 
-  it("uses the verified direct database helper for hosted snapshot credentials", async () => {
+  it("uses parsed direct target arguments and verified TLS for pg_dump", async () => {
     const directUrl =
-      "postgresql://ep-candidate.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full";
+      "postgresql://ep-candidate.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full&channel_binding=require=invalid";
     const branchId = "br-synthetic";
     const backupUser = "campusconnect_backup_login";
     const backupPassword = "synthetic-direct-backup-password";
@@ -587,6 +587,28 @@ describe("paired private-file backups", () => {
     expect(directQuery).toHaveBeenCalledWith(
       expect.stringContaining("current_setting('neon.branch_id'"),
     );
+    expect(childProcess.spawn).toHaveBeenCalledWith(
+      "pg_dump",
+      expect.arrayContaining([
+        "-h",
+        "ep-candidate.ap-southeast-1.aws.neon.tech",
+        "-p",
+        "5432",
+        "-d",
+        "neondb",
+        "-U",
+        backupUser,
+      ]),
+      expect.objectContaining({
+        env: expect.objectContaining({
+          PGSSLMODE: "verify-full",
+          PGPASSWORD: backupPassword,
+        }),
+      }),
+    );
+    const pgDumpArgs = childProcess.spawn.mock.calls[0][1] as string[];
+    expect(pgDumpArgs).not.toContain(directUrl);
+    expect(pgDumpArgs).not.toContain("--dbname");
   });
 
   it("captures diagnostic stderr privately and separates pg_dump from stream errors", async () => {
