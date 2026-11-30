@@ -3,8 +3,16 @@
 import type React from "react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { getUser } from "@/lib/auth/client";
 import { fetchWithCSRF } from "@/lib/csrf";
+import { useFormDraft } from "@/hooks/use-form-draft";
+import { getApiFieldErrors } from "@/lib/api-field-errors";
+import { FileUploadError, uploadFile } from "@/lib/storage/client";
+import {
+  RESOURCE_MAX_BYTES,
+  RESOURCE_UPLOAD_ACCEPT,
+} from "@/lib/file-validation";
 import {
   Card,
   CardContent,
@@ -48,9 +56,10 @@ const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 export default function UploadResourcePage() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [file, setFile] = useState<File | null>(null);
-  const [formData, setFormData] = useState({
+  const [fileError, setFileError] = useState<string | null>(null);
+  const { formData, setFormData, clearDraft, resetDraft } = useFormDraft("resource-upload", {
     title: "",
     description: "",
     category: "",
@@ -63,21 +72,24 @@ export default function UploadResourcePage() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
     if (selectedFile) {
-      if (selectedFile.size > 50 * 1024 * 1024) {
-        setError("File must not exceed 50 MiB");
+      if (selectedFile.size > RESOURCE_MAX_BYTES) {
+        setFileError(
+          `File must not exceed ${RESOURCE_MAX_BYTES / (1024 * 1024)} MiB. Choose a smaller file.`,
+        );
         setFile(null);
         e.target.value = "";
         return;
       }
       setFile(selectedFile);
-      setError(null);
+      setFileError(null);
+      setFieldErrors({});
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    setError(null);
+    setFieldErrors({});
 
     try {
       const { user } = await getUser();
@@ -88,10 +100,8 @@ export default function UploadResourcePage() {
 
       let fileReference = "";
 
-      // Upload file to local storage
+      // Upload through the private storage API (S3 in production).
       if (file) {
-        const { uploadFile } = await import('@/lib/storage/client');
-
         const uploadResult = await uploadFile(file, 'resource');
         fileReference = uploadResult.reference;
       }
@@ -126,7 +136,12 @@ export default function UploadResourcePage() {
 
       if (!response.ok) {
         const data = await response.json();
-        throw new Error(data.error || "Failed to upload resource");
+        const apiFieldErrors = getApiFieldErrors(data);
+        setFieldErrors(apiFieldErrors);
+        if (Object.keys(apiFieldErrors).length === 0) {
+          toast.error(data.error || "Failed to upload resource");
+        }
+        return;
       }
 
       // ============================================
@@ -137,11 +152,15 @@ export default function UploadResourcePage() {
       // the cache is already invalidated server-side by the time
       // this line runs, we can navigate immediately.
       // ============================================
+      clearDraft();
+      toast.success("Resource uploaded successfully.");
       router.push("/resources?uploaded=true");
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to upload resource",
-      );
+      if (err instanceof FileUploadError && err.fieldErrors.file) {
+        setFileError(err.fieldErrors.file);
+        return;
+      }
+      toast.error(err instanceof Error ? err.message : "Failed to upload resource");
     } finally {
       setIsLoading(false);
     }
@@ -167,7 +186,7 @@ export default function UploadResourcePage() {
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* File Upload */}
             <div className="space-y-2">
-              <Label>File</Label>
+              <Label htmlFor="resource-file">File</Label>
               {file ? (
                 <div className="flex items-center gap-3 rounded-lg border border-border bg-background p-3">
                   <FileText className="h-8 w-8 text-primary" />
@@ -181,7 +200,10 @@ export default function UploadResourcePage() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    onClick={() => setFile(null)}
+                    onClick={() => {
+                      setFile(null);
+                      setFileError(null);
+                    }}
                     className="rounded-lg"
                   >
                     <X className="h-4 w-4" />
@@ -190,21 +212,31 @@ export default function UploadResourcePage() {
               ) : (
                 <div className="relative">
                   <input
+                    id="resource-file"
                     type="file"
-                    accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.xls,.xlsx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    accept={RESOURCE_UPLOAD_ACCEPT}
                     onChange={handleFileChange}
+                    aria-invalid={Boolean(fileError)}
+                    aria-describedby={
+                      fileError ? "resource-file-error" : "resource-file-limits"
+                    }
                     className="absolute inset-0 cursor-pointer opacity-0"
                   />
-                  <div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-border bg-background p-12 text-center">
+                  <div className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed ${fileError ? "border-destructive" : "border-border"} bg-background p-12 text-center`}>
                     <Upload className="h-10 w-10 text-muted-foreground" />
                     <p className="mt-2 font-medium">
                       Click to upload or drag and drop
                     </p>
                     <p className="text-sm text-muted-foreground">
-                      PDF, DOC, DOCX, PPT, PPTX, TXT, XLS, XLSX (max 50 MiB)
+                      <span id="resource-file-limits">PDF, DOC, DOCX, PPT, PPTX, TXT, XLS, XLSX (max {RESOURCE_MAX_BYTES / (1024 * 1024)} MiB). If you refresh, reselect the file.</span>
                     </p>
                   </div>
                 </div>
+              )}
+              {fileError && (
+                <p id="resource-file-error" className="text-sm text-destructive">
+                  {fileError}
+                </p>
               )}
             </div>
 
@@ -219,8 +251,12 @@ export default function UploadResourcePage() {
                   setFormData({ ...formData, title: e.target.value })
                 }
                 required
+                maxLength={200}
+                aria-invalid={Boolean(fieldErrors.title)}
+                aria-describedby={fieldErrors.title ? "title-error" : "title-limit"}
                 className="bg-background rounded-lg"
               />
+              <p id={fieldErrors.title ? "title-error" : "title-limit"} className={fieldErrors.title ? "text-sm text-destructive" : "text-xs text-muted-foreground"}>{fieldErrors.title || "3–200 characters."}</p>
             </div>
 
             {/* Description */}
@@ -234,8 +270,12 @@ export default function UploadResourcePage() {
                   setFormData({ ...formData, description: e.target.value })
                 }
                 rows={3}
+                maxLength={1000}
+                aria-invalid={Boolean(fieldErrors.description)}
+                aria-describedby={fieldErrors.description ? "description-error" : "description-limit"}
                 className="bg-background rounded-lg"
               />
+              <p id={fieldErrors.description ? "description-error" : "description-limit"} className={fieldErrors.description ? "text-sm text-destructive" : "text-xs text-muted-foreground"}>{fieldErrors.description || "Up to 1,000 characters."}</p>
             </div>
 
             {/* Category & Subject */}
@@ -248,6 +288,8 @@ export default function UploadResourcePage() {
                     setFormData({ ...formData, category: value })
                   }
                   required
+                  aria-invalid={Boolean(fieldErrors.category)}
+                  aria-describedby={fieldErrors.category ? "category-error" : undefined}
                 >
                   <SelectTrigger className="bg-background rounded-lg">
                     <SelectValue placeholder="Select category" />
@@ -260,6 +302,7 @@ export default function UploadResourcePage() {
                     ))}
                   </SelectContent>
                 </Select>
+                {fieldErrors.category && <p id="category-error" className="text-sm text-destructive">{fieldErrors.category}</p>}
               </div>
 
               <div className="space-y-2">
@@ -272,8 +315,12 @@ export default function UploadResourcePage() {
                     setFormData({ ...formData, subject: e.target.value })
                   }
                   required
+                  maxLength={100}
+                  aria-invalid={Boolean(fieldErrors.subject)}
+                  aria-describedby={fieldErrors.subject ? "subject-error" : "subject-limit"}
                   className="bg-background rounded-lg"
                 />
+                <p id={fieldErrors.subject ? "subject-error" : "subject-limit"} className={fieldErrors.subject ? "text-sm text-destructive" : "text-xs text-muted-foreground"}>{fieldErrors.subject || "2–100 characters."}</p>
               </div>
             </div>
 
@@ -286,6 +333,8 @@ export default function UploadResourcePage() {
                   onValueChange={(value) =>
                     setFormData({ ...formData, semester: value })
                   }
+                  aria-invalid={Boolean(fieldErrors.semester)}
+                  aria-describedby={fieldErrors.semester ? "semester-error" : undefined}
                 >
                   <SelectTrigger className="bg-background rounded-lg">
                     <SelectValue placeholder="Select semester" />
@@ -298,6 +347,7 @@ export default function UploadResourcePage() {
                     ))}
                   </SelectContent>
                 </Select>
+                {fieldErrors.semester && <p id="semester-error" className="text-sm text-destructive">{fieldErrors.semester}</p>}
               </div>
 
               <div className="space-y-2">
@@ -307,6 +357,8 @@ export default function UploadResourcePage() {
                   onValueChange={(value) =>
                     setFormData({ ...formData, branch: value })
                   }
+                  aria-invalid={Boolean(fieldErrors.branch)}
+                  aria-describedby={fieldErrors.branch ? "branch-error" : undefined}
                 >
                   <SelectTrigger className="bg-background rounded-lg">
                     <SelectValue placeholder="Select branch" />
@@ -319,6 +371,7 @@ export default function UploadResourcePage() {
                     ))}
                   </SelectContent>
                 </Select>
+                {fieldErrors.branch && <p id="branch-error" className="text-sm text-destructive">{fieldErrors.branch}</p>}
               </div>
             </div>
 
@@ -332,33 +385,19 @@ export default function UploadResourcePage() {
                 onChange={(e) =>
                   setFormData({ ...formData, tags: e.target.value })
                 }
+                maxLength={500}
                 className="bg-background rounded-lg"
               />
+              <p className="text-xs text-muted-foreground">Up to 10 tags; each tag is limited to 50 characters.</p>
             </div>
-
-            {error && (
-              <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive border border-destructive/20">
-                {error}
-              </div>
-            )}
-
-            <Button
-              type="submit"
-              className="w-full rounded-lg"
-              disabled={isLoading || !file}
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Uploading...
-                </>
-              ) : (
-                <>
-                  <Upload className="mr-2 h-4 w-4" />
-                  Upload Resource
-                </>
-              )}
-            </Button>
+            <div className="flex gap-3">
+              <Button type="button" variant="outline" className="flex-1" onClick={() => { resetDraft(); setFile(null); setFileError(null); setFieldErrors({}); }}>
+                Reset
+              </Button>
+              <Button type="submit" className="flex-1 rounded-lg" disabled={isLoading || !file}>
+                {isLoading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Uploading...</> : <><Upload className="mr-2 h-4 w-4" />Upload Resource</>}
+              </Button>
+            </div>
           </form>
         </CardContent>
       </Card>

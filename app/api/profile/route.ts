@@ -17,7 +17,10 @@ const handlePATCH = withCSRFProtection(async (request: NextRequest) => {
       const parsed = updateProfileSchema.safeParse(await req.json());
       if (!parsed.success) {
         return NextResponse.json(
-          { error: parsed.error.issues[0]?.message || "Invalid profile" },
+          {
+            error: parsed.error.issues[0]?.message || "Invalid profile",
+            fieldErrors: parsed.error.flatten().fieldErrors,
+          },
           { status: 400 },
         );
       }

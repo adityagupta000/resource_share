@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { ArrowLeft, Download, Star, Eye, Calendar, FileText, Loader2, AlertCircle } from "lucide-react"
+import { ArrowLeft, Download, Star, Eye, Calendar, FileText, Loader2 } from "lucide-react"
 import type { Resource, Rating } from "@/lib/types"
 import { format } from "date-fns"
 import Link from "next/link"
@@ -58,7 +58,6 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
   const [hoveredStar, setHoveredStar] = useState(0)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDownloading, setIsDownloading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   // Safe file name extraction
   const getFileName = (): string => {
@@ -110,7 +109,6 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
 
   const handleDownload = async () => {
     setIsDownloading(true)
-    setError(null)
 
     try {
       const response = await fetchWithCSRF(
@@ -161,12 +159,7 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
       // Refresh to update download count
       router.refresh()
     } catch (err) {
-      console.error("[Download Error]:", err)
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to download file. Please try again.",
-      )
+      toast.error(err instanceof Error ? err.message : "Failed to download file. Please try again.")
     } finally {
       setIsDownloading(false)
     }
@@ -275,14 +268,6 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
           </div>
         </CardContent>
       </Card>
-
-      {/* Error Message */}
-      {error && (
-        <div className="rounded-lg bg-destructive/10 p-4 border border-destructive/20 flex items-start gap-3">
-          <AlertCircle className="h-5 w-5 text-destructive mt-0.5 shrink-0" />
-          <p className="text-sm text-destructive">{error}</p>
-        </div>
-      )}
 
       {/* Tabs for Preview, Description, and Reviews */}
       <Tabs defaultValue="preview" className="space-y-6">

@@ -13,6 +13,13 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Loader2, Save } from "lucide-react"
 import type { Profile } from "@/lib/types"
+import { toast } from "sonner"
+import { useFormDraft } from "@/hooks/use-form-draft"
+import {
+  IMAGE_MAX_BYTES,
+  IMAGE_UPLOAD_ACCEPT,
+} from "@/lib/file-validation"
+import { getApiFieldErrors } from "@/lib/api-field-errors"
 
 const BRANCHES = ["CSE", "ECE", "EEE", "ME", "CE", "IT", "AI/ML", "Data Science"]
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8]
@@ -20,25 +27,27 @@ const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8]
 interface ProfileFormProps {
   profile: Profile | null
   email: string
+  userId: string
 }
 
-export function ProfileForm({ profile, email }: ProfileFormProps) {
+export function ProfileForm({ profile, email, userId }: ProfileFormProps) {
   const router = useRouter()
   const [isLoading, setIsLoading] = useState(false)
-  const [success, setSuccess] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [picturePreview, setPicturePreview] = useState(profile?.profile_picture || null)
   const [selectedPicture, setSelectedPicture] = useState<File | null>(null)
   const [profilePictureAssetId, setProfilePictureAssetId] = useState<string | null>(null)
   const [isUploadingPicture, setIsUploadingPicture] = useState(false)
   const [pictureError, setPictureError] = useState<string | null>(null)
-  const [pictureNotice, setPictureNotice] = useState<string | null>(null)
   const pictureObjectUrl = useRef<string | null>(null)
-  const [formData, setFormData] = useState({
+  const { formData, setFormData, clearDraft, resetDraft } = useFormDraft("profile", {
     name: profile?.name || "",
     rollNumber: profile?.roll_number || "",
     semester: profile?.semester?.toString() || "",
     branch: profile?.branch || "",
+  }, {
+    userId,
+    persistFields: ["name", "rollNumber", "semester", "branch"],
   })
 
   useEffect(() => {
@@ -51,6 +60,13 @@ export function ProfileForm({ profile, email }: ProfileFormProps) {
 
   const handlePictureSelection = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] || null
+    if (file && file.size > IMAGE_MAX_BYTES) {
+      setPictureError(
+        `Image must not exceed ${IMAGE_MAX_BYTES / (1024 * 1024)} MiB. Choose a smaller image.`,
+      )
+      event.target.value = ""
+      return
+    }
     if (pictureObjectUrl.current) {
       URL.revokeObjectURL(pictureObjectUrl.current)
       pictureObjectUrl.current = null
@@ -58,7 +74,6 @@ export function ProfileForm({ profile, email }: ProfileFormProps) {
     setSelectedPicture(file)
     setProfilePictureAssetId(null)
     setPictureError(null)
-    setPictureNotice(null)
     if (file) {
       pictureObjectUrl.current = URL.createObjectURL(file)
       setPicturePreview(pictureObjectUrl.current)
@@ -75,7 +90,6 @@ export function ProfileForm({ profile, email }: ProfileFormProps) {
 
     setIsUploadingPicture(true)
     setPictureError(null)
-    setPictureNotice(null)
     try {
       const uploadData = new FormData()
       uploadData.set("file", selectedPicture)
@@ -86,12 +100,17 @@ export function ProfileForm({ profile, email }: ProfileFormProps) {
       })
       const result = await response.json()
       if (!response.ok) {
+        const apiFieldErrors = getApiFieldErrors(result)
+        if (apiFieldErrors.file) {
+          setPictureError(apiFieldErrors.file)
+          return
+        }
         throw new Error(result.error || "Failed to upload profile picture")
       }
       setProfilePictureAssetId(result.data.assetId)
-      setPictureNotice("Picture uploaded. Save changes to attach it to your profile.")
+      toast.info("Picture uploaded. Save changes to add it to your profile.")
     } catch (err) {
-      setPictureError(err instanceof Error ? err.message : "Failed to upload profile picture")
+      toast.error(err instanceof Error ? err.message : "Failed to upload profile picture")
     } finally {
       setIsUploadingPicture(false)
     }
@@ -100,8 +119,7 @@ export function ProfileForm({ profile, email }: ProfileFormProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsLoading(true)
-    setError(null)
-    setSuccess(false)
+    setFieldErrors({})
 
     try {
       const response = await fetchWithCSRF("/api/profile", {
@@ -120,19 +138,27 @@ export function ProfileForm({ profile, email }: ProfileFormProps) {
 
       if (!response.ok) {
         const data = await response.json()
+        const apiFieldErrors = getApiFieldErrors(data)
+        setFieldErrors(apiFieldErrors)
+        if (Object.keys(apiFieldErrors).length > 0) return
         throw new Error(data.error || "Failed to update profile")
       }
 
-      setSuccess(true)
+      const result = await response.json()
       if (profilePictureAssetId) {
+        const expectedReference = `/api/files/${profilePictureAssetId}`
+        if (result.data?.profile_picture !== expectedReference) {
+          throw new Error("The profile picture was not saved. Please try again.")
+        }
         setPicturePreview(`/api/files/${profilePictureAssetId}`)
         setSelectedPicture(null)
         setProfilePictureAssetId(null)
-        setPictureNotice(null)
       }
+      clearDraft()
+      toast.success("Profile updated successfully.")
       router.refresh()
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update profile")
+      toast.error(err instanceof Error ? err.message : "Failed to update profile")
     } finally {
       setIsLoading(false)
     }
@@ -173,8 +199,12 @@ export function ProfileForm({ profile, email }: ProfileFormProps) {
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               required
+              maxLength={100}
+              aria-invalid={Boolean(fieldErrors.name)}
+              aria-describedby={fieldErrors.name ? "name-error" : "name-limit"}
               className="bg-background"
             />
+            <p id={fieldErrors.name ? "name-error" : "name-limit"} className={fieldErrors.name ? "text-sm text-destructive" : "text-xs text-muted-foreground"}>{fieldErrors.name || "2–100 characters."}</p>
           </div>
 
           <div className="space-y-2">
@@ -182,10 +212,17 @@ export function ProfileForm({ profile, email }: ProfileFormProps) {
             <Input
               id="profile-picture"
               type="file"
-              accept="image/jpeg,image/png,image/gif,image/webp"
+              accept={IMAGE_UPLOAD_ACCEPT}
               onChange={handlePictureSelection}
+              aria-invalid={Boolean(pictureError)}
+              aria-describedby={
+                pictureError ? "profile-picture-error" : "profile-picture-limit"
+              }
               className="bg-background"
             />
+            <p id="profile-picture-limit" className="text-xs text-muted-foreground">
+              JPEG, PNG, GIF, or WebP up to {IMAGE_MAX_BYTES / 1024 / 1024} MiB. A selected file must be chosen again after refresh.
+            </p>
             <Button
               type="button"
               variant="outline"
@@ -194,14 +231,14 @@ export function ProfileForm({ profile, email }: ProfileFormProps) {
             >
               {isUploadingPicture ? "Uploading..." : "Upload picture"}
             </Button>
-            <p className="text-xs text-muted-foreground">
-              Choose a JPEG, PNG, GIF, or WebP image up to 10 MiB. Upload it, then save your changes.
-            </p>
             {pictureError && (
-              <p role="alert" className="text-sm text-destructive">{pictureError}</p>
-            )}
-            {pictureNotice && (
-              <p role="status" className="text-sm text-muted-foreground">{pictureNotice}</p>
+              <p
+                id="profile-picture-error"
+                role="alert"
+                className="text-sm text-destructive"
+              >
+                {pictureError}
+              </p>
             )}
           </div>
 
@@ -220,8 +257,12 @@ export function ProfileForm({ profile, email }: ProfileFormProps) {
               placeholder="e.g., 21CSE001"
               value={formData.rollNumber}
               onChange={(e) => setFormData({ ...formData, rollNumber: e.target.value })}
+              maxLength={50}
+              aria-invalid={Boolean(fieldErrors.roll_number)}
+              aria-describedby={fieldErrors.roll_number ? "roll-number-error" : "roll-number-limit"}
               className="bg-background"
             />
+            <p id={fieldErrors.roll_number ? "roll-number-error" : "roll-number-limit"} className={fieldErrors.roll_number ? "text-sm text-destructive" : "text-xs text-muted-foreground"}>{fieldErrors.roll_number || "Up to 50 characters."}</p>
           </div>
 
           {/* Semester & Branch */}
@@ -262,13 +303,11 @@ export function ProfileForm({ profile, email }: ProfileFormProps) {
             </div>
           </div>
 
-          {error && <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
-
-          {success && (
-            <div className="rounded-md bg-chart-1/10 p-3 text-sm text-chart-1">Profile updated successfully!</div>
-          )}
-
-          <Button type="submit" className="w-full" disabled={isLoading}>
+          <div className="flex gap-3">
+          <Button type="button" variant="outline" className="flex-1" onClick={() => { resetDraft(); setFieldErrors({}); setPictureError(null); }}>
+            Reset
+          </Button>
+          <Button type="submit" className="flex-1" disabled={isLoading}>
             {isLoading ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -281,6 +320,7 @@ export function ProfileForm({ profile, email }: ProfileFormProps) {
               </>
             )}
           </Button>
+          </div>
         </form>
       </CardContent>
     </Card>

@@ -27,7 +27,10 @@ async function handlePOST(request: NextRequest) {
       const parsed = createResourceSchema.safeParse(body);
       if (!parsed.success) {
         return NextResponse.json(
-          { error: parsed.error.issues[0]?.message || "Invalid resource" },
+          {
+            error: parsed.error.issues[0]?.message || "Invalid resource",
+            fieldErrors: parsed.error.flatten().fieldErrors,
+          },
           { status: 400 },
         );
       }

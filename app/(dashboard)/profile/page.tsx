@@ -25,7 +25,7 @@ export default async function ProfilePage() {
         <p className="text-muted-foreground">Manage your account settings and profile information.</p>
       </div>
 
-      <ProfileForm profile={profile} email={user.email || ""} />
+      <ProfileForm profile={profile} email={user.email || ""} userId={user.id} />
     </div>
   )
 }

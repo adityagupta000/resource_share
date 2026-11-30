@@ -12,12 +12,15 @@ import { Textarea } from "@/components/ui/textarea"
 import { Card } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { fetchWithCSRF } from "@/lib/csrf"
+import { toast } from "sonner"
+import { useFormDraft } from "@/hooks/use-form-draft"
+import { getApiFieldErrors } from "@/lib/api-field-errors"
 
 export function FeedbackForm() {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [formData, setFormData] = useState({
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const { formData, setFormData, clearDraft, resetDraft } = useFormDraft("feedback-create", {
     type: "feature",
     subject: "",
     description: "",
@@ -27,7 +30,7 @@ export function FeedbackForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
-    setError(null)
+    setFieldErrors({})
 
     try {
       const { user } = await getUser()
@@ -47,13 +50,19 @@ export function FeedbackForm() {
 
       if (!response.ok) {
         const data = await response.json();
-        throw new Error(data.error || "Failed to submit feedback")
+        const apiFieldErrors = getApiFieldErrors(data)
+        setFieldErrors(apiFieldErrors)
+        if (Object.keys(apiFieldErrors).length === 0) {
+          toast.error(data.error || "Failed to submit feedback")
+        }
+        return
       }
 
+      clearDraft()
+      toast.success("Feedback submitted successfully.")
       router.push("/feedback")
     } catch (error) {
-      console.error("Error submitting feedback:", error)
-      setError(error instanceof Error ? error.message : "Failed to submit feedback")
+      toast.error(error instanceof Error ? error.message : "Failed to submit feedback")
     } finally {
       setLoading(false)
     }
@@ -102,7 +111,11 @@ export function FeedbackForm() {
             value={formData.subject}
             onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
             required
+            maxLength={200}
+            aria-invalid={Boolean(fieldErrors.subject)}
+            aria-describedby={fieldErrors.subject ? "subject-error" : "subject-limit"}
           />
+          <p id={fieldErrors.subject ? "subject-error" : "subject-limit"} className={fieldErrors.subject ? "text-sm text-destructive" : "text-xs text-muted-foreground"}>{fieldErrors.subject || "5–200 characters."}</p>
         </div>
 
         <div className="space-y-2">
@@ -114,13 +127,16 @@ export function FeedbackForm() {
             onChange={(e) => setFormData({ ...formData, description: e.target.value })}
             rows={8}
             required
+            minLength={10}
+            maxLength={2000}
+            aria-invalid={Boolean(fieldErrors.description)}
+            aria-describedby={fieldErrors.description ? "description-error" : "description-limit"}
           />
+          <p id={fieldErrors.description ? "description-error" : "description-limit"} className={fieldErrors.description ? "text-sm text-destructive" : "text-xs text-muted-foreground"}>{fieldErrors.description || "10–2,000 characters."}</p>
         </div>
 
         <div className="flex gap-3">
-          {error && (
-            <p className="text-sm text-destructive" role="alert">{error}</p>
-          )}
+          <Button type="button" variant="outline" onClick={resetDraft}>Reset</Button>
           <Button type="submit" disabled={loading}>
             {loading ? "Submitting..." : "Submit Feedback"}
           </Button>

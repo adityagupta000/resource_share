@@ -23,7 +23,10 @@ async function handlePOST(request: NextRequest) {
       const parsed = createFeedbackSchema.safeParse(await request.json());
       if (!parsed.success) {
         return NextResponse.json(
-          { error: parsed.error.issues[0]?.message || "Invalid feedback" },
+          {
+            error: parsed.error.issues[0]?.message || "Invalid feedback",
+            fieldErrors: parsed.error.flatten().fieldErrors,
+          },
           { status: 400 }
         );
       }
