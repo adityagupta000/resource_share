@@ -9,7 +9,6 @@ import { ClaimForm } from "@/components/lost-and-found/claim-form";
 // Mock dependencies
 const mockPush = jest.fn();
 const mockRefresh = jest.fn();
-const mockToast = jest.fn();
 
 jest.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -19,8 +18,11 @@ jest.mock("next/navigation", () => ({
   }),
 }));
 
-jest.mock("@/hooks/use-toast", () => ({
-  useToast: () => ({ toast: mockToast }),
+jest.mock("sonner", () => ({
+  toast: {
+    success: jest.fn(),
+    error: jest.fn(),
+  },
 }));
 
 jest.mock("@/lib/csrf", () => ({
@@ -29,6 +31,9 @@ jest.mock("@/lib/csrf", () => ({
 
 // Import the mocked module
 import { fetchWithCSRF } from "@/lib/csrf";
+import { toast } from "sonner";
+const mockToastSuccess = jest.mocked(toast.success);
+const mockToastError = jest.mocked(toast.error);
 const mockFetchWithCSRF = fetchWithCSRF as jest.MockedFunction<
   typeof fetchWithCSRF
 >;
@@ -47,6 +52,7 @@ function mockResponse(body: any, init: { status: number }) {
 describe("ClaimForm", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    window.sessionStorage.clear();
   });
 
   describe("when user is the owner", () => {
@@ -94,7 +100,7 @@ describe("ClaimForm", () => {
       const textarea = screen.getByPlaceholderText(
         /describe identifying features/i,
       );
-      fireEvent.change(textarea, { target: { value: "My blue backpack" } });
+      fireEvent.change(textarea, { target: { value: "My blue backpack details" } });
 
       const submitBtn = screen.getByRole("button", { name: /submit claim/i });
       expect(submitBtn).not.toBeDisabled();
@@ -148,10 +154,8 @@ describe("ClaimForm", () => {
       fireEvent.click(screen.getByRole("button", { name: /submit claim/i }));
 
       await waitFor(() => {
-        expect(mockToast).toHaveBeenCalledWith(
-          expect.objectContaining({
-            title: "Success",
-          }),
+        expect(mockToastSuccess).toHaveBeenCalledWith(
+          "Claim submitted successfully. The item owner will review it.",
         );
       });
     });
@@ -182,7 +186,7 @@ describe("ClaimForm", () => {
       const textarea = screen.getByPlaceholderText(
         /describe identifying features/i,
       );
-      fireEvent.change(textarea, { target: { value: "My description" } });
+      fireEvent.change(textarea, { target: { value: "My description here" } });
       fireEvent.click(screen.getByRole("button", { name: /submit claim/i }));
 
       await waitFor(() => {
@@ -199,20 +203,15 @@ describe("ClaimForm", () => {
       const textarea = screen.getByPlaceholderText(
         /describe identifying features/i,
       );
-      fireEvent.change(textarea, { target: { value: "My description" } });
+      fireEvent.change(textarea, { target: { value: "My description here" } });
       fireEvent.click(screen.getByRole("button", { name: /submit claim/i }));
 
       await waitFor(() => {
-        expect(mockToast).toHaveBeenCalledWith(
-          expect.objectContaining({
-            title: "Error",
-            variant: "destructive",
-          }),
-        );
+        expect(mockToastError).toHaveBeenCalledWith("Item not found");
       });
     });
 
-    it("should show error message in form on failure", async () => {
+    it("should show general request failures in the shared toast", async () => {
       mockFetchWithCSRF.mockResolvedValue(
         mockResponse({ error: "Server error" }, { status: 500 }),
       );
@@ -221,12 +220,13 @@ describe("ClaimForm", () => {
       const textarea = screen.getByPlaceholderText(
         /describe identifying features/i,
       );
-      fireEvent.change(textarea, { target: { value: "My description" } });
+      fireEvent.change(textarea, { target: { value: "My description here" } });
       fireEvent.click(screen.getByRole("button", { name: /submit claim/i }));
 
       await waitFor(() => {
-        expect(screen.getByText("Server error")).toBeInTheDocument();
+        expect(mockToastError).toHaveBeenCalledWith("Server error");
       });
+      expect(screen.queryByText("Server error")).not.toBeInTheDocument();
     });
 
     it("should show loading state during submit", async () => {
@@ -239,7 +239,7 @@ describe("ClaimForm", () => {
       const textarea = screen.getByPlaceholderText(
         /describe identifying features/i,
       );
-      fireEvent.change(textarea, { target: { value: "My description" } });
+      fireEvent.change(textarea, { target: { value: "My description here" } });
       fireEvent.click(screen.getByRole("button", { name: /submit claim/i }));
 
       expect(screen.getByText("Submitting...")).toBeInTheDocument();

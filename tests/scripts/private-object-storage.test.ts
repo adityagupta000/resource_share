@@ -231,6 +231,18 @@ describe("private S3-compatible storage", () => {
     expect(getPrivateStorageConfig({})).toMatchObject({
       backend: "local",
     });
+    expect(
+      getPrivateStorageConfig({
+        ...S3_ENV,
+        UPLOAD_STORAGE_BACKEND: undefined,
+      }),
+    ).toMatchObject({
+      backend: "s3",
+      bucket: S3_ENV.S3_BUCKET,
+    });
+    expect(() =>
+      getPrivateStorageConfig({ NODE_ENV: "production" }),
+    ).toThrow(/S3 storage configuration is incomplete/);
     expect(() =>
       getPrivateStorageConfig({ UPLOAD_STORAGE_BACKEND: "s3" }),
     ).toThrow(/S3 storage configuration is incomplete/);

@@ -19,6 +19,7 @@ jest.mock("@/lib/database/client", () => ({
   query: jest.fn(),
 }));
 jest.mock("@/lib/file-validation", () => ({
+  ...jest.requireActual("@/lib/file-validation"),
   validateUploadedFile: jest.fn().mockResolvedValue({ valid: true }),
 }));
 jest.mock("@/lib/storage/local", () => ({
@@ -37,13 +38,17 @@ jest.mock("@/lib/storage/local", () => ({
 
 import { NextRequest } from "next/server";
 import { File as NodeFile } from "buffer";
+import { logger } from "@/lib/logger";
 import { query } from "@/lib/database/client";
 import { deletePrivateFile, uploadPrivateFile } from "@/lib/storage/local";
 import {
   validateFileType,
   isAllowedExtension,
 } from "@/lib/storage/local";
-import { validateUploadedFile } from "@/lib/file-validation";
+import {
+  IMAGE_MAX_BYTES,
+  validateUploadedFile,
+} from "@/lib/file-validation";
 import { POST } from "@/app/api/upload/route";
 
 describe("private upload database failure cleanup", () => {
@@ -85,6 +90,32 @@ describe("private upload database failure cleanup", () => {
     expect(deletePrivateFile).toHaveBeenCalledWith(
       "resources/00000000-0000-4000-8000-000000000002.pdf",
     );
+  });
+
+  it("returns an inline file error when an image exceeds the shared limit", async () => {
+    const file = new File(
+      [Buffer.alloc(IMAGE_MAX_BYTES + 1)],
+      "too-large.png",
+      { type: "image/png" },
+    );
+    const formData = new FormData();
+    formData.set("file", file);
+    formData.set("type", "image");
+
+    const response = await POST(
+      new NextRequest("http://localhost/api/upload", {
+        method: "POST",
+        body: formData,
+      }),
+    );
+
+    expect(response.status).toBe(413);
+    expect(await response.json()).toMatchObject({
+      fieldErrors: {
+        file: `Image must not exceed ${IMAGE_MAX_BYTES / (1024 * 1024)} MiB. Choose a smaller image.`,
+      },
+    });
+    expect(uploadPrivateFile).not.toHaveBeenCalled();
   });
 
   it("returns the typed private asset reference from the upload API", async () => {
@@ -143,6 +174,71 @@ describe("private upload database failure cleanup", () => {
       "image/png",
     );
     expect(jest.mocked(query).mock.calls[0][1]?.[2]).toBe("profile");
+  });
+
+  it("logs the object-write stage and provider code without exposing error details", async () => {
+    const originalEndpoint = process.env.S3_ENDPOINT;
+    const originalBucket = process.env.S3_BUCKET;
+    const originalAccessKey = process.env.S3_ACCESS_KEY_ID;
+    const originalSecretKey = process.env.S3_SECRET_ACCESS_KEY;
+    const originalBackend = process.env.UPLOAD_STORAGE_BACKEND;
+    process.env.UPLOAD_STORAGE_BACKEND = "local";
+    process.env.S3_ENDPOINT =
+      "https://not-a-secret:secret-value@objects.example.test/path?signature=signed-value";
+    process.env.S3_BUCKET = "campusconnect-files";
+    process.env.S3_ACCESS_KEY_ID = "app-key-id";
+    process.env.S3_SECRET_ACCESS_KEY = "app-secret-value";
+    jest.mocked(uploadPrivateFile).mockRejectedValue(
+      Object.assign(new Error("signed-value secret-value"), {
+        name: "AccessDenied",
+        $metadata: { httpStatusCode: 403 },
+      }),
+    );
+    const logError = jest.spyOn(logger, "error").mockImplementation(() => {});
+
+    try {
+      const file = new File([Buffer.from("%PDF-1.4 synthetic")], "notes.pdf", {
+        type: "application/pdf",
+      });
+      const formData = new FormData();
+      formData.set("file", file);
+      formData.set("type", "resource");
+      const response = await POST(new NextRequest("http://localhost/api/upload", {
+        method: "POST",
+        body: formData,
+      }));
+
+      expect(response.status).toBe(500);
+      expect(logError).toHaveBeenCalledWith(
+        "upload.failed",
+        expect.any(Error),
+        expect.objectContaining({
+          stage: "object_write",
+          backend: "local",
+          endpointHost: "objects.example.test",
+          bucket: "campusconnect-files",
+          appCredentialPairConfigured: true,
+          providerErrorCode: "AccessDenied",
+          providerHttpStatus: 403,
+        }),
+      );
+      const serializedLog = JSON.stringify(logError.mock.calls);
+      expect(serializedLog).not.toContain("secret-value");
+      expect(serializedLog).not.toContain("signed-value");
+      expect(serializedLog).not.toContain("app-secret-value");
+    } finally {
+      logError.mockRestore();
+      if (originalEndpoint === undefined) delete process.env.S3_ENDPOINT;
+      else process.env.S3_ENDPOINT = originalEndpoint;
+      if (originalBucket === undefined) delete process.env.S3_BUCKET;
+      else process.env.S3_BUCKET = originalBucket;
+      if (originalAccessKey === undefined) delete process.env.S3_ACCESS_KEY_ID;
+      else process.env.S3_ACCESS_KEY_ID = originalAccessKey;
+      if (originalSecretKey === undefined) delete process.env.S3_SECRET_ACCESS_KEY;
+      else process.env.S3_SECRET_ACCESS_KEY = originalSecretKey;
+      if (originalBackend === undefined) delete process.env.UPLOAD_STORAGE_BACKEND;
+      else process.env.UPLOAD_STORAGE_BACKEND = originalBackend;
+    }
   });
 });
 
