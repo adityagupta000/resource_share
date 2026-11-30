@@ -1,0 +1,147 @@
+name: Hosted pg_dump diagnostic
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: campusconnect-hosted-maintenance-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          default_branch="$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)"
+          if [ "$GITHUB_REF_NAME" != "$default_branch" ]; then
+            echo "Refusing to run the hosted diagnostic outside the repository default branch."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Install age
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes age
+
+      - name: Build paired backup worker
+        run: docker build --target backup --tag campusconnect-backup:phase5 .
+
+      - name: Capture and encrypt the diagnostic
+        id: capture
+        env:
+          DATABASE_DIRECT_URL: ${{ secrets.DATABASE_DIRECT_URL }}
+          DB_BACKUP_PASSWORD: ${{ secrets.DB_BACKUP_PASSWORD }}
+          EXPECTED_NEON_BRANCH_ID: ${{ vars.EXPECTED_NEON_BRANCH_ID }}
+          AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          work="$RUNNER_TEMP/campusconnect-pg-dump-diagnostic-$GITHUB_RUN_ID"
+          mkdir -m 700 "$work"
+          chmod 700 "$work"
+
+          if [ -z "$DATABASE_DIRECT_URL" ] || \
+             [ -z "$DB_BACKUP_PASSWORD" ] || \
+             [ -z "$EXPECTED_NEON_BRANCH_ID" ] || \
+             [ -z "$AGE_RECIPIENT" ]; then
+            echo "Required diagnostic settings are missing."
+            exit 1
+          fi
+          if [[ ! "$AGE_RECIPIENT" =~ ^age1[0-9a-z]+$ ]]; then
+            echo "The configured diagnostic recipient is invalid."
+            exit 1
+          fi
+
+          if docker run --rm \
+            --env DATABASE_DIRECT_URL \
+            --env EXPECTED_NEON_BRANCH_ID \
+            --env DB_BACKUP_USER=campusconnect_backup_login \
+            --env DB_BACKUP_PASSWORD \
+            --env DB_NAME=neondb \
+            --env UPLOAD_STORAGE_BACKEND=local \
+            --env UPLOAD_STORAGE_DIR=/tmp/campusconnect-diagnostic-uploads \
+            --env PG_DUMP_DIAGNOSTIC_DIR=/diagnostic \
+            --volume "$work:/diagnostic" \
+            campusconnect-backup:phase5 \
+            node scripts/backup-service.js --capture-diagnostic \
+            >"$work/container-output.log" 2>&1; then
+            container_status=0
+          else
+            container_status=$?
+          fi
+
+          status_file="$work/status.json"
+          if [ ! -f "$status_file" ]; then
+            echo "Diagnostic did not produce status; container_exit=$container_status."
+            exit 1
+          fi
+
+          node -e '
+            const fs = require("node:fs");
+            const status = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            const safe = value =>
+              typeof value === "string" && /^[A-Z0-9_.-]{1,32}$/.test(value)
+                ? value
+                : "none";
+            console.log(
+              `PG_DUMP_DIAGNOSTIC pg_dump_exit=${Number.isInteger(status.pgDumpExitCode) ? status.pgDumpExitCode : "null"} pg_dump_signal=${safe(status.pgDumpSignal)} spawn_error=${safe(status.spawnErrorCode)} gzip_error=${safe(status.gzipErrorCode)} output_write_error=${safe(status.outputWriteErrorCode)} output_pipeline_error=${safe(status.outputPipelineErrorCode)} stderr_capture_error=${safe(status.stderrCaptureErrorCode)}`
+            );
+            fs.appendFileSync(
+              process.env.GITHUB_OUTPUT,
+              `diagnostic_failed=${status.diagnosticFailed ? "true" : "false"}\n`
+            );
+          ' "$status_file"
+          diagnostic_result="$(node -e 'const s = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")); process.stdout.write(s.diagnosticFailed ? "failed" : "passed");' "$status_file")"
+
+          if [ "$container_status" -ne 0 ] && [ "$diagnostic_result" != "failed" ]; then
+            echo "Diagnostic container failed before producing a failed pg_dump result."
+            exit 1
+          fi
+
+          if [ "$diagnostic_result" = "failed" ]; then
+            if [ ! -f "$work/pg_dump.stderr" ]; then
+              echo "Diagnostic failed without a captured stderr file."
+              exit 1
+            fi
+            age -r "$AGE_RECIPIENT" \
+              -o "$work/pg_dump.stderr.age" \
+              "$work/pg_dump.stderr"
+            rm -f "$work/pg_dump.stderr"
+            echo "Encrypted diagnostic ready for artifact upload."
+          else
+            rm -f "$work/pg_dump.stderr"
+          fi
+
+          rm -f "$work/database.sql.gz" "$work/status.json" \
+            "$work/container-output.log"
+
+      - name: Upload encrypted stderr
+        if: steps.capture.outputs.diagnostic_failed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pg-dump-stderr-encrypted-${{ github.run_id }}
+          path: ${{ runner.temp }}/campusconnect-pg-dump-diagnostic-${{ github.run_id }}/pg_dump.stderr.age
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Mark failed capture after artifact upload
+        if: steps.capture.outputs.diagnostic_failed == 'true'
+        run: |
+          echo "pg_dump capture failed; only the encrypted stderr artifact was retained."
+          exit 1
+
+      - name: Remove diagnostic temporary files
+        if: always()
+        run: |
+          work="$RUNNER_TEMP/campusconnect-pg-dump-diagnostic-$GITHUB_RUN_ID"
+          if [ -d "$work" ]; then
+            rm -rf -- "$work"
+          fi

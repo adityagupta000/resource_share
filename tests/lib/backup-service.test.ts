@@ -55,6 +55,7 @@ describe("paired private-file backups", () => {
   const previousDatabasePassword = process.env.DB_PASSWORD;
   const previousDatabaseBackupUser = process.env.DB_BACKUP_USER;
   const previousDatabaseBackupPassword = process.env.DB_BACKUP_PASSWORD;
+  const previousDatabaseName = process.env.DB_NAME;
   const previousStorageBackend = process.env.UPLOAD_STORAGE_BACKEND;
   const previousDirectDatabaseUrl = process.env.DATABASE_DIRECT_URL;
   const previousExpectedNeonBranchId = process.env.EXPECTED_NEON_BRANCH_ID;
@@ -173,6 +174,11 @@ describe("paired private-file backups", () => {
       delete process.env.DB_BACKUP_PASSWORD;
     } else {
       process.env.DB_BACKUP_PASSWORD = previousDatabaseBackupPassword;
+    }
+    if (previousDatabaseName === undefined) {
+      delete process.env.DB_NAME;
+    } else {
+      process.env.DB_NAME = previousDatabaseName;
     }
     if (previousStorageBackend === undefined) {
       delete process.env.UPLOAD_STORAGE_BACKEND;
@@ -581,5 +587,184 @@ describe("paired private-file backups", () => {
     expect(directQuery).toHaveBeenCalledWith(
       expect.stringContaining("current_setting('neon.branch_id'"),
     );
+  });
+
+  it("captures diagnostic stderr privately and separates pg_dump from stream errors", async () => {
+    const directUrl =
+      "postgresql://ep-candidate.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full";
+    const branchId = "br-synthetic";
+    const stderrMarker = "private-diagnostic-marker";
+    const diagnosticDirectory = path.join(root, "diagnostic");
+    const outputPath = path.join(diagnosticDirectory, "database.sql.gz");
+    const stderrPath = path.join(diagnosticDirectory, "pg_dump.stderr");
+    const statusPath = path.join(diagnosticDirectory, "status.json");
+    const events: string[] = [];
+
+    process.env.DATABASE_DIRECT_URL = directUrl;
+    process.env.DB_BACKUP_USER = "campusconnect_backup_login";
+    process.env.DB_BACKUP_PASSWORD = "synthetic-direct-backup-password";
+    process.env.DB_NAME = "neondb";
+    process.env.EXPECTED_NEON_BRANCH_ID = branchId;
+    databaseQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes("current_setting('neon.branch_id'")) {
+        events.push("target-check");
+        return {
+          rows: [{ branch_id: branchId, database_name: "neondb" }],
+        };
+      }
+      if (sql.includes("BEGIN")) {
+        events.push("begin");
+      }
+      if (sql.includes("pg_export_snapshot")) {
+        events.push("snapshot");
+        return { rows: [{ snapshot_id: "00000001-00000001-1" }] };
+      }
+      if (sql.includes("COMMIT")) {
+        events.push("commit");
+      }
+      return { rows: [] };
+    });
+
+    jest.resetModules();
+    childProcess = require("child_process") as typeof childProcess;
+    pgMock = require("pg") as typeof pgMock;
+    pgMock.Client.mockImplementation(() => ({
+      connect: jest.fn().mockResolvedValue(undefined),
+      end: jest.fn().mockResolvedValue(undefined),
+      query: databaseQuery,
+    }));
+    childProcess.spawn.mockImplementation(() => {
+      events.push("pg_dump");
+      return createMockDumpProcess(
+        1,
+        `pg_dump: error: ${stderrMarker}`,
+      );
+    });
+    service = require("../../scripts/backup-service");
+
+    const status = await service.createPgDumpDiagnostic({
+      outputPath,
+      stderrPath,
+      statusPath,
+    });
+
+    expect(status).toMatchObject({
+      pgDumpExitCode: 1,
+      pgDumpSignal: null,
+      gzipErrorCode: null,
+      outputWriteErrorCode: null,
+      outputPipelineErrorCode: null,
+      stderrCaptureErrorCode: null,
+      diagnosticFailed: true,
+    });
+    expect(await readFile(stderrPath, "utf8")).toContain(stderrMarker);
+    expect(JSON.parse(await readFile(statusPath, "utf8"))).toEqual(status);
+    expect(events).toEqual([
+      "target-check",
+      "begin",
+      "snapshot",
+      "pg_dump",
+      "commit",
+    ]);
+    expect(console.log).toHaveBeenCalledWith(
+      expect.stringContaining("PG_DUMP_DIAGNOSTIC pg_dump_exit=1"),
+    );
+    expect(console.log).not.toHaveBeenCalledWith(
+      expect.stringContaining(stderrMarker),
+    );
+  });
+
+  it("records output-write failures separately from the pg_dump exit status", async () => {
+    const directUrl =
+      "postgresql://ep-candidate.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full";
+    const branchId = "br-synthetic";
+    const diagnosticDirectory = path.join(root, "diagnostic-write-error");
+    const outputPath = path.join(diagnosticDirectory, "database.sql.gz");
+    const stderrPath = path.join(diagnosticDirectory, "pg_dump.stderr");
+    const statusPath = path.join(diagnosticDirectory, "status.json");
+
+    process.env.DATABASE_DIRECT_URL = directUrl;
+    process.env.DB_BACKUP_USER = "campusconnect_backup_login";
+    process.env.DB_BACKUP_PASSWORD = "synthetic-direct-backup-password";
+    process.env.DB_NAME = "neondb";
+    process.env.EXPECTED_NEON_BRANCH_ID = branchId;
+    databaseQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes("current_setting('neon.branch_id'")) {
+        return {
+          rows: [{ branch_id: branchId, database_name: "neondb" }],
+        };
+      }
+      if (sql.includes("pg_export_snapshot")) {
+        return { rows: [{ snapshot_id: "00000001-00000001-1" }] };
+      }
+      return { rows: [] };
+    });
+
+    jest.resetModules();
+    childProcess = require("child_process") as typeof childProcess;
+    pgMock = require("pg") as typeof pgMock;
+    pgMock.Client.mockImplementation(() => ({
+      connect: jest.fn().mockResolvedValue(undefined),
+      end: jest.fn().mockResolvedValue(undefined),
+      query: databaseQuery,
+    }));
+    childProcess.spawn.mockImplementation(() =>
+      createMockDumpProcess(1, "pg_dump: output write failure fixture"),
+    );
+    service = require("../../scripts/backup-service");
+
+    await mkdir(diagnosticDirectory, { recursive: true });
+    await mkdir(outputPath);
+    const status = await service.createPgDumpDiagnostic({
+      outputPath,
+      stderrPath,
+      statusPath,
+    });
+
+    expect(status.pgDumpExitCode).toBe(1);
+    expect(status.outputWriteErrorCode).toBe("EEXIST");
+    expect(status.diagnosticFailed).toBe(true);
+  });
+
+  it("stops a capture diagnostic before snapshot export when the database name differs", async () => {
+    process.env.DATABASE_DIRECT_URL =
+      "postgresql://ep-candidate.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full";
+    process.env.DB_BACKUP_USER = "campusconnect_backup_login";
+    process.env.DB_BACKUP_PASSWORD = "synthetic-direct-backup-password";
+    process.env.DB_NAME = "neondb";
+    process.env.EXPECTED_NEON_BRANCH_ID = "br-synthetic";
+    databaseQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes("current_setting('neon.branch_id'")) {
+        return {
+          rows: [{ branch_id: "br-synthetic", database_name: "otherdb" }],
+        };
+      }
+      return { rows: [] };
+    });
+
+    jest.resetModules();
+    childProcess = require("child_process") as typeof childProcess;
+    pgMock = require("pg") as typeof pgMock;
+    pgMock.Client.mockImplementation(() => ({
+      connect: jest.fn().mockResolvedValue(undefined),
+      end: jest.fn().mockResolvedValue(undefined),
+      query: databaseQuery,
+    }));
+    service = require("../../scripts/backup-service");
+
+    await expect(
+      service.createPgDumpDiagnostic({
+        outputPath: path.join(root, "target-check", "database.sql.gz"),
+        stderrPath: path.join(root, "target-check", "pg_dump.stderr"),
+        statusPath: path.join(root, "target-check", "status.json"),
+      }),
+    ).rejects.toMatchObject({
+      stage: "database_target_check",
+      safeCode: "DATABASE_NAME_MISMATCH",
+    });
+    expect(databaseQuery).not.toHaveBeenCalledWith(
+      expect.stringContaining("pg_export_snapshot"),
+    );
+    expect(childProcess.spawn).not.toHaveBeenCalled();
   });
 });

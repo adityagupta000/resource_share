@@ -238,32 +238,54 @@ function getPgDumpFailureCode(stderr) {
   return null;
 }
 
+function getPgDumpArgs(snapshotId) {
+  return [
+    ...(config.databaseDirectUrl
+      ? ["--dbname", config.databaseDirectUrl]
+      : [
+          "-h",
+          config.dbHost,
+          "-p",
+          config.dbPort,
+          "-d",
+          config.dbName,
+        ]),
+    "-U",
+    config.dbUser,
+    "--no-owner",
+    "--no-acl",
+    "--enable-row-security",
+    ...(snapshotId ? [`--snapshot=${snapshotId}`] : []),
+  ];
+}
+
+function getPgDumpEnvironment() {
+  return { ...process.env, PGPASSWORD: config.dbPassword };
+}
+
+function getSafeStreamErrorCode(error, fallbackCode) {
+  const code = error && typeof error === "object" ? error.code : undefined;
+  return typeof code === "string" && /^[A-Z0-9_.-]{1,32}$/.test(code)
+    ? code
+    : fallbackCode;
+}
+
+/**
+ * @typedef {object} PgDumpDiagnosticResult
+ * @property {number | null} pgDumpExitCode
+ * @property {string | null} pgDumpSignal
+ * @property {string | null} spawnErrorCode
+ * @property {string | null} gzipErrorCode
+ * @property {string | null} outputWriteErrorCode
+ * @property {string | null} outputPipelineErrorCode
+ * @property {string | null} stderrCaptureErrorCode
+ */
+
 async function runPgDumpWithSnapshot(outputPath, snapshotId) {
-  const child = spawn(
-    "pg_dump",
-    [
-      ...(config.databaseDirectUrl
-        ? ["--dbname", config.databaseDirectUrl]
-        : [
-            "-h",
-            config.dbHost,
-            "-p",
-            config.dbPort,
-            "-d",
-            config.dbName,
-          ]),
-      "-U",
-      config.dbUser,
-      "--no-owner",
-      "--no-acl",
-      "--enable-row-security",
-      ...(snapshotId ? [`--snapshot=${snapshotId}`] : []),
-    ],
-    {
-      env: { ...process.env, PGPASSWORD: config.dbPassword },
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  );
+  const child = spawn("pg_dump", getPgDumpArgs(snapshotId), {
+    env: getPgDumpEnvironment(),
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   const maxStderrBytes = 64 * 1024;
   const stderrHeadLimit = Math.floor(maxStderrBytes / 2);
   const stderrTailLimit = maxStderrBytes - stderrHeadLimit;
@@ -354,6 +376,95 @@ async function runPgDumpWithSnapshot(outputPath, snapshotId) {
   }
 }
 
+/**
+ * @returns {Promise<PgDumpDiagnosticResult>}
+ */
+async function runPgDumpDiagnosticWithSnapshot(
+  outputPath,
+  stderrPath,
+  snapshotId,
+) {
+  const child = spawn("pg_dump", getPgDumpArgs(snapshotId), {
+    env: getPgDumpEnvironment(),
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const stderrFile = fs.createWriteStream(stderrPath, {
+    flags: "wx",
+    mode: 0o600,
+  });
+  const gzip = createGzip();
+  const outputFile = fs.createWriteStream(outputPath, {
+    flags: "wx",
+    mode: 0o600,
+  });
+  let spawnErrorCode = null;
+  let gzipErrorCode = null;
+  let outputWriteErrorCode = null;
+  let outputPipelineErrorCode = null;
+  let stderrCaptureErrorCode = null;
+
+  gzip.once("error", (error) => {
+    gzipErrorCode = getSafeStreamErrorCode(error, "GZIP_UNKNOWN");
+  });
+  outputFile.once("error", (error) => {
+    outputWriteErrorCode = getSafeStreamErrorCode(error, "FILE_WRITE_UNKNOWN");
+  });
+  stderrFile.once("error", (error) => {
+    stderrCaptureErrorCode = getSafeStreamErrorCode(
+      error,
+      "STDERR_WRITE_UNKNOWN",
+    );
+  });
+
+  const processExit = new Promise((resolve) => {
+    child.once("error", (error) => {
+      spawnErrorCode = getSafeErrorCode(error, "PG_DUMP_SPAWN_FAILED");
+    });
+    child.once("close", (code, signal) => {
+      resolve({
+        code: Number.isInteger(code) ? code : null,
+        signal: typeof signal === "string" ? signal : null,
+      });
+    });
+  });
+  const outputPipeline = pipeline(child.stdout, gzip, outputFile).catch(
+    (error) => {
+      if (!gzipErrorCode && error?.code?.startsWith("Z_")) {
+        gzipErrorCode = getSafeStreamErrorCode(error, "GZIP_UNKNOWN");
+      }
+      if (!outputWriteErrorCode && error?.code?.startsWith("E")) {
+        outputWriteErrorCode = getSafeStreamErrorCode(
+          error,
+          "FILE_WRITE_UNKNOWN",
+        );
+      }
+      outputPipelineErrorCode = getSafeStreamErrorCode(
+        error,
+        "OUTPUT_PIPELINE_FAILED",
+      );
+    },
+  );
+  const stderrPipeline = pipeline(child.stderr, stderrFile).catch((error) => {
+    stderrCaptureErrorCode = getSafeStreamErrorCode(
+      error,
+      "STDERR_WRITE_UNKNOWN",
+    );
+  });
+
+  const processResult = await processExit;
+  await Promise.all([outputPipeline, stderrPipeline]);
+
+  return {
+    pgDumpExitCode: processResult.code,
+    pgDumpSignal: processResult.signal,
+    spawnErrorCode,
+    gzipErrorCode,
+    outputWriteErrorCode,
+    outputPipelineErrorCode,
+    stderrCaptureErrorCode,
+  };
+}
+
 function getSnapshotDatabaseConfig() {
   const directConfig = getDirectDatabaseConfig(
     {
@@ -378,10 +489,16 @@ function getSnapshotDatabaseConfig() {
   };
 }
 
-async function createDatabaseSnapshot(outputPath) {
+/**
+ * @param {string} outputPath
+ * @param {string} [diagnosticStderrPath]
+ * @returns {Promise<Array<object> | PgDumpDiagnosticResult>}
+ */
+async function createDatabaseSnapshot(outputPath, diagnosticStderrPath) {
   let client;
   let transactionOpen = false;
-  let objectRows;
+  let objectRows = [];
+  let pgDumpResult;
   let failure;
   let stage = "database_connection";
 
@@ -391,12 +508,23 @@ async function createDatabaseSnapshot(outputPath) {
     stage = "database_target_check";
     if (config.expectedNeonBranchId) {
       const branchResult = await client.query(
-        "SELECT current_setting('neon.branch_id', true) AS branch_id",
+        diagnosticStderrPath
+          ? "SELECT current_setting('neon.branch_id', true) AS branch_id, current_database() AS database_name"
+          : "SELECT current_setting('neon.branch_id', true) AS branch_id",
       );
       if (branchResult.rows?.[0]?.branch_id !== config.expectedNeonBranchId) {
         throw new BackupStageFailure(
           "database_target_check",
           "NEON_BRANCH_MISMATCH",
+        );
+      }
+      if (
+        diagnosticStderrPath &&
+        branchResult.rows?.[0]?.database_name !== "neondb"
+      ) {
+        throw new BackupStageFailure(
+          "database_target_check",
+          "DATABASE_NAME_MISMATCH",
         );
       }
     }
@@ -407,18 +535,28 @@ async function createDatabaseSnapshot(outputPath) {
     const snapshotResult = await client.query(
       "SELECT pg_export_snapshot() AS snapshot_id",
     );
-    stage = "snapshot_inventory";
-    const objectResult = await client.query(
-      `SELECT storage_key, sha256, size_bytes::text AS size_bytes
-       FROM public.file_assets
-       ORDER BY storage_key`,
-    );
-    objectRows = objectResult.rows;
+    if (!diagnosticStderrPath) {
+      stage = "snapshot_inventory";
+      const objectResult = await client.query(
+        `SELECT storage_key, sha256, size_bytes::text AS size_bytes
+         FROM public.file_assets
+         ORDER BY storage_key`,
+      );
+      objectRows = objectResult.rows;
+    }
     stage = "pg_dump";
-    await runPgDumpWithSnapshot(
-      outputPath,
-      snapshotResult.rows[0].snapshot_id,
-    );
+    if (diagnosticStderrPath) {
+      pgDumpResult = await runPgDumpDiagnosticWithSnapshot(
+        outputPath,
+        diagnosticStderrPath,
+        snapshotResult.rows[0].snapshot_id,
+      );
+    } else {
+      await runPgDumpWithSnapshot(
+        outputPath,
+        snapshotResult.rows[0].snapshot_id,
+      );
+    }
     stage = "database_snapshot";
     await client.query("COMMIT");
     transactionOpen = false;
@@ -458,7 +596,102 @@ async function createDatabaseSnapshot(outputPath) {
   if (failure) {
     throw failure;
   }
+  if (diagnosticStderrPath) {
+    if (!pgDumpResult) {
+      throw new BackupStageFailure("pg_dump", "PG_DUMP_DIAGNOSTIC_MISSING");
+    }
+    return pgDumpResult;
+  }
   return objectRows;
+}
+
+/**
+ * @param {{ outputPath: string, stderrPath: string, statusPath: string }} paths
+ * @returns {Promise<PgDumpDiagnosticResult & { diagnosticFailed: boolean }>}
+ */
+async function createPgDumpDiagnostic({
+  outputPath,
+  stderrPath,
+  statusPath,
+}) {
+  if (!config.databaseDirectUrl) {
+    throw new BackupStageFailure(
+      "backup_setup",
+      "DIRECT_DATABASE_URL_REQUIRED",
+    );
+  }
+  if (!config.expectedNeonBranchId) {
+    throw new BackupStageFailure(
+      "backup_setup",
+      "EXPECTED_BRANCH_ID_REQUIRED",
+    );
+  }
+  if (!config.dbPassword) {
+    throw new BackupStageFailure(
+      "backup_setup",
+      "BACKUP_PASSWORD_REQUIRED",
+    );
+  }
+  if (config.dbName !== "neondb") {
+    throw new BackupStageFailure(
+      "database_target_check",
+      "DATABASE_NAME_MISMATCH",
+    );
+  }
+
+  let directDatabaseName;
+  try {
+    directDatabaseName = decodeURIComponent(
+      new URL(config.databaseDirectUrl).pathname.slice(1),
+    );
+  } catch {
+    throw new BackupStageFailure(
+      "database_target_check",
+      "DATABASE_URL_INVALID",
+    );
+  }
+  if (directDatabaseName !== "neondb") {
+    throw new BackupStageFailure(
+      "database_target_check",
+      "DATABASE_NAME_MISMATCH",
+    );
+  }
+
+  const diagnosticDirectory = path.dirname(outputPath);
+  if (
+    path.dirname(stderrPath) !== diagnosticDirectory ||
+    path.dirname(statusPath) !== diagnosticDirectory
+  ) {
+    throw new BackupStageFailure(
+      "backup_setup",
+      "DIAGNOSTIC_PATH_MISMATCH",
+    );
+  }
+  fs.mkdirSync(diagnosticDirectory, { recursive: true, mode: 0o700 });
+  fs.chmodSync(diagnosticDirectory, 0o700);
+
+  const result = await createDatabaseSnapshot(outputPath, stderrPath);
+  if (Array.isArray(result)) {
+    throw new BackupStageFailure("pg_dump", "PG_DUMP_DIAGNOSTIC_MISSING");
+  }
+  const diagnosticFailed =
+    result.pgDumpExitCode !== 0 ||
+    result.pgDumpSignal !== null ||
+    result.spawnErrorCode !== null ||
+    result.gzipErrorCode !== null ||
+    result.outputWriteErrorCode !== null ||
+    result.outputPipelineErrorCode !== null ||
+    result.stderrCaptureErrorCode !== null;
+  const status = { ...result, diagnosticFailed };
+  fs.writeFileSync(statusPath, JSON.stringify(status), {
+    encoding: "utf8",
+    flag: "wx",
+    mode: 0o600,
+  });
+  console.log(
+    `PG_DUMP_DIAGNOSTIC pg_dump_exit=${result.pgDumpExitCode === null ? "null" : result.pgDumpExitCode} pg_dump_signal=${result.pgDumpSignal || "none"} spawn_error=${result.spawnErrorCode || "none"} gzip_error=${result.gzipErrorCode || "none"} output_write_error=${result.outputWriteErrorCode || "none"} output_pipeline_error=${result.outputPipelineErrorCode || "none"} stderr_capture_error=${result.stderrCaptureErrorCode || "none"}`,
+  );
+  return status;
 }
 
 async function runTar(outputPath, objects) {
@@ -751,32 +984,59 @@ function listBackups() {
   }
 }
 
-module.exports = { createBackup, cleanupOldBackups, listBackups };
+module.exports = {
+  createBackup,
+  createPgDumpDiagnostic,
+  cleanupOldBackups,
+  listBackups,
+};
 
 if (require.main === module) {
-  const onlineSnapshot = process.argv[3] === "--online-snapshot";
-  const writePauseConfirmed =
-    process.argv[3] === "--confirm-write-pause";
-  if (
-    process.argv[2] !== "--once" ||
-    process.argv.length !== 4 ||
-    (!onlineSnapshot && !writePauseConfirmed)
-  ) {
-    console.error(
-      "Run with --once --online-snapshot or --once --confirm-write-pause after stopping app and cron services.",
-    );
-    process.exitCode = 1;
+  if (process.argv[2] === "--capture-diagnostic" && process.argv.length === 3) {
+    const diagnosticDirectory =
+      process.env.PG_DUMP_DIAGNOSTIC_DIR || "/diagnostic";
+    createPgDumpDiagnostic({
+      outputPath: path.join(diagnosticDirectory, "database.sql.gz"),
+      stderrPath: path.join(diagnosticDirectory, "pg_dump.stderr"),
+      statusPath: path.join(diagnosticDirectory, "status.json"),
+    }).catch((error) => {
+      const failure = asBackupStageFailure(
+        "backup_setup",
+        error,
+        "PG_DUMP_DIAGNOSTIC_FAILED",
+      );
+      console.error(
+        `PG_DUMP_DIAGNOSTIC failed stage=${failure.stage} code=${failure.safeCode}.`,
+      );
+      process.exitCode = 1;
+    });
   } else {
-    createBackup({ writePauseConfirmed, onlineSnapshot })
-      .then((manifest) => console.log(`Created backup set ${manifest.backupId}`))
-      .catch((error) => {
-        const failure = asBackupStageFailure(
-          "backup_setup",
-          error,
-          "BACKUP_FAILED",
-        );
-        console.error(`Backup failed ${failure.message}.`);
-        process.exitCode = 1;
-      });
+    const onlineSnapshot = process.argv[3] === "--online-snapshot";
+    const writePauseConfirmed =
+      process.argv[3] === "--confirm-write-pause";
+    if (
+      process.argv[2] !== "--once" ||
+      process.argv.length !== 4 ||
+      (!onlineSnapshot && !writePauseConfirmed)
+    ) {
+      console.error(
+        "Run with --once --online-snapshot or --once --confirm-write-pause after stopping app and cron services.",
+      );
+      process.exitCode = 1;
+    } else {
+      createBackup({ writePauseConfirmed, onlineSnapshot })
+        .then((manifest) =>
+          console.log(`Created backup set ${manifest.backupId}`),
+        )
+        .catch((error) => {
+          const failure = asBackupStageFailure(
+            "backup_setup",
+            error,
+            "BACKUP_FAILED",
+          );
+          console.error(`Backup failed ${failure.message}.`);
+          process.exitCode = 1;
+        });
+    }
   }
 }
