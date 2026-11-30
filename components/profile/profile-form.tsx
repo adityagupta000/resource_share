@@ -107,7 +107,17 @@ export function ProfileForm({ profile, email, userId }: ProfileFormProps) {
         }
         throw new Error(result.error || "Failed to upload profile picture")
       }
-      setProfilePictureAssetId(result.data.assetId)
+      const assetId = result?.data?.assetId
+      if (
+        typeof assetId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          assetId,
+        )
+      ) {
+        throw new Error("The upload did not return a valid picture reference.")
+      }
+      setPictureError(null)
+      setProfilePictureAssetId(assetId)
       toast.info("Picture uploaded. Save changes to add it to your profile.")
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to upload profile picture")
@@ -118,6 +128,19 @@ export function ProfileForm({ profile, email, userId }: ProfileFormProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isUploadingPicture) {
+      const message = "Wait for the picture upload to finish before saving."
+      setPictureError(message)
+      toast.error(message)
+      return
+    }
+    if (selectedPicture && !profilePictureAssetId) {
+      const message = 'Upload the selected picture before saving profile changes.'
+      setPictureError(message)
+      toast.error(message)
+      return
+    }
+
     setIsLoading(true)
     setFieldErrors({})
 
@@ -213,6 +236,7 @@ export function ProfileForm({ profile, email, userId }: ProfileFormProps) {
               id="profile-picture"
               type="file"
               accept={IMAGE_UPLOAD_ACCEPT}
+              disabled={isUploadingPicture || isLoading}
               onChange={handlePictureSelection}
               aria-invalid={Boolean(pictureError)}
               aria-describedby={
@@ -227,7 +251,7 @@ export function ProfileForm({ profile, email, userId }: ProfileFormProps) {
               type="button"
               variant="outline"
               onClick={handlePictureUpload}
-              disabled={!selectedPicture || isUploadingPicture}
+              disabled={!selectedPicture || isUploadingPicture || isLoading}
             >
               {isUploadingPicture ? "Uploading..." : "Upload picture"}
             </Button>
@@ -307,7 +331,11 @@ export function ProfileForm({ profile, email, userId }: ProfileFormProps) {
           <Button type="button" variant="outline" className="flex-1" onClick={() => { resetDraft(); setFieldErrors({}); setPictureError(null); }}>
             Reset
           </Button>
-          <Button type="submit" className="flex-1" disabled={isLoading}>
+          <Button
+            type="submit"
+            className="flex-1"
+            disabled={isLoading || isUploadingPicture}
+          >
             {isLoading ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
