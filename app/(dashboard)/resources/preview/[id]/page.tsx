@@ -16,8 +16,8 @@ export default async function ResourcePreviewPage({
       p.id as profile_id,
       p.name as profile_name,
       p.profile_picture,
-      p.semester,
-      p.branch
+      p.semester as profile_semester,
+      p.branch as profile_branch
     FROM resources r
     LEFT JOIN profiles p ON r.uploaded_by = p.id
     WHERE r.id = $1`,
@@ -43,8 +43,8 @@ export default async function ResourcePreviewPage({
       p.id as profile_id,
       p.name as profile_name,
       p.profile_picture,
-      p.semester,
-      p.branch
+      p.semester as profile_semester,
+      p.branch as profile_branch
     FROM resources r
     LEFT JOIN profiles p ON r.uploaded_by = p.id
     WHERE r.id = $1`,
