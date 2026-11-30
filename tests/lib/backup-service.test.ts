@@ -206,6 +206,46 @@ describe("paired private-file backups", () => {
     );
   });
 
+  it("reports database connection failures using only a safe code", async () => {
+    const connectionError = Object.assign(
+      new Error("postgres://private-user:private-password@private-host"),
+      { code: "28P01" },
+    );
+    pgMock.Client.mockImplementation(() => ({
+      connect: jest.fn().mockRejectedValue(connectionError),
+      end: jest.fn().mockResolvedValue(undefined),
+      query: databaseQuery,
+    }));
+
+    await expect(
+      service.createBackup({ writePauseConfirmed: true }),
+    ).rejects.toMatchObject({
+      stage: "database_connection",
+      safeCode: "28P01",
+      message: "stage=database_connection code=28P01",
+    });
+  });
+
+  it("reports snapshot export failures without logging the database error", async () => {
+    databaseQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes("pg_export_snapshot")) {
+        throw Object.assign(
+          new Error("private connection details"),
+          { code: "42501" },
+        );
+      }
+      return { rows: [] };
+    });
+
+    await expect(
+      service.createBackup({ writePauseConfirmed: true }),
+    ).rejects.toMatchObject({
+      stage: "snapshot_export",
+      safeCode: "42501",
+      message: "stage=snapshot_export code=42501",
+    });
+  });
+
   it("removes both partial archives when either side of the pair fails", async () => {
     childProcess.execFile.mockImplementation(
       (
@@ -273,7 +313,11 @@ describe("paired private-file backups", () => {
 
     await expect(
       service.createBackup({ writePauseConfirmed: true }),
-    ).rejects.toThrow(/pg_dump failed/);
+    ).rejects.toMatchObject({
+      stage: "pg_dump",
+      safeCode: "PG_DUMP_EXIT_1",
+      message: "stage=pg_dump code=PG_DUMP_EXIT_1",
+    });
     await expect(readdir(backupDir)).resolves.toEqual(
       expect.arrayContaining([
         goodSet.database.filename,
@@ -284,7 +328,10 @@ describe("paired private-file backups", () => {
   });
 
   it("requires an explicit write-pause confirmation", async () => {
-    await expect(service.createBackup()).rejects.toThrow(/online snapshot/i);
+    await expect(service.createBackup()).rejects.toMatchObject({
+      stage: "backup_setup",
+      safeCode: "BACKUP_MODE_NOT_CONFIRMED",
+    });
     await expect(readdir(backupDir)).resolves.toEqual([]);
   });
 
@@ -307,9 +354,12 @@ describe("paired private-file backups", () => {
     }));
     service = require("../../scripts/backup-service");
 
-    await expect(service.createBackup({ onlineSnapshot: true })).rejects.toThrow(
-      "Connected Neon branch does not match the configured target.",
-    );
+    await expect(
+      service.createBackup({ onlineSnapshot: true }),
+    ).rejects.toMatchObject({
+      stage: "database_target_check",
+      safeCode: "NEON_BRANCH_MISMATCH",
+    });
     expect(databaseQuery).not.toHaveBeenCalledWith(
       expect.stringContaining("pg_export_snapshot"),
     );

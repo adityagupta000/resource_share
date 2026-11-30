@@ -17,6 +17,132 @@ const {
   validateStorageKey,
 } = require("./private-object-storage");
 
+const SAFE_BACKUP_STAGES = new Set([
+  "backup_setup",
+  "database_connection",
+  "database_target_check",
+  "database_snapshot",
+  "snapshot_export",
+  "snapshot_inventory",
+  "pg_dump",
+  "object_inventory",
+  "s3_object_read",
+  "checksum_verification",
+  "uploads_archive",
+  "manifest_write",
+  "local_retention",
+]);
+const SAFE_DIAGNOSTIC_CODE = /^[A-Za-z0-9_.-]{1,64}$/;
+const SAFE_PROVIDER_CODES = new Set([
+  "AccessDenied",
+  "BadRequest",
+  "ExpiredToken",
+  "Forbidden",
+  "InternalError",
+  "InvalidAccessKeyId",
+  "InvalidRequest",
+  "NoSuchBucket",
+  "NoSuchKey",
+  "NotFound",
+  "RequestTimeout",
+  "ServiceUnavailable",
+  "SignatureDoesNotMatch",
+  "SlowDown",
+  "Throttling",
+  "TooManyRequests",
+  "Unauthorized",
+]);
+
+class BackupStageFailure extends Error {
+  constructor(stage, safeCode, httpStatus, additionalCodes = []) {
+    const safeStage = SAFE_BACKUP_STAGES.has(stage) ? stage : "backup_setup";
+    const safeDiagnosticCode =
+      typeof safeCode === "string" && SAFE_DIAGNOSTIC_CODE.test(safeCode)
+        ? safeCode
+        : "UNKNOWN";
+    const safeAdditionalCodes = Array.isArray(additionalCodes)
+      ? additionalCodes.filter(
+          (code) =>
+            typeof code === "string" && SAFE_DIAGNOSTIC_CODE.test(code),
+        )
+      : [];
+    const safeStatus =
+      Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599
+        ? httpStatus
+        : undefined;
+    super(
+      `stage=${safeStage} code=${safeDiagnosticCode}${
+        safeStatus ? ` http_status=${safeStatus}` : ""
+      }${
+        safeAdditionalCodes.length
+          ? ` additional_codes=${safeAdditionalCodes.join(",")}`
+          : ""
+      }`,
+    );
+    this.name = "BackupStageFailure";
+    this.stage = safeStage;
+    this.safeCode = safeDiagnosticCode;
+    this.httpStatus = safeStatus;
+    this.additionalCodes = safeAdditionalCodes;
+  }
+}
+
+function getSafeErrorCode(error, fallbackCode) {
+  if (!error || typeof error !== "object") {
+    return fallbackCode;
+  }
+
+  const record = error;
+  for (const candidate of [record.code, record.Code]) {
+    if (
+      typeof candidate === "string" &&
+      (/^[0-9A-Z]{5}$/.test(candidate) ||
+        /^E[A-Z][A-Z0-9_]{1,31}$/.test(candidate) ||
+        /^ERR_[A-Z0-9_]{1,32}$/.test(candidate) ||
+        SAFE_PROVIDER_CODES.has(candidate))
+    ) {
+      return candidate;
+    }
+  }
+  if (typeof record.name === "string" && SAFE_PROVIDER_CODES.has(record.name)) {
+    return record.name;
+  }
+  return fallbackCode;
+}
+
+function getSafeHttpStatus(error) {
+  if (!error || typeof error !== "object") {
+    return undefined;
+  }
+  const status = error.$metadata?.httpStatusCode;
+  return Number.isInteger(status) && status >= 100 && status <= 599
+    ? status
+    : undefined;
+}
+
+function asBackupStageFailure(stage, error, fallbackCode) {
+  if (error instanceof BackupStageFailure) {
+    return error;
+  }
+  return new BackupStageFailure(
+    stage,
+    getSafeErrorCode(error, fallbackCode),
+    getSafeHttpStatus(error),
+  );
+}
+
+function addSafeFailureCode(failure, error, fallbackCode) {
+  return new BackupStageFailure(
+    failure.stage,
+    failure.safeCode,
+    failure.httpStatus,
+    [
+      ...failure.additionalCodes,
+      getSafeErrorCode(error, fallbackCode),
+    ],
+  );
+}
+
 const privateStorageEnvironment =
   process.env.UPLOAD_STORAGE_BACKEND === "s3"
     ? {
@@ -99,14 +225,23 @@ async function runPgDumpWithSnapshot(outputPath, snapshotId) {
     child.stderr.resume();
   }
   const exit = new Promise((resolve, reject) => {
-    child.once("error", reject);
+    child.once("error", (error) => {
+      reject(
+        asBackupStageFailure("pg_dump", error, "PG_DUMP_SPAWN_FAILED"),
+      );
+    });
     child.once("close", (code, signal) => {
       if (code === 0) {
         resolve();
       } else {
         reject(
-          new Error(
-            `pg_dump failed (exit ${code === null ? "null" : code}, signal ${signal || "none"}).`,
+          new BackupStageFailure(
+            "pg_dump",
+            Number.isInteger(code)
+              ? `PG_DUMP_EXIT_${code}`
+              : signal === "SIGTERM"
+                ? "PG_DUMP_SIGTERM"
+                : "PG_DUMP_EXIT_UNKNOWN",
           ),
         );
       }
@@ -121,7 +256,7 @@ async function runPgDumpWithSnapshot(outputPath, snapshotId) {
   } catch (error) {
     child.kill("SIGTERM");
     await exit.catch(() => undefined);
-    throw error;
+    throw asBackupStageFailure("pg_dump", error, "PG_DUMP_FAILED");
   }
 }
 
@@ -150,63 +285,80 @@ function getSnapshotDatabaseConfig() {
 }
 
 async function createDatabaseSnapshot(outputPath) {
-  const client = new Client(getSnapshotDatabaseConfig());
+  let client;
   let transactionOpen = false;
   let objectRows;
   let failure;
+  let stage = "database_connection";
 
   try {
+    client = new Client(getSnapshotDatabaseConfig());
     await client.connect();
+    stage = "database_target_check";
     if (config.expectedNeonBranchId) {
       const branchResult = await client.query(
         "SELECT current_setting('neon.branch_id', true) AS branch_id",
       );
       if (branchResult.rows?.[0]?.branch_id !== config.expectedNeonBranchId) {
-        throw new Error(
-          "Connected Neon branch does not match the configured target.",
+        throw new BackupStageFailure(
+          "database_target_check",
+          "NEON_BRANCH_MISMATCH",
         );
       }
     }
+    stage = "database_snapshot";
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
     transactionOpen = true;
+    stage = "snapshot_export";
     const snapshotResult = await client.query(
       "SELECT pg_export_snapshot() AS snapshot_id",
     );
+    stage = "snapshot_inventory";
     const objectResult = await client.query(
       `SELECT storage_key, sha256, size_bytes::text AS size_bytes
        FROM public.file_assets
        ORDER BY storage_key`,
     );
     objectRows = objectResult.rows;
+    stage = "pg_dump";
     await runPgDumpWithSnapshot(
       outputPath,
       snapshotResult.rows[0].snapshot_id,
     );
+    stage = "database_snapshot";
     await client.query("COMMIT");
     transactionOpen = false;
   } catch (error) {
-    if (transactionOpen) {
+    failure = asBackupStageFailure(stage, error, "DATABASE_SNAPSHOT_FAILED");
+    if (client && transactionOpen) {
       try {
         await client.query("ROLLBACK");
       } catch (rollbackError) {
-        failure = new AggregateError(
-          [error, rollbackError],
-          "Database snapshot failed and could not be rolled back.",
+        failure = addSafeFailureCode(
+          failure,
+          rollbackError,
+          "DATABASE_ROLLBACK_FAILED",
         );
       }
     }
-    failure = failure || error;
   }
 
-  try {
-    await client.end();
-  } catch (closeError) {
-    failure = failure
-      ? new AggregateError(
-          [failure, closeError],
-          "Database snapshot and connection close both failed.",
-        )
-      : closeError;
+  if (client) {
+    try {
+      await client.end();
+    } catch (error) {
+      failure = failure
+          ? addSafeFailureCode(
+              failure,
+              error,
+              "DATABASE_CONNECTION_CLOSE_FAILED",
+            )
+          : asBackupStageFailure(
+              "database_connection",
+              error,
+              "DATABASE_CONNECTION_CLOSE_FAILED",
+            );
+    }
   }
 
   if (failure) {
@@ -234,30 +386,60 @@ async function runTar(outputPath, objects) {
 
       const objectManifest = [];
       for (const object of objects) {
-        const key = validateStorageKey(object.storage_key);
+        let key;
+        try {
+          key = validateStorageKey(object.storage_key);
+        } catch (error) {
+          throw asBackupStageFailure(
+            "object_inventory",
+            error,
+            "INVALID_STORAGE_KEY",
+          );
+        }
         const target = path.join(sourceDir, ...key.split("/"));
         await fs.promises.mkdir(path.dirname(target), { recursive: true });
 
         if (config.privateStorage.backend === "s3") {
-          await downloadPrivateObjectToFile(
-            key,
-            target,
-            config.privateStorage,
-          );
+          try {
+            await downloadPrivateObjectToFile(
+              key,
+              target,
+              config.privateStorage,
+            );
+          } catch (error) {
+            throw asBackupStageFailure(
+              "s3_object_read",
+              error,
+              "S3_OBJECT_READ_FAILED",
+            );
+          }
         }
 
-        const fileInfo = await fs.promises.stat(target);
-        const sha256 = await hashFile(target);
-        const expectedSha256 = String(object.sha256).trim().toLowerCase();
-        const expectedSize = Number(object.size_bytes);
+        let fileInfo;
+        let sha256;
+        let expectedSha256;
+        let expectedSize;
+        try {
+          fileInfo = await fs.promises.stat(target);
+          sha256 = await hashFile(target);
+          expectedSha256 = String(object.sha256).trim().toLowerCase();
+          expectedSize = Number(object.size_bytes);
+        } catch (error) {
+          throw asBackupStageFailure(
+            "checksum_verification",
+            error,
+            "OBJECT_CHECKSUM_READ_FAILED",
+          );
+        }
         if (
           !/^[a-f0-9]{64}$/.test(expectedSha256) ||
           !Number.isSafeInteger(expectedSize) ||
           fileInfo.size !== expectedSize ||
           sha256 !== expectedSha256
         ) {
-          throw new Error(
-            "A private object changed or failed verification during backup.",
+          throw new BackupStageFailure(
+            "checksum_verification",
+            "OBJECT_CHECKSUM_MISMATCH",
           );
         }
         objectManifest.push({
@@ -303,6 +485,12 @@ async function runTar(outputPath, objects) {
         );
       });
       return objectManifest;
+    } catch (error) {
+      throw asBackupStageFailure(
+        "uploads_archive",
+        error,
+        "UPLOAD_ARCHIVE_FAILED",
+      );
     } finally {
       await fs.promises.rm(listPath, { force: true });
       if (temporaryDir) {
@@ -346,8 +534,10 @@ function readCompleteBackupSets() {
             files: [expectedDatabase, expectedUploads, manifestName],
           },
         ];
-      } catch (error) {
-        console.warn(`Skipping incomplete backup manifest ${manifestName}: ${error.message}`);
+      } catch {
+        console.warn(
+          "Backup warning stage=local_retention code=INCOMPLETE_MANIFEST_SKIPPED",
+        );
         return [];
       }
     });
@@ -374,23 +564,28 @@ async function createBackup({
   onlineSnapshot = false,
 } = {}) {
   if (!writePauseConfirmed && !onlineSnapshot) {
-    throw new Error(
-      "Use an online snapshot or stop app and cron services before creating a paired backup.",
+    throw new BackupStageFailure(
+      "backup_setup",
+      "BACKUP_MODE_NOT_CONFIRMED",
     );
   }
   if (onlineSnapshot && !config.databaseDirectUrl) {
-    throw new Error(
-      "DATABASE_DIRECT_URL is required for an online paired backup.",
-    );
+    throw new BackupStageFailure("backup_setup", "DIRECT_DATABASE_URL_REQUIRED");
   }
   if (config.databaseDirectUrl && !config.expectedNeonBranchId) {
-    throw new Error(
-      "EXPECTED_NEON_BRANCH_ID is required for a hosted backup.",
-    );
+    throw new BackupStageFailure("backup_setup", "EXPECTED_BRANCH_ID_REQUIRED");
   }
 
-  fs.mkdirSync(config.backupDir, { recursive: true });
-  assertConfig();
+  try {
+    fs.mkdirSync(config.backupDir, { recursive: true });
+    assertConfig();
+  } catch (error) {
+    throw asBackupStageFailure(
+      "backup_setup",
+      error,
+      "BACKUP_CONFIGURATION_FAILED",
+    );
+  }
 
   const backupId = `backup_${new Date().toISOString().replace(/[:.]/g, "-")}_${crypto.randomUUID()}`;
   const databaseFilename = `${backupId}.sql.gz`;
@@ -405,11 +600,14 @@ async function createBackup({
     `${manifestPath}.partial`,
   ];
   let published = false;
+  let stage = "database_snapshot";
 
   try {
     const objects = await createDatabaseSnapshot(partialPaths[0]);
+    stage = "uploads_archive";
     const objectManifest = await runTar(partialPaths[1], objects);
 
+    stage = "manifest_write";
     const manifest = {
       backupId,
       database: {
@@ -433,6 +631,7 @@ async function createBackup({
     fs.renameSync(partialPaths[2], manifestPath);
     published = true;
 
+    stage = "local_retention";
     cleanupOldBackups();
     return manifest;
   } catch (error) {
@@ -444,7 +643,7 @@ async function createBackup({
         fs.rmSync(finalPath, { force: true });
       }
     }
-    throw error;
+    throw asBackupStageFailure(stage, error, "BACKUP_OPERATION_FAILED");
   }
 }
 
@@ -476,8 +675,13 @@ if (require.main === module) {
   } else {
     createBackup({ writePauseConfirmed, onlineSnapshot })
       .then((manifest) => console.log(`Created backup set ${manifest.backupId}`))
-      .catch(() => {
-        console.error("Backup failed; details withheld from the job log.");
+      .catch((error) => {
+        const failure = asBackupStageFailure(
+          "backup_setup",
+          error,
+          "BACKUP_FAILED",
+        );
+        console.error(`Backup failed ${failure.message}.`);
         process.exitCode = 1;
       });
   }

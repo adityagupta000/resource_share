@@ -32,6 +32,7 @@ describe("paired S3 object backups", () => {
     execFile: jest.Mock;
     spawn: jest.Mock;
   };
+  let databaseQuery: jest.Mock;
   let pgMock: { Client: jest.Mock };
   let storageMock: {
     downloadPrivateObjectToFile: jest.Mock;
@@ -86,7 +87,7 @@ describe("paired S3 object backups", () => {
       },
     );
 
-    const databaseQuery = jest.fn(async (sql: string) => {
+    databaseQuery = jest.fn(async (sql: string) => {
       if (sql.includes("pg_export_snapshot")) {
         return { rows: [{ snapshot_id: "00000001-00000001-1" }] };
       }
@@ -156,8 +157,15 @@ describe("paired S3 object backups", () => {
     const downloadedKeys = storageMock.downloadPrivateObjectToFile.mock.calls.map(
       ([key]) => key,
     );
+    const inventoryQuery = databaseQuery.mock.calls.find(([sql]) =>
+      sql.includes("FROM public.file_assets"),
+    )?.[0] as string | undefined;
 
     expect(downloadedKeys).toEqual(objects.map((object) => object.storage_key));
+    expect(inventoryQuery).toMatch(
+      /FROM public\.file_assets\s+ORDER BY storage_key/,
+    );
+    expect(inventoryQuery).not.toMatch(/WHERE/i);
     expect(manifest.objects).toEqual(
       objects.map((object) => ({
         storageKey: object.storage_key,
@@ -173,5 +181,61 @@ describe("paired S3 object backups", () => {
         )
         .digest("hex"),
     );
+  });
+
+  it("reports S3 object-read failures using only an approved code and HTTP status", async () => {
+    const providerError = Object.assign(
+      new Error("private bucket path and credentials"),
+      {
+        name: "AccessDenied",
+        $metadata: { httpStatusCode: 403 },
+      },
+    );
+    storageMock.downloadPrivateObjectToFile.mockRejectedValue(providerError);
+
+    await expect(
+      service.createBackup({ writePauseConfirmed: true }),
+    ).rejects.toMatchObject({
+      stage: "s3_object_read",
+      safeCode: "AccessDenied",
+      httpStatus: 403,
+      message: "stage=s3_object_read code=AccessDenied http_status=403",
+    });
+  });
+
+  it("does not copy arbitrary provider codes or messages into diagnostics", async () => {
+    const unsafeError = Object.assign(
+      new Error("private endpoint and access credential"),
+      {
+        code: "private-access-credential",
+        $metadata: { httpStatusCode: 403 },
+      },
+    );
+    storageMock.downloadPrivateObjectToFile.mockRejectedValue(unsafeError);
+
+    await expect(
+      service.createBackup({ writePauseConfirmed: true }),
+    ).rejects.toMatchObject({
+      stage: "s3_object_read",
+      safeCode: "S3_OBJECT_READ_FAILED",
+      httpStatus: 403,
+      message: "stage=s3_object_read code=S3_OBJECT_READ_FAILED http_status=403",
+    });
+  });
+
+  it("reports object checksum mismatches without including the storage key", async () => {
+    storageMock.downloadPrivateObjectToFile.mockImplementation(
+      async (_key: string, destination: string) => {
+        await writeFile(destination, "tampered synthetic bytes");
+      },
+    );
+
+    await expect(
+      service.createBackup({ writePauseConfirmed: true }),
+    ).rejects.toMatchObject({
+      stage: "checksum_verification",
+      safeCode: "OBJECT_CHECKSUM_MISMATCH",
+      message: "stage=checksum_verification code=OBJECT_CHECKSUM_MISMATCH",
+    });
   });
 });
