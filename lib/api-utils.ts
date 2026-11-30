@@ -38,7 +38,7 @@ export async function withAuth<T>(
 }
 export function internalServerErrorResponse(
   code: string,
-  error?: unknown,
+  _error?: unknown,
 ): NextResponse {
   const requestId = crypto.randomUUID();
   logger.error(code, new Error("Internal error"), {

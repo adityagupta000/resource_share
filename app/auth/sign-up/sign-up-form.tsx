@@ -92,14 +92,14 @@ export function SignUpForm() {
         }));
       } else {
         setFieldErrors((prev) => {
-          const { password, ...rest } = prev;
+          const { password: _password, ...rest } = prev;
           return rest;
         });
       }
     } else {
       setPasswordStrength(null);
       setFieldErrors((prev) => {
-        const { password, ...rest } = prev;
+        const { password: _password, ...rest } = prev;
         return rest;
       });
     }
@@ -115,13 +115,13 @@ export function SignUpForm() {
         }));
       } else {
         setFieldErrors((prev) => {
-          const { repeatPassword, ...rest } = prev;
+          const { repeatPassword: _repeatPassword, ...rest } = prev;
           return rest;
         });
       }
     } else {
       setFieldErrors((prev) => {
-        const { repeatPassword, ...rest } = prev;
+        const { repeatPassword: _repeatPassword, ...rest } = prev;
         return rest;
       });
     }

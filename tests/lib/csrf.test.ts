@@ -6,7 +6,6 @@
 import {
   getCSRFTokenFromCookie,
   fetchWithCSRF,
-  useCSRFFetch,
   CSRF_CONFIG,
 } from "@/lib/csrf";
 

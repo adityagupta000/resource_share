@@ -8,16 +8,13 @@ import {
   validateCategory,
   sanitizeInteger,
   RESOURCE_CATEGORIES,
-  ASSIGNMENT_PRIORITIES,
-  LOST_ITEM_STATUSES,
+  ASSIGNMENT_STATUSES,
 } from "@/lib/sanitize";
 import {
   createResourceSchema,
   createAssignmentSchema,
-  createFeedbackSchema,
   createLostItemSchema,
   createClaimSchema,
-  createRatingSchema,
   signUpSchema,
   validateData,
   safeValidate,
@@ -27,7 +24,7 @@ import {
   validateFileSize,
   generateSafeFilePath,
 } from "@/lib/file-validation";
-import { AuthorizationError, validateUUID } from "@/lib/authorization";
+import { validateUUID } from "@/lib/authorization";
 import { RateLimiter } from "@/lib/rate-limit";
 
 // ============================================
@@ -150,7 +147,7 @@ describe("Integration: Search & Filter Flow", () => {
 // Assignment Lifecycle Flow
 // ============================================
 describe("Integration: Assignment Lifecycle", () => {
-  it("should validate creation → track status transitions", () => {
+  it("should validate assignment creation and status values", () => {
     // Create assignment
     const assignment = validateData(createAssignmentSchema, {
       title: "Lab Assignment 5",
@@ -171,7 +168,8 @@ describe("Integration: Assignment Lifecycle", () => {
     ];
 
     for (const transition of validTransitions) {
-      expect([...ASSIGNMENT_PRIORITIES].length).toBeGreaterThan(0);
+      expect(ASSIGNMENT_STATUSES).toContain(transition.from);
+      expect(ASSIGNMENT_STATUSES).toContain(transition.to);
     }
   });
 });

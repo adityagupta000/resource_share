@@ -299,7 +299,7 @@ export async function signIn(
       `SELECT * FROM auth.users WHERE LOWER(email) = $1`,
       [email]
     );
-  } catch (error) {
+  } catch {
     console.error("Authentication database lookup failed");
     throw new AuthenticationDatabaseError();
   }
@@ -339,7 +339,8 @@ export async function signIn(
   );
 
   // Remove encrypted_password from user object
-  const { encrypted_password, ...userWithoutPassword } = user;
+  const { encrypted_password: _encryptedPassword, ...userWithoutPassword } =
+    user;
 
   return {
     user: userWithoutPassword as User,
