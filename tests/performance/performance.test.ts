@@ -2,28 +2,24 @@
  * Performance & Load Tests
  * Tests for response time, throughput, memory, and concurrent access patterns
  */
-import { RateLimiter, getRequestIdentifier } from "@/lib/rate-limit";
+import { RateLimiter } from "@/lib/rate-limit";
 import {
   escapeLikePattern,
   sanitizeSearchQuery,
   sanitizeFileName,
   validateCategory,
   sanitizeInteger,
-  validateEnum,
 } from "@/lib/sanitize";
 import {
   validateFileType,
   validateFileSize,
   verifyFileSignature,
-  scanForMaliciousContent,
   generateSafeFilePath,
 } from "@/lib/file-validation";
 import {
   createResourceSchema,
   createAssignmentSchema,
-  createClaimSchema,
   signUpSchema,
-  validateData,
   safeValidate,
 } from "@/lib/validation";
 import { validateUUID } from "@/lib/authorization";

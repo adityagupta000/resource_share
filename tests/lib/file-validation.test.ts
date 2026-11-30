@@ -350,6 +350,7 @@ describe("generateSafeFilePath", () => {
     // Paths should be unique (different timestamps/random suffixes)
     // They may be the same if called instantly, so just check format
     expect(result1).toMatch(/^resources\/user-123\/\d+-[a-z0-9]+\.pdf$/);
+    expect(result2).toMatch(/^resources\/user-123\/\d+-[a-z0-9]+\.pdf$/);
   });
 
   it("should prevent path traversal in file names", () => {

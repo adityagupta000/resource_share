@@ -76,7 +76,7 @@ export function RecentActivity({
           </div>
         ) : (
           <div className="space-y-3">
-            {activities.map((activity, index) => (
+            {activities.map((activity) => (
               <div
                 key={activity.id}
                 className="group flex items-start gap-4 rounded-lg border border-border/50 bg-background/50 p-4 hover:bg-background/80 transition-all duration-300 hover:border-primary/50"

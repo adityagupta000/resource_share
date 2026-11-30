@@ -10,7 +10,6 @@ import {
 } from "@/lib/sanitize";
 import {
   AuthorizationError,
-  ResourceNotFoundError,
   validateUUID,
 } from "@/lib/authorization";
 import {

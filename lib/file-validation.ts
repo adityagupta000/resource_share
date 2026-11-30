@@ -277,7 +277,7 @@ export async function validateUploadedFile(
       if (!signatureValidation.valid) {
         return signatureValidation;
       }
-    } catch (error) {
+    } catch {
       return {
         valid: false,
         error: "Failed to verify file signature",
@@ -315,13 +315,6 @@ export function generateSafeFilePath(
   const extension = originalFileName
     .toLowerCase()
     .slice(originalFileName.lastIndexOf("."));
-
-  // Sanitize file name (remove path traversal attempts)
-  const safeName = originalFileName
-    .replace(/[^a-zA-Z0-9._-]/g, "_")
-    .replace(/\.{2,}/g, ".")
-    .replace(/^\.+/, "")
-    .slice(0, 100);
 
   return `${prefix}/${userId}/${timestamp}-${randomSuffix}${extension}`;
 }

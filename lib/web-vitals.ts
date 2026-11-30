@@ -54,7 +54,7 @@ export function initializeWebVitals() {
           type: "largest-contentful-paint",
           buffered: true,
         });
-      } catch (e) {
+      } catch {
         console.log("LCP not supported");
       }
     }
@@ -82,7 +82,7 @@ export function initializeWebVitals() {
           });
         });
         inpObserver.observe({ type: "first-input", buffered: true });
-      } catch (e) {
+      } catch {
         console.log("INP not supported");
       }
     }

@@ -103,7 +103,7 @@ export const mockSupabaseClient = {
     getUser: jest.fn(),
     signOut: jest.fn(),
   },
-  from: jest.fn((table: string) => ({
+  from: jest.fn(() => ({
     select: jest.fn().mockReturnThis(),
     insert: jest.fn().mockReturnThis(),
     update: jest.fn().mockReturnThis(),
@@ -117,7 +117,7 @@ export const mockSupabaseClient = {
     count: jest.fn().mockReturnThis(),
   })),
   storage: {
-    from: jest.fn((bucket: string) => ({
+    from: jest.fn(() => ({
       upload: jest.fn(),
       download: jest.fn(),
       list: jest.fn(),
