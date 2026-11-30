@@ -92,6 +92,48 @@ describe("private upload database failure cleanup", () => {
     );
   });
 
+  it("logs a sanitized database constraint for inventory failures", async () => {
+    jest.mocked(query).mockRejectedValue(
+      Object.assign(new Error("private database detail"), {
+        code: "23503",
+        constraint: "file_assets_owner_id_fkey",
+        detail: "private row detail",
+      }),
+    );
+    const logError = jest.spyOn(logger, "error").mockImplementation(() => {});
+    const file = new File([Buffer.from("%PDF-1.4 synthetic")], "notes.pdf", {
+      type: "application/pdf",
+    });
+    const formData = new FormData();
+    formData.set("file", file);
+    formData.set("type", "resource");
+
+    try {
+      const response = await POST(
+        new NextRequest("http://localhost/api/upload", {
+          method: "POST",
+          body: formData,
+        }),
+      );
+
+      expect(response.status).toBe(500);
+      expect(logError).toHaveBeenCalledWith(
+        "upload.failed",
+        expect.any(Error),
+        expect.objectContaining({
+          stage: "database_record",
+          errorCode: "23503",
+          databaseConstraint: "file_assets_owner_id_fkey",
+        }),
+      );
+      const serializedLog = JSON.stringify(logError.mock.calls);
+      expect(serializedLog).not.toContain("private database detail");
+      expect(serializedLog).not.toContain("private row detail");
+    } finally {
+      logError.mockRestore();
+    }
+  });
+
   it("returns an inline file error when an image exceeds the shared limit", async () => {
     const file = new File(
       [Buffer.alloc(IMAGE_MAX_BYTES + 1)],

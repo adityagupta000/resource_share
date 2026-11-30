@@ -62,6 +62,7 @@ function getErrorDetails(error: unknown, stage: string) {
 
   const record = error as {
     code?: unknown;
+    constraint?: unknown;
     name?: unknown;
     $metadata?: { httpStatusCode?: unknown };
   };
@@ -76,6 +77,11 @@ function getErrorDetails(error: unknown, stage: string) {
       ? codeCandidate
       : undefined;
   const httpStatusCode = record.$metadata?.httpStatusCode;
+  const databaseConstraint =
+    typeof record.constraint === "string" &&
+    /^[A-Za-z0-9_.-]{1,120}$/.test(record.constraint)
+      ? record.constraint
+      : undefined;
   const isStorageProviderStage =
     stage === "object_write" || stage === "object_cleanup";
 
@@ -83,6 +89,7 @@ function getErrorDetails(error: unknown, stage: string) {
     ...(errorCode
       ? { [isStorageProviderStage ? "providerErrorCode" : "errorCode"]: errorCode }
       : {}),
+    ...(databaseConstraint ? { databaseConstraint } : {}),
     ...(isStorageProviderStage && typeof httpStatusCode === "number"
       ? { providerHttpStatus: httpStatusCode }
       : {}),
