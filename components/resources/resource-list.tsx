@@ -13,6 +13,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import type { Resource } from "@/lib/types";
+import { getUploaderDisplayName } from "@/lib/resources/uploader-label";
 import { formatDistanceToNow } from "date-fns";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -20,6 +21,7 @@ import { useSearchParams } from "next/navigation";
 interface ResourceListProps {
   resources: (Resource & {
     profiles?: { name: string; profile_picture: string | null };
+    profile_name?: string | null;
   })[];
   currentPage: number;
   pageSize: number;
@@ -140,7 +142,10 @@ export function ResourceList({
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <User className="h-3 w-3" />
                   <span className="truncate">
-                    {(resource as any).profile_name || resource.profiles?.name || "Anonymous"}
+                    {getUploaderDisplayName(
+                      resource.uploaded_by,
+                      resource.profile_name || resource.profiles?.name,
+                    )}
                   </span>
                 </div>
                 <div className="flex items-center gap-1 text-xs text-muted-foreground">

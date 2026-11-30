@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ArrowLeft, Download, Star, Eye, Calendar, FileText, Loader2 } from "lucide-react"
 import type { Resource, Rating } from "@/lib/types"
+import { getUploaderDisplayName } from "@/lib/resources/uploader-label"
 import { format } from "date-fns"
 import Link from "next/link"
 import { fetchWithCSRF } from "@/lib/csrf"
@@ -31,6 +32,9 @@ const PDFViewer = dynamic(
 
 interface ResourceDetailProps {
   resource: Resource & {
+    profile_name?: string | null
+    profile_branch?: string | null
+    profile_semester?: number | null
     profiles?: {
       id: string
       name: string
@@ -80,6 +84,18 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
     getFileName().toLowerCase().endsWith(".pdf")
 
   const previewUrl = `/api/resources/${resource.id}/preview`
+  const uploaderName = getUploaderDisplayName(
+    resource.uploaded_by,
+    resource.profile_name || resource.profiles?.name,
+  )
+  const uploaderDetails =
+    resource.uploaded_by === null
+      ? "Past user"
+      : resource.profile_branch || resource.profiles?.branch
+        ? `${resource.profile_branch || resource.profiles?.branch} - Sem ${
+            resource.profile_semester || resource.profiles?.semester || ""
+          }`
+        : "Student"
 
   const handleRatingSubmit = async () => {
     if (!userId || rating === 0) return
@@ -249,14 +265,12 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
               </p>
               <div className="flex items-center gap-3 pt-2 border-t border-border/50">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/20 text-sm font-medium text-primary">
-                  {((resource as any).profile_name || resource.profiles?.name)?.charAt(0).toUpperCase() || "U"}
+                  {uploaderName.charAt(0).toUpperCase()}
                 </div>
                 <div>
-                  <p className="text-sm font-medium">{(resource as any).profile_name || resource.profiles?.name || "Anonymous"}</p>
+                  <p className="text-sm font-medium">{uploaderName}</p>
                   <p className="text-xs text-muted-foreground">
-                    {((resource as any).profile_branch || resource.profiles?.branch) && ((resource as any).profile_semester || resource.profiles?.semester)
-                      ? `${(resource as any).profile_branch || resource.profiles?.branch} - Sem ${(resource as any).profile_semester || resource.profiles?.semester}`
-                      : "Student"}
+                    {uploaderDetails}
                   </p>
                 </div>
               </div>

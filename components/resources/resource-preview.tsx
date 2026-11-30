@@ -16,6 +16,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import type { Resource } from "@/lib/types";
+import { getUploaderDisplayName } from "@/lib/resources/uploader-label";
 import { format } from "date-fns";
 import Link from "next/link";
 import { fetchWithCSRF } from "@/lib/csrf";
@@ -37,6 +38,9 @@ const PDFViewer = dynamic(
 
 interface ResourcePreviewProps {
   resource: Resource & {
+    profile_name?: string | null;
+    profile_branch?: string | null;
+    profile_semester?: number | null;
     profiles?: {
       id: string;
       name: string;
@@ -61,6 +65,10 @@ export function ResourcePreview({
 }: ResourcePreviewProps) {
   const [isDownloading, setIsDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const uploaderName = getUploaderDisplayName(
+    resource.uploaded_by,
+    resource.profile_name || resource.profiles?.name,
+  );
 
   // Safe file name extraction
   const getFileName = (): string => {
@@ -340,15 +348,20 @@ export function ResourcePreview({
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-border/50 bg-background/30 p-4">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/20 text-lg font-bold">
-                {resource.profiles?.name?.charAt(0).toUpperCase() || "U"}
+                {uploaderName.charAt(0).toUpperCase()}
               </div>
               <div>
                 <p className="font-medium">
-                  {resource.profiles?.name || "Anonymous"}
+                  {uploaderName}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {resource.profiles?.branch} - Sem{" "}
-                  {resource.profiles?.semester}
+                  {resource.uploaded_by === null
+                    ? "Past user"
+                    : resource.profile_branch || resource.profiles?.branch
+                      ? `${resource.profile_branch || resource.profiles?.branch} - Sem ${
+                          resource.profile_semester || resource.profiles?.semester || ""
+                        }`
+                      : "Student"}
                 </p>
               </div>
             </div>
