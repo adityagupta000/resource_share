@@ -195,6 +195,39 @@ async function hashFile(filePath) {
   return hash.digest("hex");
 }
 
+function getPgDumpFailureCode(stderr) {
+  const text = Buffer.isBuffer(stderr) ? stderr.toString("utf8") : String(stderr);
+  if (
+    /\b28P01\b|password authentication failed|no password supplied|SASL authentication failed|role .+ does not exist/i.test(
+      text,
+    )
+  ) {
+    return "PG_DUMP_AUTHENTICATION_FAILURE";
+  }
+  if (
+    /\b42501\b|permission denied|must be owner|insufficient privilege|not authorized/i.test(
+      text,
+    )
+  ) {
+    return "PG_DUMP_PERMISSION_DENIED";
+  }
+  if (
+    /invalid snapshot identifier|could not import .{0,80}snapshot|snapshot.{0,100}(invalid|expired|not available|does not exist)/i.test(
+      text,
+    )
+  ) {
+    return "PG_DUMP_SNAPSHOT_FAILURE";
+  }
+  if (
+    /\bSSL\b|\bTLS\b|certificate verify|certificate.{0,80}(invalid|failed|does not match)|root certificate/i.test(
+      text,
+    )
+  ) {
+    return "PG_DUMP_TLS_FAILURE";
+  }
+  return null;
+}
+
 async function runPgDumpWithSnapshot(outputPath, snapshotId) {
   const child = spawn(
     "pg_dump",
@@ -221,8 +254,19 @@ async function runPgDumpWithSnapshot(outputPath, snapshotId) {
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
+  const maxStderrBytes = 64 * 1024;
+  const stderrChunks = [];
+  let stderrBytes = 0;
   if (child.stderr) {
-    child.stderr.resume();
+    child.stderr.on("data", (chunk) => {
+      if (stderrBytes >= maxStderrBytes) {
+        return;
+      }
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      const captured = buffer.subarray(0, maxStderrBytes - stderrBytes);
+      stderrChunks.push(captured);
+      stderrBytes += captured.length;
+    });
   }
   const exit = new Promise((resolve, reject) => {
     child.once("error", (error) => {
@@ -234,14 +278,18 @@ async function runPgDumpWithSnapshot(outputPath, snapshotId) {
       if (code === 0) {
         resolve();
       } else {
+        const stderr = Buffer.concat(stderrChunks, stderrBytes);
+        stderrChunks.length = 0;
+        const diagnosticCode = getPgDumpFailureCode(stderr);
         reject(
           new BackupStageFailure(
             "pg_dump",
-            Number.isInteger(code)
-              ? `PG_DUMP_EXIT_${code}`
-              : signal === "SIGTERM"
-                ? "PG_DUMP_SIGTERM"
-                : "PG_DUMP_EXIT_UNKNOWN",
+            diagnosticCode ||
+              (Number.isInteger(code)
+                ? `PG_DUMP_EXIT_${code}`
+                : signal === "SIGTERM"
+                  ? "PG_DUMP_SIGTERM"
+                  : "PG_DUMP_EXIT_UNKNOWN"),
           ),
         );
       }

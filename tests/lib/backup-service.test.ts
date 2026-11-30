@@ -19,6 +19,23 @@ let childProcess = require("child_process") as {
   spawn: jest.Mock;
 };
 
+function createMockDumpProcess(exitCode: number, stderrText: string) {
+  const child = new EventEmitter() as EventEmitter & {
+    stdout: PassThrough;
+    stderr: PassThrough;
+    kill: jest.Mock;
+  };
+  child.stdout = new PassThrough();
+  child.stderr = new PassThrough();
+  child.kill = jest.fn();
+  child.stderr.once("end", () => {
+    child.stdout.once("end", () => child.emit("close", exitCode, null));
+    child.stdout.end();
+  });
+  setImmediate(() => child.stderr.end(stderrText));
+  return child;
+}
+
 describe("paired private-file backups", () => {
   const previousBackupDir = process.env.BACKUP_DIR;
   const previousUploadDir = process.env.UPLOAD_STORAGE_DIR;
@@ -326,6 +343,52 @@ describe("paired private-file backups", () => {
       ]),
     );
   });
+
+  it.each([
+    [
+      "authentication",
+      'pg_dump: error: password authentication failed for user "private-role-marker"',
+      "PG_DUMP_AUTHENTICATION_FAILURE",
+    ],
+    [
+      "TLS",
+      "pg_dump: error: server certificate verification failed private-tls-marker",
+      "PG_DUMP_TLS_FAILURE",
+    ],
+    [
+      "permissions",
+      "pg_dump: error: query failed: ERROR: permission denied for table private-table-marker",
+      "PG_DUMP_PERMISSION_DENIED",
+    ],
+    [
+      "snapshot",
+      "pg_dump: error: invalid snapshot identifier private-snapshot-marker",
+      "PG_DUMP_SNAPSHOT_FAILURE",
+    ],
+  ])(
+    "reports a sanitized pg_dump %s category",
+    async (_category, stderrText, safeCode) => {
+      childProcess.spawn.mockImplementation(() =>
+        createMockDumpProcess(1, stderrText),
+      );
+
+      const failure = await service
+        .createBackup({ writePauseConfirmed: true })
+        .then(
+          () => {
+            throw new Error("Expected the pg_dump probe to fail.");
+          },
+          (error: Error) => error,
+        );
+
+      expect(failure).toMatchObject({
+        stage: "pg_dump",
+        safeCode,
+        message: `stage=pg_dump code=${safeCode}`,
+      });
+      expect(failure.message).not.toContain("private-");
+    },
+  );
 
   it("requires an explicit write-pause confirmation", async () => {
     await expect(service.createBackup()).rejects.toMatchObject({
