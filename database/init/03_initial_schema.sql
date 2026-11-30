@@ -106,7 +106,7 @@ CREATE TABLE IF NOT EXISTS public.resources (
   file_name TEXT NOT NULL,
   file_size INTEGER,
   file_type TEXT,
-  uploaded_by UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  uploaded_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
   downloads INTEGER DEFAULT 0,
   views INTEGER DEFAULT 0,
   average_rating DECIMAL(3,2) DEFAULT 0.00,

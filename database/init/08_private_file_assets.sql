@@ -4,7 +4,7 @@ BEGIN;
 
 CREATE TABLE IF NOT EXISTS public.file_assets (
   id UUID PRIMARY KEY,
-  owner_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  owner_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
   purpose TEXT NOT NULL CHECK (purpose IN ('resource', 'lost_item', 'profile')),
   storage_key TEXT NOT NULL UNIQUE,
   legacy_reference TEXT,
@@ -24,6 +24,29 @@ CREATE TABLE IF NOT EXISTS public.file_assets (
     (purpose = 'profile' AND resource_id IS NULL AND lost_item_id IS NULL)
   )
 );
+
+CREATE OR REPLACE FUNCTION public.queue_user_files_for_deletion()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+BEGIN
+  UPDATE public.file_assets
+  SET status = 'pending_deletion', expires_at = NULL
+  WHERE owner_id = OLD.id
+    AND resource_id IS NULL
+    AND status <> 'pending_deletion';
+
+  RETURN OLD;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS queue_user_files_for_deletion ON public.profiles;
+CREATE TRIGGER queue_user_files_for_deletion
+  BEFORE DELETE ON public.profiles
+  FOR EACH ROW
+  EXECUTE FUNCTION public.queue_user_files_for_deletion();
 
 CREATE INDEX IF NOT EXISTS idx_file_assets_owner_status
   ON public.file_assets(owner_id, status);

@@ -107,6 +107,14 @@ CREATE TABLE IF NOT EXISTS public.lost_items_archive (
   archive_reason VARCHAR(100)
 );
 
+ALTER TABLE public.lost_items_archive
+  DROP CONSTRAINT IF EXISTS lost_items_archive_user_id_fkey;
+ALTER TABLE public.lost_items_archive
+  ADD CONSTRAINT lost_items_archive_user_id_fkey
+  FOREIGN KEY (user_id)
+  REFERENCES auth.users(id)
+  ON DELETE CASCADE;
+
 -- Function to archive expired items
 CREATE OR REPLACE FUNCTION archive_expired_items()
 RETURNS INTEGER AS $$
