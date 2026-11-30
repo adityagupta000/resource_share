@@ -61,6 +61,7 @@ jobs:
           fi
 
           if docker run --rm \
+            --user "$(id -u):$(id -g)" \
             --env DATABASE_DIRECT_URL \
             --env EXPECTED_NEON_BRANCH_ID \
             --env DB_BACKUP_USER=campusconnect_backup_login \
@@ -80,7 +81,15 @@ jobs:
 
           status_file="$work/status.json"
           if [ ! -f "$status_file" ]; then
-            echo "Diagnostic did not produce status; container_exit=$container_status."
+            failure_category="$(
+              grep -Eo 'PG_DUMP_DIAGNOSTIC failed stage=[A-Za-z0-9_.-]+ code=[A-Za-z0-9_.-]+' \
+                "$work/container-output.log" | tail -n 1 || true
+            )"
+            if [ -n "$failure_category" ]; then
+              echo "$failure_category"
+            else
+              echo "Diagnostic did not produce status; container_exit=$container_status."
+            fi
             exit 1
           fi
 
