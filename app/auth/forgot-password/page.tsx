@@ -13,32 +13,37 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import Link from "next/link";
 import { useState } from "react";
+import { toast } from "sonner";
+import { useFormDraft } from "@/hooks/use-form-draft";
+import { getApiFieldErrors } from "@/lib/api-field-errors";
 import {
   BookOpen,
   Loader2,
   ArrowLeft,
-  CheckCircle,
-  AlertCircle,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export default function ForgotPasswordPage() {
-  const [email, setEmail] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
+  const { formData, setFormData, clearDraft, resetDraft } = useFormDraft(
+    "forgot-password",
+    { email: "" },
+    { authenticated: false, persistFields: ["email"] },
+  );
+  const email = formData.email;
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   const handleResetRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    setError(null);
-    setSuccess(false);
+    setEmailError(null);
 
     try {
       // Validate email format
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(email)) {
-        throw new Error("Please enter a valid email address");
+        setEmailError("Please enter a valid email address.");
+        return;
       }
 
       // Call self-hosted password reset API
@@ -50,17 +55,18 @@ export default function ForgotPasswordPage() {
 
       if (!response.ok) {
         const result = await response.json();
+        const apiFieldErrors = getApiFieldErrors(result);
+        if (apiFieldErrors.email) {
+          setEmailError(apiFieldErrors.email);
+          return;
+        }
         throw new Error(result.error || "Failed to send reset email");
       }
 
-      setSuccess(true);
+      clearDraft();
+      toast.success("If an account exists for that email, a reset link has been sent.");
     } catch (error: unknown) {
-      console.error("Password reset error:", error);
-      setError(
-        error instanceof Error
-          ? error.message
-          : "An error occurred. Please try again.",
-      );
+      toast.error(error instanceof Error ? error.message : "An error occurred. Please try again.");
     } finally {
       setIsLoading(false);
     }
@@ -95,31 +101,7 @@ export default function ForgotPasswordPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {success ? (
-                <div className="space-y-4">
-                  <div className="rounded-lg bg-green-500/10 p-4 text-center border border-green-500/20">
-                    <CheckCircle className="mx-auto h-12 w-12 text-green-500 mb-3" />
-                    <p className="text-sm font-medium text-green-600 dark:text-green-400">
-                      Check your email!
-                    </p>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      We&apos;ve sent a password reset link to{" "}
-                      <strong className="text-foreground">{email}</strong>
-                    </p>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      The link will expire in 1 hour. If you don&apos;t see the
-                      email, check your spam folder.
-                    </p>
-                  </div>
-                  <Link href="/auth/login">
-                    <Button variant="outline" className="w-full bg-transparent">
-                      <ArrowLeft className="mr-2 h-4 w-4" />
-                      Back to login
-                    </Button>
-                  </Link>
-                </div>
-              ) : (
-                <form onSubmit={handleResetRequest}>
+              <form onSubmit={handleResetRequest}>
                   <div className="flex flex-col gap-4">
                     <div className="grid gap-2">
                       <Label htmlFor="email">Email</Label>
@@ -129,19 +111,21 @@ export default function ForgotPasswordPage() {
                         placeholder="your.email@college.edu"
                         required
                         value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        onChange={(e) => {
+                          const nextEmail = e.target.value;
+                          setFormData({ email: nextEmail });
+                          if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+                            setEmailError(null);
+                          }
+                        }}
+                        aria-invalid={Boolean(emailError)}
+                        aria-describedby={emailError ? "email-error" : undefined}
                         className="bg-background"
                         disabled={isLoading}
                         autoComplete="email"
                       />
+                      {emailError && <p id="email-error" className="text-sm text-destructive">{emailError}</p>}
                     </div>
-
-                    {error && (
-                      <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive border border-destructive/20 flex items-start gap-2">
-                        <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
-                        <span>{error}</span>
-                      </div>
-                    )}
 
                     <Button
                       type="submit"
@@ -157,6 +141,9 @@ export default function ForgotPasswordPage() {
                         "Send reset link"
                       )}
                     </Button>
+                    <Button type="button" variant="outline" onClick={resetDraft}>
+                      Clear draft
+                    </Button>
 
                     <Link href="/auth/login">
                       <Button variant="ghost" className="w-full">
@@ -165,8 +152,7 @@ export default function ForgotPasswordPage() {
                       </Button>
                     </Link>
                   </div>
-                </form>
-              )}
+              </form>
             </CardContent>
           </Card>
 

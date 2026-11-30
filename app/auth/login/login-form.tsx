@@ -14,12 +14,23 @@ import { Label } from "@/components/ui/label";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState, useEffect } from "react";
-import { BookOpen, Loader2, AlertCircle, Shield } from "lucide-react";
+import { BookOpen, Loader2, Shield } from "lucide-react";
+import { toast } from "sonner";
+import { useFormDraft } from "@/hooks/use-form-draft";
+import { getApiFieldErrors } from "@/lib/api-field-errors";
 
 export function LoginForm() {
-  const [email, setEmail] = useState("");
+  const {
+    formData: loginDraft,
+    setFormData: setLoginDraft,
+    clearDraft,
+  } = useFormDraft("login", { email: "" }, {
+    authenticated: false,
+    persistFields: ["email"],
+  });
+  const email = loginDraft.email;
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isBlocked, setIsBlocked] = useState(false);
   const [countdown, setCountdown] = useState<number>(0);
@@ -38,7 +49,6 @@ export function LoginForm() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    setError(null);
 
     try {
       // Sign in with self-hosted auth API
@@ -56,13 +66,20 @@ export function LoginForm() {
       const result = await response.json();
 
       if (!response.ok) {
+        const apiFieldErrors = getApiFieldErrors(result);
+        if (apiFieldErrors.email) {
+          setEmailError(apiFieldErrors.email);
+          setIsLoading(false);
+          return;
+        }
         console.error("[Login] Auth failed:", result.error);
-        setError(result.error || "Login failed. Please try again.");
+        toast.error(result.error || "Login failed. Please try again.");
         setIsLoading(false);
         return;
       }
 
       console.log("[Login] Auth successful, user:", result.user?.id);
+      clearDraft();
 
       // Get redirect destination
       const redirectTo = searchParams.get("redirectTo");
@@ -76,7 +93,7 @@ export function LoginForm() {
       window.location.href = destination;
     } catch (error: unknown) {
       console.error("[Login] Unexpected error:", error);
-      setError(
+      toast.error(
         error instanceof Error
           ? error.message
           : "An unexpected error occurred. Please try again.",
@@ -152,11 +169,20 @@ export function LoginForm() {
                       placeholder="your.email@college.edu"
                       required
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="bg-background"
+                      onChange={(e) => {
+                        const nextEmail = e.target.value;
+                        setLoginDraft({ email: nextEmail });
+                        if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+                          setEmailError(null);
+                        }
+                      }}
+                      aria-invalid={Boolean(emailError)}
+                      aria-describedby={emailError ? "login-email-error" : undefined}
+                      className={`bg-background ${emailError ? "border-destructive" : ""}`}
                       disabled={isBlocked || isLoading}
                       autoComplete="email"
                     />
+                    {emailError && <p id="login-email-error" className="text-sm text-destructive">{emailError}</p>}
                   </div>
                   <div className="grid gap-2">
                     <div className="flex items-center justify-between">
@@ -180,13 +206,6 @@ export function LoginForm() {
                       autoComplete="current-password"
                     />
                   </div>
-
-                  {error && !isBlocked && (
-                    <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive flex items-start gap-2">
-                      <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
-                      <span>{error}</span>
-                    </div>
-                  )}
 
                   <Button
                     type="submit"

@@ -3,7 +3,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { PageErrorBoundary } from "@/components/error-boundary";
 import { ThemeProvider } from "@/components/theme-provider";
-import { Toaster } from "@/components/ui/toaster";
+import { Toaster } from "@/components/ui/sonner";
 
 
 export const metadata: Metadata = {
@@ -66,7 +66,7 @@ export default function RootLayout({
       <body className="font-sans antialiased">
         <ThemeProvider>
           <PageErrorBoundary>{children}</PageErrorBoundary>
-          <Toaster />
+          <Toaster position="bottom-right" duration={3000} />
         </ThemeProvider>
       </body>
     </html>

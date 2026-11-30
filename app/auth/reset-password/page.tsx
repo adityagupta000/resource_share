@@ -17,12 +17,13 @@ import { useState, useEffect } from "react";
 import {
   BookOpen,
   Loader2,
-  CheckCircle,
   AlertCircle,
   CheckCircle2,
   X,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { toast } from "sonner";
+import { getApiFieldErrors } from "@/lib/api-field-errors";
 import {
   validatePasswordStrength,
   checkPasswordRequirements,
@@ -31,7 +32,7 @@ import {
 export default function ResetPasswordPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [hasToken, setHasToken] = useState(false);
@@ -75,20 +76,22 @@ export default function ResetPasswordPage() {
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    setError(null);
+    setPasswordError(null);
 
     try {
       // Validate password match
       if (password !== confirmPassword) {
-        throw new Error("Passwords do not match");
+        setPasswordError("Passwords do not match.");
+        return;
       }
 
       // Validate password strength
       const strength = validatePasswordStrength(password);
       if (!strength.isValid) {
-        throw new Error(
+        setPasswordError(
           `Password requirements not met: ${strength.feedback.join(", ")}`,
         );
+        return;
       }
 
       // Call password change API (this page is for password reset via token)
@@ -107,22 +110,23 @@ export default function ResetPasswordPage() {
 
       if (!response.ok) {
         const result = await response.json();
+        const apiFieldErrors = getApiFieldErrors(result);
+        if (apiFieldErrors.password) {
+          setPasswordError(apiFieldErrors.password);
+          return;
+        }
         throw new Error(result.error || "Failed to reset password");
       }
 
       setSuccess(true);
+      toast.success("Password reset successfully.");
 
       // Redirect to login after 3 seconds
       setTimeout(() => {
         router.push("/auth/login");
       }, 3000);
     } catch (error: unknown) {
-      console.error("Password reset error:", error);
-      setError(
-        error instanceof Error
-          ? error.message
-          : "Failed to reset password. Please try again.",
-      );
+      toast.error(error instanceof Error ? error.message : "Failed to reset password. Please try again.");
     } finally {
       setIsLoading(false);
     }
@@ -204,16 +208,12 @@ export default function ResetPasswordPage() {
             </CardHeader>
             <CardContent>
               {success ? (
-                <div className="space-y-4">
-                  <div className="rounded-lg bg-green-500/10 p-4 text-center border border-green-500/20">
-                    <CheckCircle className="mx-auto h-12 w-12 text-green-500 mb-3" />
-                    <p className="text-sm font-medium text-green-600 dark:text-green-400">
-                      Password reset successfully!
-                    </p>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      Redirecting you to login...
-                    </p>
-                  </div>
+                <div
+                  role="status"
+                  className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground"
+                >
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <p>Redirecting you to login...</p>
                 </div>
               ) : (
                 <form onSubmit={handleResetPassword}>
@@ -225,11 +225,20 @@ export default function ResetPasswordPage() {
                         type="password"
                         required
                         value={password}
-                        onChange={(e) => setPassword(e.target.value)}
+                        onChange={(e) => {
+                          const nextPassword = e.target.value;
+                          setPassword(nextPassword);
+                          if (validatePasswordStrength(nextPassword).isValid) {
+                            setPasswordError(null);
+                          }
+                        }}
                         className="bg-background"
                         placeholder="Enter new password"
                         autoComplete="new-password"
+                        aria-invalid={Boolean(passwordError)}
+                        aria-describedby={passwordError ? "new-password-error" : undefined}
                       />
+                      {passwordError && <p id="new-password-error" className="text-sm text-destructive">{passwordError}</p>}
                       {password && (
                         <div className="space-y-2">
                           {/* Strength bar */}
@@ -333,13 +342,6 @@ export default function ResetPasswordPage() {
                         </p>
                       )}
                     </div>
-
-                    {error && (
-                      <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive border border-destructive/20 flex items-start gap-2">
-                        <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
-                        <span>{error}</span>
-                      </div>
-                    )}
 
                     <Button
                       type="submit"

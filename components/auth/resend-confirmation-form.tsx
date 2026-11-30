@@ -4,22 +4,28 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { toast } from "sonner";
+import { useFormDraft } from "@/hooks/use-form-draft";
+import { getApiFieldErrors } from "@/lib/api-field-errors";
 
 export function ResendConfirmationForm({
   initialEmail,
 }: {
   initialEmail: string;
 }) {
-  const [email, setEmail] = useState(initialEmail);
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { formData, setFormData, clearDraft } = useFormDraft(
+    "resend-confirmation",
+    { email: initialEmail },
+    { authenticated: false, persistFields: ["email"] },
+  );
+  const email = formData.email;
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsSending(true);
-    setMessage(null);
-    setError(null);
+    setEmailError(null);
 
     try {
       const response = await fetch("/api/auth/resend-confirmation", {
@@ -29,11 +35,17 @@ export function ResendConfirmationForm({
       });
       const result = await response.json();
       if (!response.ok) {
+        const fieldErrors = getApiFieldErrors(result);
+        if (fieldErrors.email) {
+          setEmailError(fieldErrors.email);
+          return;
+        }
         throw new Error(result.error || "Could not resend confirmation email.");
       }
-      setMessage(result.message);
+      clearDraft();
+      toast.success(result.message || "Confirmation email sent.");
     } catch (sendError) {
-      setError(
+      toast.error(
         sendError instanceof Error
           ? sendError.message
           : "Could not resend confirmation email.",
@@ -53,23 +65,28 @@ export function ResendConfirmationForm({
           autoComplete="email"
           required
           value={email}
-          onChange={(event) => setEmail(event.target.value)}
+          onChange={(event) => {
+            setFormData({ email: event.target.value });
+            setEmailError(null);
+          }}
+          aria-invalid={Boolean(emailError)}
+          aria-describedby={
+            emailError ? "resend-confirmation-email-error" : undefined
+          }
           disabled={isSending}
         />
+        {emailError && (
+          <p
+            id="resend-confirmation-email-error"
+            className="text-sm text-destructive"
+          >
+            {emailError}
+          </p>
+        )}
       </div>
       <Button type="submit" className="w-full" disabled={isSending}>
         {isSending ? "Sending..." : "Resend confirmation email"}
       </Button>
-      {message && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {message}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
     </form>
   );
 }
