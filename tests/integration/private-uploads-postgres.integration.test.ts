@@ -18,6 +18,7 @@ import { cleanupExpiredPrivateFiles } from "../../scripts/private-file-storage";
 import { GET as serveFile } from "@/app/api/files/[id]/route";
 import { GET as getSession } from "@/app/api/auth/session/route";
 import { GET as getLostItem } from "@/app/api/lost-items/[id]/route";
+import { GET as getResource } from "@/app/api/resources/[id]/route";
 import { PATCH as updateProfile } from "@/app/api/profile/route";
 import {
   DELETE as deleteTemporaryUpload,
@@ -81,6 +82,19 @@ integrationDescribe("private uploads with disposable PostgreSQL", () => {
     const request = new NextRequest("http://localhost/api/files/test", {
       headers: range ? { range } : undefined,
     });
+    Object.defineProperty(request, "cookies", {
+      value: {
+        get: (name: string) =>
+          name === "campusconnect_session" ? { value: token } : undefined,
+      },
+    });
+    return request;
+  }
+
+  function authenticatedResourceRequest(token: string): NextRequest {
+    const request = new NextRequest(
+      `http://localhost/api/resources/${resourceId}`,
+    );
     Object.defineProperty(request, "cookies", {
       value: {
         get: (name: string) =>
@@ -1110,6 +1124,17 @@ integrationDescribe("private uploads with disposable PostgreSQL", () => {
   });
 
   it("cascades account data while preserving uploaded resources and their files", async () => {
+    const currentUploaderResponse = await getResource(
+      authenticatedResourceRequest(memberToken),
+      { params: Promise.resolve({ id: resourceId }) },
+    );
+    expect(currentUploaderResponse.status).toBe(200);
+    const currentUploaderBody = await currentUploaderResponse.json();
+    expect(currentUploaderBody.profile_name).toBe("Disposable Test User");
+    expect(currentUploaderBody).not.toHaveProperty("uploaded_by");
+    expect(currentUploaderBody).not.toHaveProperty("email");
+    expect(currentUploaderBody).not.toHaveProperty("profile_email");
+
     await ownerFixturePool.query(
       `INSERT INTO public.ratings (resource_id, user_id, rating)
        VALUES ($1, $2, 5)`,
@@ -1136,6 +1161,17 @@ integrationDescribe("private uploads with disposable PostgreSQL", () => {
     await ownerFixturePool.query("DELETE FROM auth.users WHERE id = $1", [
       ownerId,
     ]);
+
+    const pastUploaderResponse = await getResource(
+      authenticatedResourceRequest(memberToken),
+      { params: Promise.resolve({ id: resourceId }) },
+    );
+    expect(pastUploaderResponse.status).toBe(200);
+    const pastUploaderBody = await pastUploaderResponse.json();
+    expect(pastUploaderBody.profile_name).toBe("Past user");
+    expect(pastUploaderBody).not.toHaveProperty("uploaded_by");
+    expect(pastUploaderBody).not.toHaveProperty("email");
+    expect(pastUploaderBody).not.toHaveProperty("profile_email");
 
     const retainedResource = await ownerFixturePool.query(
       "SELECT uploaded_by FROM public.resources WHERE id = $1",

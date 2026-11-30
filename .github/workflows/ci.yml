@@ -18,7 +18,6 @@ jobs:
     env:
       CI: "true"
       NEXT_TELEMETRY_DISABLED: "1"
-      JWT_SECRET: ci-only-placeholder-not-for-deployment
       NEXT_PUBLIC_SUPABASE_URL: https://example.invalid
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-only-placeholder
     steps:
@@ -28,6 +27,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      - name: Generate CI JWT secret
+        run: |
+          jwt_secret="$(node -e "process.stdout.write(require('node:crypto').randomBytes(48).toString('base64url'))")"
+          echo "::add-mask::$jwt_secret"
+          printf 'JWT_SECRET=%s\n' "$jwt_secret" >> "$GITHUB_ENV"
 
       - name: Install locked dependencies
         run: npm ci
@@ -56,9 +61,10 @@ jobs:
           DB_APP_PASSWORD: ci-only-app-password-at-least-32-characters
           DB_CRON_PASSWORD: ci-only-cron-password-at-least-32-characters
           DB_BACKUP_PASSWORD: ci-only-backup-password-at-least-32-characters
-          JWT_SECRET: ci-only-placeholder-not-for-deployment
         run: |
-          docker compose --env-file .env.template -p campusconnect-ci -f compose.yaml -f .compose.integration.yaml up -d db
+          docker compose --env-file .env.template -p campusconnect-ci -f compose.yaml -f .compose.integration.yaml up -d --wait --wait-timeout 180 db
+          upload_parent="$(mktemp -d -p "$RUNNER_TEMP" campus-private-integration-parent-XXXXXX)"
+          trap 'rm -rf -- "$upload_parent"' EXIT
           export DB_HOST=127.0.0.1
           export DB_PORT=5432
           export DB_NAME=campusconnect_demo
@@ -73,14 +79,13 @@ jobs:
           export PHASE03_ROLE_INTEGRATION_DB=true
           export PHASE07_INTEGRATION_DB=true
           export PRIVATE_UPLOADS_DATABASE_TEST=true
-          export UPLOAD_STORAGE_DIR="$(mktemp -d -p "${RUNNER_TEMP}" campus-private-integration-XXXXXX)"
+          export UPLOAD_STORAGE_DIR="$upload_parent/campus-private-integration-files"
           npx jest --runInBand \
             tests/integration/auth-session-revocation.integration.test.ts \
             tests/integration/auth-token-lifecycle.integration.test.ts \
             tests/integration/phase03-database-roles.integration.test.ts \
             tests/integration/phase07-conversations-postgres.integration.test.ts \
             tests/integration/private-uploads-postgres.integration.test.ts
-          docker compose --env-file .env.template -p campusconnect-ci -f compose.yaml -f .compose.integration.yaml down -v
 
       - name: Validate Compose configuration
         env:
@@ -89,6 +94,31 @@ jobs:
           DB_CRON_PASSWORD: ci-cron-password
           DB_BACKUP_PASSWORD: ci-backup-password
         run: docker compose --env-file .env.template -f compose.yaml config --quiet
+
+      - name: Report PostgreSQL readiness diagnostics
+        if: failure()
+        env:
+          DB_PASSWORD: ci-only-db-password-at-least-32-characters
+          DB_APP_PASSWORD: ci-only-app-password-at-least-32-characters
+          DB_CRON_PASSWORD: ci-only-cron-password-at-least-32-characters
+          DB_BACKUP_PASSWORD: ci-only-backup-password-at-least-32-characters
+        run: |
+          docker compose --env-file .env.template -p campusconnect-ci -f compose.yaml -f .compose.integration.yaml ps --all
+          container_id="$(docker compose --env-file .env.template -p campusconnect-ci -f compose.yaml -f .compose.integration.yaml ps -q db)"
+          if [ -n "$container_id" ]; then
+            docker inspect --format 'state={{.State.Status}} health={{if .State.Health}}{{.State.Health.Status}}{{else}}unavailable{{end}}{{range .State.Health.Log}} check_exit={{.ExitCode}} check_output={{.Output}}{{end}}' "$container_id"
+          else
+            echo "PostgreSQL container was not created."
+          fi
+
+      - name: Tear down disposable PostgreSQL
+        if: always()
+        env:
+          DB_PASSWORD: ci-only-db-password-at-least-32-characters
+          DB_APP_PASSWORD: ci-only-app-password-at-least-32-characters
+          DB_CRON_PASSWORD: ci-only-cron-password-at-least-32-characters
+          DB_BACKUP_PASSWORD: ci-only-backup-password-at-least-32-characters
+        run: docker compose --env-file .env.template -p campusconnect-ci -f compose.yaml -f .compose.integration.yaml down --volumes --remove-orphans
 
       - name: Upload Jest reports
         if: always()

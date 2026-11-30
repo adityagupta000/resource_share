@@ -31,10 +31,7 @@ export async function GET(
                 r.branch, r.file_url, r.file_name, r.file_size, r.file_type,
                 r.tags, r.downloads, r.views, r.average_rating, r.verified,
                 r.created_at, r.updated_at,
-                CASE
-                  WHEN r.uploaded_by IS NULL THEN 'Past user'
-                  ELSE p.name
-                END as profile_name,
+                COALESCE(p.name, 'Past user') AS profile_name,
                 p.profile_picture
          FROM resources r
          LEFT JOIN profiles p ON r.uploaded_by = p.id
