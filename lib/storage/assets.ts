@@ -2,7 +2,7 @@ import { query } from "@/lib/database/client";
 
 export interface PrivateFileAsset {
   id: string;
-  owner_id: string;
+  owner_id: string | null;
   purpose: "resource" | "lost_item" | "profile";
   storage_key: string;
   original_name: string;

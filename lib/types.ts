@@ -24,7 +24,7 @@ export interface Resource {
   file_name: string 
   file_size: number | null
   file_type: string | null
-  uploaded_by: string
+  uploaded_by: string | null
   downloads: number
   views: number
   average_rating: number
