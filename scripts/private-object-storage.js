@@ -16,7 +16,9 @@ function getS3Sdk() {
 }
 
 function getPrivateStorageConfig(env = process.env) {
-  const backend = env.UPLOAD_STORAGE_BACKEND || "local";
+  const backend =
+    env.UPLOAD_STORAGE_BACKEND ||
+    (env.NODE_ENV === "production" || env.S3_ENDPOINT ? "s3" : "local");
   if (backend === "local") {
     return {
       backend,

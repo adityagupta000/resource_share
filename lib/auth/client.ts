@@ -3,6 +3,7 @@
  * Replacement for Supabase client
  */
 import { fetchWithCSRF } from "@/lib/csrf";
+import { clearFormDrafts } from "@/lib/form-drafts";
 
 /**
  * Get current user from session API
@@ -41,6 +42,7 @@ export async function signOut() {
       throw new Error('Sign out failed');
     }
 
+    clearFormDrafts();
     // Redirect to login page
     window.location.href = '/auth/login';
   } catch (error) {

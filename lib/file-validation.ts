@@ -13,20 +13,7 @@ export const RESOURCE_MAX_BYTES = 50 * 1024 * 1024;
 export const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 export const MAX_MULTIPART_BYTES = RESOURCE_MAX_BYTES + 2 * 1024 * 1024;
 
-// Allowed MIME types for resources
-const ALLOWED_MIME_TYPES = new Set([
-  "application/pdf",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.ms-powerpoint",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  "text/plain",
-  "application/vnd.ms-excel",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-]);
-
-// Allowed file extensions
-const ALLOWED_EXTENSIONS = new Set([
+export const RESOURCE_FILE_EXTENSIONS = [
   ".pdf",
   ".doc",
   ".docx",
@@ -35,23 +22,48 @@ const ALLOWED_EXTENSIONS = new Set([
   ".txt",
   ".xls",
   ".xlsx",
-]);
+];
 
-// Allowed image MIME types for lost items
-const ALLOWED_IMAGE_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-]);
-
-const ALLOWED_IMAGE_EXTENSIONS = new Set([
+export const IMAGE_FILE_EXTENSIONS = [
   ".jpg",
   ".jpeg",
   ".png",
   ".gif",
   ".webp",
-]);
+];
+
+export const RESOURCE_MIME_TYPES = [
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "text/plain",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+];
+
+const ALLOWED_MIME_TYPES = new Set(RESOURCE_MIME_TYPES);
+const ALLOWED_EXTENSIONS = new Set(RESOURCE_FILE_EXTENSIONS);
+
+export const IMAGE_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+];
+
+const ALLOWED_IMAGE_TYPES = new Set(IMAGE_MIME_TYPES);
+const ALLOWED_IMAGE_EXTENSIONS = new Set(IMAGE_FILE_EXTENSIONS);
+
+export const RESOURCE_UPLOAD_ACCEPT = [
+  ...RESOURCE_FILE_EXTENSIONS,
+  ...RESOURCE_MIME_TYPES,
+].join(",");
+export const IMAGE_UPLOAD_ACCEPT = [
+  ...IMAGE_FILE_EXTENSIONS,
+  ...IMAGE_MIME_TYPES,
+].join(",");
 
 // Magic bytes for file type verification
 const FILE_SIGNATURES: Record<string, number[][]> = {

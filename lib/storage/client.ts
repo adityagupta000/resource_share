@@ -7,6 +7,7 @@
  * Upload file to server
  */
 import { fetchWithCSRF } from "@/lib/csrf";
+import { getApiFieldErrors } from "@/lib/api-field-errors";
 
 export interface UploadedFile {
   assetId: string;
@@ -14,6 +15,16 @@ export interface UploadedFile {
   fileName: string;
   fileSize: number;
   fileType: string;
+}
+
+export class FileUploadError extends Error {
+  constructor(
+    message: string,
+    readonly fieldErrors: Record<string, string>,
+  ) {
+    super(message);
+    this.name = "FileUploadError";
+  }
 }
 
 export async function uploadFile(
@@ -32,7 +43,10 @@ export async function uploadFile(
 
   if (!response.ok) {
     const error = await response.json();
-    throw new Error(error.error || 'Upload failed');
+    throw new FileUploadError(
+      error.error || "Upload failed",
+      getApiFieldErrors(error),
+    );
   }
 
   const result = await response.json();

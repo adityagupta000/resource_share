@@ -12,28 +12,21 @@ import {
   getPrivateStorageConfig,
   putPrivateObject,
 } from '../../scripts/private-object-storage';
+import {
+  IMAGE_FILE_EXTENSIONS,
+  IMAGE_MIME_TYPES,
+  RESOURCE_FILE_EXTENSIONS,
+  RESOURCE_MIME_TYPES,
+} from '../file-validation';
 
 // Storage directory (inside public for serving static files)
 const STORAGE_ROOT = path.join(process.cwd(), 'public', 'uploads');
-
-// Allowed file types
-const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
-const ALLOWED_DOCUMENT_TYPES = [
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.ms-powerpoint',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  'application/vnd.ms-excel',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'text/plain',
-];
 
 /**
  * Validate file type
  */
 export function validateFileType(mimeType: string, category: 'image' | 'document'): boolean {
-  const allowed = category === 'image' ? ALLOWED_IMAGE_TYPES : ALLOWED_DOCUMENT_TYPES;
+  const allowed = category === 'image' ? IMAGE_MIME_TYPES : RESOURCE_MIME_TYPES;
   return allowed.includes(mimeType);
 }
 
@@ -130,10 +123,8 @@ export function getFileExtension(filename: string): string {
 export function isAllowedExtension(filename: string, category: 'image' | 'document'): boolean {
   const ext = getFileExtension(filename);
 
-  const allowedImageExts = ['.jpg', '.jpeg', '.png', '.gif', '.webp'];
-  const allowedDocExts = ['.pdf', '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.txt'];
-
-  const allowed = category === 'image' ? allowedImageExts : allowedDocExts;
+  const allowed =
+    category === 'image' ? IMAGE_FILE_EXTENSIONS : RESOURCE_FILE_EXTENSIONS;
   return allowed.includes(ext);
 }
 
