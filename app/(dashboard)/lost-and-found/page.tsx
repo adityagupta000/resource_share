@@ -1,18 +1,12 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Search, Plus, Filter, MapPin, Clock, AlertCircle } from "lucide-react";
+import { Search, Plus, MapPin, Clock, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { query } from "@/lib/database/client";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { getUser } from "@/lib/auth/server";
+import { LostAndFoundFilters } from "@/components/lost-and-found/lost-and-found-filters";
 
 export const dynamic = "force-dynamic";
 
@@ -240,6 +234,9 @@ export default async function LostAndFoundPage({
     pageSize?: string;
   }>;
 }) {
+  const { user } = await getUser();
+  if (!user) return null;
+
   const params = await searchParams;
 
   return (
@@ -264,64 +261,12 @@ export default async function LostAndFoundPage({
 
       {/* Filters */}
       <Card className="rounded-xl border-border/50 bg-card/50 p-6">
-        <form method="get" className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Search</label>
-            <div className="relative">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search items..."
-                defaultValue={params.search}
-                name="search"
-                className="pl-10 rounded-lg"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Status</label>
-            <Select name="status" defaultValue={params.status || "all"}>
-              <SelectTrigger className="w-full rounded-lg">
-                <SelectValue placeholder="All Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="lost">Lost</SelectItem>
-                <SelectItem value="found">Found</SelectItem>
-                <SelectItem value="claimed">Claimed</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Category</label>
-            <Select name="category" defaultValue={params.category || "all"}>
-              <SelectTrigger className="w-full rounded-lg">
-                <SelectValue placeholder="All Categories" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Categories</SelectItem>
-                <SelectItem value="wallet">Wallet</SelectItem>
-                <SelectItem value="keys">Keys</SelectItem>
-                <SelectItem value="phone">Phone</SelectItem>
-                <SelectItem value="laptop">Laptop</SelectItem>
-                <SelectItem value="accessories">Accessories</SelectItem>
-                <SelectItem value="other">Other</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex items-end">
-            <Button
-              type="submit"
-              variant="outline"
-              className="w-full gap-2 rounded-lg"
-            >
-              <Filter className="h-4 w-4" />
-              Apply Filters
-            </Button>
-        </div>
-        </form>
+        <LostAndFoundFilters
+          userId={user.id}
+          search={params.search}
+          status={params.status}
+          category={params.category}
+        />
       </Card>
 
       {/* Items Grid with Suspense */}

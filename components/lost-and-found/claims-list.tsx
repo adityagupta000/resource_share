@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { fetchWithCSRF } from "@/lib/csrf";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,6 @@ interface ClaimsListProps {
 
 export function ClaimsList({ claims }: ClaimsListProps) {
   const router = useRouter();
-  const { toast } = useToast();
   const [processingId, setProcessingId] = useState<string | null>(null);
 
   const handleAction = async (
@@ -39,21 +38,15 @@ export function ClaimsList({ claims }: ClaimsListProps) {
         throw new Error(data.error || "Failed to update claim");
       }
 
-      toast({
-        title: action === "approve" ? "Claim approved" : "Claim rejected",
-        description:
-          action === "approve"
-            ? "The item has been marked as claimed and the claimer notified."
-            : "The claimer has been notified.",
-      });
+      toast.success(
+        action === "approve"
+          ? "Claim approved. The item is now marked as claimed."
+          : "Claim rejected. The claimer has been notified.",
+      );
 
       router.refresh();
-    } catch (err: any) {
-      toast({
-        title: "Error",
-        description: err.message || "Failed to update claim",
-        variant: "destructive",
-      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update claim");
     } finally {
       setProcessingId(null);
     }

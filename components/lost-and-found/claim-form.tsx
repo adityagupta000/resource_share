@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { fetchWithCSRF } from "@/lib/csrf";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -11,6 +12,7 @@ import { Send, Loader2, CheckCircle, AlertCircle } from "lucide-react";
 
 interface ClaimFormProps {
   itemId: string;
+  userId?: string;
   isOwner: boolean;
   itemStatus?: "lost" | "found" | "claimed";
   userClaim?: {
@@ -20,12 +22,15 @@ interface ClaimFormProps {
   };
 }
 
-export function ClaimForm({ itemId, isOwner, itemStatus, userClaim }: ClaimFormProps) {
+export function ClaimForm({ itemId, userId, isOwner, itemStatus, userClaim }: ClaimFormProps) {
   const router = useRouter();
-  const { toast } = useToast();
-  const [claimText, setClaimText] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const { formData, setFormData, clearDraft, resetDraft } = useFormDraft(
+    `lost-item-claim:${itemId}`,
+    { claimText: "" },
+    { userId },
+  );
+  const claimText = formData.claimText;
 
   // If user is the owner, show disabled message
   if (isOwner) {
@@ -80,11 +85,9 @@ export function ClaimForm({ itemId, isOwner, itemStatus, userClaim }: ClaimFormP
   }
 
   const handleClaimItem = async () => {
-    if (!claimText.trim()) return;
+    if (claimText.trim().length < 10) return;
 
     setLoading(true);
-    setError("");
-
     try {
       const response = await fetchWithCSRF(`/api/claims`, {
         method: "POST",
@@ -100,29 +103,15 @@ export function ClaimForm({ itemId, isOwner, itemStatus, userClaim }: ClaimFormP
         throw new Error(data.error || "Failed to submit claim");
       }
 
-      setClaimText("");
+      setFormData({ claimText: "" });
+      clearDraft();
 
       // Show success toast
-      toast({
-        title: "Success",
-        description:
-          "Claim submitted successfully! The item owner will review your claim.",
-        variant: "default",
-      });
+      toast.success("Claim submitted successfully. The item owner will review it.");
 
       router.refresh();
-    } catch (err: any) {
-      const errorMessage = err.message || "Error submitting claim";
-      setError(errorMessage);
-
-      // Show error toast
-      toast({
-        title: "Error",
-        description: errorMessage,
-        variant: "destructive",
-      });
-
-      console.error("Error submitting claim:", err);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Error submitting claim");
     } finally {
       setLoading(false);
     }
@@ -141,12 +130,6 @@ export function ClaimForm({ itemId, isOwner, itemStatus, userClaim }: ClaimFormP
           : "If this is your item, provide details about it to claim."}
       </p>
 
-      {error && (
-        <div className="mb-4 p-3 rounded-lg bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-100 text-sm">
-          {error}
-        </div>
-      )}
-
       <Textarea
         placeholder={
           isLostItem
@@ -154,24 +137,32 @@ export function ClaimForm({ itemId, isOwner, itemStatus, userClaim }: ClaimFormP
             : "Describe identifying features of this item (e.g., what's inside, marks, condition, etc.)"
         }
         value={claimText}
-        onChange={(e) => setClaimText(e.target.value)}
+        onChange={(e) => setFormData({ claimText: e.target.value })}
         className="mb-4 rounded-lg border-2 border-sidebar-border"
         rows={4}
+        minLength={10}
+        maxLength={1000}
+        aria-invalid={claimText.length > 0 && claimText.trim().length < 10}
+        aria-describedby="claim-description-help"
         disabled={loading}
       />
+      <p id="claim-description-help" className="mb-4 text-xs text-muted-foreground">
+        {claimText.trim().length > 0 && claimText.trim().length < 10
+          ? "Please provide at least 10 characters."
+          : "10–1,000 characters."}
+      </p>
 
-      <Button
-        onClick={handleClaimItem}
-        disabled={!claimText.trim() || loading}
-        className="w-full gap-2 rounded-lg bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/90"
-      >
-        {loading ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          <Send className="h-4 w-4" />
-        )}
-        {loading ? "Submitting..." : isLostItem ? "Submit Information" : "Submit Claim"}
-      </Button>
+      <div className="flex gap-3">
+        <Button type="button" variant="outline" onClick={resetDraft} className="flex-1">Reset</Button>
+        <Button
+          onClick={handleClaimItem}
+          disabled={claimText.trim().length < 10 || loading}
+          className="flex-1 gap-2 rounded-lg bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/90"
+        >
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          {loading ? "Submitting..." : isLostItem ? "Submit Information" : "Submit Claim"}
+        </Button>
+      </div>
     </Card>
   );
 }

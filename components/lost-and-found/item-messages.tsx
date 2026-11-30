@@ -11,6 +11,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Loader2, Send, MessageSquare } from "lucide-react";
 import type { ItemMessage } from "@/lib/types";
 import { format } from "date-fns";
+import { useFormDraft } from "@/hooks/use-form-draft";
 
 interface ItemMessagesProps {
   itemId: string;
@@ -30,9 +31,7 @@ export function ItemMessages({
   userId,
 }: ItemMessagesProps) {
   const router = useRouter();
-  const [messageText, setMessageText] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [selectedParticipantId, setSelectedParticipantId] = useState<string | null>(null);
   // Optimistic local copy so a sent message shows immediately,
   // instead of waiting on router.refresh() with zero feedback.
@@ -83,6 +82,12 @@ export function ItemMessages({
   const canSendMore = isOwner || remainingMessages > 0;
 
   const otherPartyId = isOwner ? activeParticipantId : itemOwnerId;
+  const { formData, setFormData, clearDraft, resetDraft } = useFormDraft(
+    `lost-item-message:${itemId}:${otherPartyId || "none"}`,
+    { messageText: "" },
+    { userId },
+  );
+  const messageText = formData.messageText;
 
   const otherPartyName = isOwner
     ? participants.find(({ id }) => id === activeParticipantId)?.name
@@ -99,7 +104,6 @@ export function ItemMessages({
     }
 
     setIsSubmitting(true);
-    setError(null);
 
     const text = messageText.trim();
 
@@ -130,14 +134,14 @@ export function ItemMessages({
         setLocalMessages((prev) => [...prev, data as any]);
       }
 
-      setMessageText("");
+      setFormData({ messageText: "" });
+      clearDraft();
       toast.success("Message sent successfully");
 
       router.refresh();
     } catch (err) {
       console.error("[v0] Error sending message:", err);
       const msg = err instanceof Error ? err.message : "Failed to send message";
-      setError(msg);
       toast.error(msg);
     } finally {
       setIsSubmitting(false);
@@ -223,11 +227,6 @@ export function ItemMessages({
                 </p>
               )}
             </div>
-            {error && (
-              <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive border border-destructive/20">
-                {error}
-              </div>
-            )}
             {canSendMore ? (
               <>
                 <Textarea
@@ -237,11 +236,14 @@ export function ItemMessages({
                       : "Send a message to the item owner..."
                   }
                   value={messageText}
-                  onChange={(e) => setMessageText(e.target.value)}
+                  onChange={(e) => setFormData({ messageText: e.target.value })}
                   rows={3}
                   className="rounded-lg bg-background"
                   disabled={isSubmitting}
                 />
+                <Button type="button" variant="outline" onClick={resetDraft} className="w-full">
+                  Clear draft
+                </Button>
                 <Button
                   onClick={handleSendMessage}
                   disabled={isSubmitting || !messageText.trim()}

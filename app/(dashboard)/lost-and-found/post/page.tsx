@@ -13,6 +13,13 @@ import Image from "next/image";
 import { getUser } from "@/lib/auth/client";
 import { fetchWithCSRF } from "@/lib/csrf";
 import { toast } from "sonner";
+import { useFormDraft } from "@/hooks/use-form-draft";
+import { getApiFieldErrors } from "@/lib/api-field-errors";
+import { FileUploadError, uploadFile } from "@/lib/storage/client";
+import {
+  IMAGE_MAX_BYTES,
+  IMAGE_UPLOAD_ACCEPT,
+} from "@/lib/file-validation";
 import {
   Select,
   SelectContent,
@@ -25,12 +32,14 @@ export default function PostItemPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [imageError, setImageError] = useState<string | null>(null);
   const [uploadedImage, setUploadedImage] = useState<{
     assetId: string;
     reference: string;
   } | null>(null);
 
-  const [formData, setFormData] = useState({
+  const { formData, setFormData, clearDraft, resetDraft } = useFormDraft("lost-item-post", {
     title: "",
     description: "",
     category: "other",
@@ -44,21 +53,20 @@ export default function PostItemPage() {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size === 0) {
-      toast.error("The selected image is empty");
+      setImageError("The selected image is empty. Choose another image.");
       e.target.value = "";
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error("Image must not exceed 10 MiB");
+    if (file.size > IMAGE_MAX_BYTES) {
+      setImageError(`Image must not exceed ${IMAGE_MAX_BYTES / (1024 * 1024)} MiB. Choose a smaller image.`);
       e.target.value = "";
       return;
     }
 
     setUploading(true);
+    setImageError(null);
     try {
-      // Image → Supabase Storage stays client-side and unchanged.
-      // Storage isn't part of the Next.js Data Cache, so this was
-      // never the source of the delay.
+      // Upload through the same private storage API used by documents.
       const { user } = await getUser();
 
       if (!user) {
@@ -66,19 +74,20 @@ export default function PostItemPage() {
         return;
       }
 
-      // Upload to local storage
-      const { uploadFile } = await import('@/lib/storage/client');
-
       const uploadResult = await uploadFile(file, 'image');
 
       setUploadedImage({
         assetId: uploadResult.assetId,
         reference: uploadResult.reference,
       });
+      setImageError(null);
       toast.success("Image uploaded successfully");
     } catch (err) {
-      console.error("Error uploading image:", err);
-      toast.error("Failed to upload image");
+      if (err instanceof FileUploadError && err.fieldErrors.file) {
+        setImageError(err.fieldErrors.file);
+        return;
+      }
+      toast.error(err instanceof Error ? err.message : "Failed to upload image");
     } finally {
       setUploading(false);
     }
@@ -91,6 +100,7 @@ export default function PostItemPage() {
       const { deleteFile } = await import("@/lib/storage/client");
       await deleteFile(uploadedImage.assetId);
       setUploadedImage(null);
+      setImageError(null);
     } catch {
       toast.error("Unable to remove the uploaded image");
     }
@@ -99,6 +109,7 @@ export default function PostItemPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setFieldErrors({});
 
     try {
       // ============================================
@@ -126,14 +137,19 @@ export default function PostItemPage() {
 
       if (!response.ok) {
         const data = await response.json();
-        throw new Error(data.error || "Failed to post item");
+        const apiFieldErrors = getApiFieldErrors(data);
+        setFieldErrors(apiFieldErrors);
+        if (Object.keys(apiFieldErrors).length === 0) {
+          toast.error(data.error || "Failed to post item");
+        }
+        return;
       }
 
+      clearDraft();
       toast.success("Item posted successfully!");
       router.push("/lost-and-found");
     } catch (err) {
-      console.error("Error posting item:", err);
-      toast.error("Failed to post item");
+      toast.error(err instanceof Error ? err.message : "Failed to post item");
     } finally {
       setLoading(false);
     }
@@ -163,7 +179,10 @@ export default function PostItemPage() {
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Image upload */}
             <div>
-              <label className="block text-sm font-semibold mb-3 text-foreground">
+              <label
+                htmlFor="item-image"
+                className="block text-sm font-semibold mb-3 text-foreground"
+              >
                 Item Image
               </label>
               <div className="relative">
@@ -185,7 +204,7 @@ export default function PostItemPage() {
                     </button>
                   </div>
                 ) : (
-                  <label className="flex flex-col items-center justify-center w-full h-64 border-2 border-dashed border-sidebar-border rounded-lg cursor-pointer hover:bg-sidebar-accent/50 transition bg-muted/30">
+                  <label className={`flex flex-col items-center justify-center w-full h-64 border-2 border-dashed ${imageError ? "border-destructive" : "border-sidebar-border"} rounded-lg cursor-pointer hover:bg-sidebar-accent/50 transition bg-muted/30`}>
                     <div className="flex flex-col items-center justify-center pt-5 pb-6">
                       {uploading ? (
                         <>
@@ -201,21 +220,31 @@ export default function PostItemPage() {
                             Click to upload or drag and drop
                           </p>
                           <p className="text-xs text-sidebar-foreground/60 mt-1">
-                            PNG, JPG, JPEG, GIF, or WebP up to 10 MiB
+                            <span id="item-image-limits">PNG, JPG, JPEG, GIF, or WebP up to {IMAGE_MAX_BYTES / (1024 * 1024)} MiB. If you refresh, reselect the image.</span>
                           </p>
                         </>
                       )}
                     </div>
                     <input
+                      id="item-image"
                       type="file"
                       className="hidden"
-                      accept=".jpg,.jpeg,.png,.gif,.webp,image/jpeg,image/png,image/gif,image/webp"
+                      accept={IMAGE_UPLOAD_ACCEPT}
                       onChange={handleImageUpload}
                       disabled={uploading}
+                      aria-invalid={Boolean(imageError)}
+                      aria-describedby={
+                        imageError ? "item-image-error" : "item-image-limits"
+                      }
                     />
                   </label>
                 )}
               </div>
+              {imageError && (
+                <p id="item-image-error" className="mt-2 text-sm text-destructive">
+                  {imageError}
+                </p>
+              )}
             </div>
 
             <div className="border-t border-sidebar-border my-6"></div>
@@ -234,7 +263,11 @@ export default function PostItemPage() {
                 }
                 className="rounded-lg border-2 border-sidebar-border focus:border-sidebar-primary"
                 required
+                maxLength={255}
+                aria-invalid={Boolean(fieldErrors.title)}
+                aria-describedby={fieldErrors.title ? "title-error" : "title-limit"}
               />
+              <p id={fieldErrors.title ? "title-error" : "title-limit"} className={fieldErrors.title ? "text-sm text-destructive" : "text-xs text-muted-foreground"}>{fieldErrors.title || "3–255 characters."}</p>
             </div>
 
             {/* Description */}
@@ -251,7 +284,11 @@ export default function PostItemPage() {
                 className="rounded-lg border-2 border-sidebar-border focus:border-sidebar-primary resize-none"
                 rows={4}
                 required
+                maxLength={2000}
+                aria-invalid={Boolean(fieldErrors.description)}
+                aria-describedby={fieldErrors.description ? "description-error" : "description-limit"}
               />
+              <p id={fieldErrors.description ? "description-error" : "description-limit"} className={fieldErrors.description ? "text-sm text-destructive" : "text-xs text-muted-foreground"}>{fieldErrors.description || "10–2,000 characters."}</p>
             </div>
 
             {/* Category & Status */}
@@ -278,6 +315,7 @@ export default function PostItemPage() {
                     <SelectItem value="other">Other</SelectItem>
                   </SelectContent>
                 </Select>
+                {fieldErrors.category && <p className="text-sm text-destructive">{fieldErrors.category}</p>}
               </div>
 
               <div>
@@ -315,7 +353,11 @@ export default function PostItemPage() {
                 }
                 className="rounded-lg border-2 border-sidebar-border focus:border-sidebar-primary"
                 required
+                maxLength={255}
+                aria-invalid={Boolean(fieldErrors.location)}
+                aria-describedby={fieldErrors.location ? "location-error" : "location-limit"}
               />
+              <p id={fieldErrors.location ? "location-error" : "location-limit"} className={fieldErrors.location ? "text-sm text-destructive" : "text-xs text-muted-foreground"}>{fieldErrors.location || "3–255 characters."}</p>
             </div>
 
             {/* Date Lost */}
@@ -330,7 +372,10 @@ export default function PostItemPage() {
                   setFormData({ ...formData, date_lost: e.target.value })
                 }
                 className="rounded-lg border-2 border-sidebar-border focus:border-sidebar-primary"
+                aria-invalid={Boolean(fieldErrors.date_lost)}
+                aria-describedby={fieldErrors.date_lost ? "date-error" : undefined}
               />
+              {fieldErrors.date_lost && <p id="date-error" className="text-sm text-destructive">{fieldErrors.date_lost}</p>}
             </div>
 
             {/* Reward */}
@@ -346,13 +391,20 @@ export default function PostItemPage() {
                   setFormData({ ...formData, reward_offered: e.target.value })
                 }
                 className="rounded-lg border-2 border-sidebar-border focus:border-sidebar-primary"
+                maxLength={255}
+                aria-invalid={Boolean(fieldErrors.reward_offered)}
+                aria-describedby={fieldErrors.reward_offered ? "reward-error" : "reward-limit"}
               />
+              <p id={fieldErrors.reward_offered ? "reward-error" : "reward-limit"} className={fieldErrors.reward_offered ? "text-sm text-destructive" : "text-xs text-muted-foreground"}>{fieldErrors.reward_offered || "Up to 255 characters."}</p>
             </div>
 
             <div className="border-t border-sidebar-border my-6"></div>
 
             {/* Submit */}
             <div className="flex gap-3 pt-2">
+              <Button type="button" variant="outline" onClick={() => { resetDraft(); setFieldErrors({}); setImageError(null); setUploadedImage(null); }} className="flex-1 rounded-lg">
+                Reset
+              </Button>
               <Button
                 type="button"
                 variant="outline"

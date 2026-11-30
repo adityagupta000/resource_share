@@ -251,6 +251,7 @@ export default async function ItemDetailPage({
           {!isOwner && (
             <ClaimForm
               itemId={itemId}
+              userId={user.id}
               isOwner={isOwner}
               itemStatus={item.status}
               userClaim={userClaim}
