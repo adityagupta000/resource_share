@@ -16,7 +16,9 @@ import type { PrivateFileAsset } from "@/lib/storage/assets";
 import { uploadPrivateFile, deletePrivateFile } from "@/lib/storage/local";
 import { cleanupExpiredPrivateFiles } from "../../scripts/private-file-storage";
 import { GET as serveFile } from "@/app/api/files/[id]/route";
+import { GET as getSession } from "@/app/api/auth/session/route";
 import { GET as getLostItem } from "@/app/api/lost-items/[id]/route";
+import { PATCH as updateProfile } from "@/app/api/profile/route";
 import {
   DELETE as deleteTemporaryUpload,
   POST as uploadFile,
@@ -57,6 +59,7 @@ integrationDescribe("private uploads with disposable PostgreSQL", () => {
   const lostItemIds = [lostItemId];
   const storageKeys: string[] = [];
   const createdFileIds: string[] = [];
+  const additionalUserIds: string[] = [];
   const legacyFiles: string[] = [];
   const testStorageRoot = storageRoot!;
   const previousStorageRoot = process.env.UPLOAD_STORAGE_DIR;
@@ -91,10 +94,11 @@ integrationDescribe("private uploads with disposable PostgreSQL", () => {
     url: string,
     token: string,
     body: Record<string, unknown>,
+    method: "POST" | "PATCH" = "POST",
   ): NextRequest {
     const csrfToken = randomUUID();
     const request = new NextRequest(url, {
-      method: "POST",
+      method,
       headers: {
         "content-type": "application/json",
         "x-csrf-token": csrfToken,
@@ -118,7 +122,7 @@ integrationDescribe("private uploads with disposable PostgreSQL", () => {
     bytes: Buffer,
     fileName: string,
     contentType: string,
-    type: "resource" | "image",
+    type: "resource" | "image" | "profile",
   ): NextRequest {
     const csrfToken = randomUUID();
     const fileBuffer = new ArrayBuffer(bytes.length);
@@ -387,7 +391,7 @@ integrationDescribe("private uploads with disposable PostgreSQL", () => {
         lostItemIds,
       ]);
       await query("DELETE FROM auth.users WHERE id = ANY($1::uuid[])", [
-        [ownerId, memberId, moderatorId, adminId],
+        [ownerId, memberId, moderatorId, adminId, ...additionalUserIds],
       ]);
       if (testRootCreated) {
         for (const storageKey of storageKeys) {
@@ -1043,5 +1047,173 @@ integrationDescribe("private uploads with disposable PostgreSQL", () => {
     });
 
     expect(response.status).toBe(401);
+  });
+
+  it("saves and serves a profile picture for a newly created account", async () => {
+    const newUserId = randomUUID();
+    const newUserEmail = `private-profile-${randomUUID()}@example.test`;
+    const newUserToken = await generateJWT(newUserId, newUserEmail);
+    additionalUserIds.push(newUserId);
+    await createIdentity(newUserId, newUserEmail, newUserToken);
+
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWQAAAAASUVORK5CYII=",
+      "base64",
+    );
+    const uploadResponse = await uploadFile(
+      authenticatedUploadMutation(
+        newUserToken,
+        png,
+        "new-account-profile.png",
+        "image/png",
+        "profile",
+      ),
+    );
+    expect(uploadResponse.status).toBe(200);
+    const { data: uploaded } = await uploadResponse.json();
+    createdFileIds.push(uploaded.assetId);
+
+    const updateResponse = await updateProfile(
+      authenticatedJsonMutation(
+        "http://localhost/api/profile",
+        newUserToken,
+        { profile_picture_asset_id: uploaded.assetId },
+        "PATCH",
+      ),
+    );
+    expect(updateResponse.status).toBe(200);
+    const updateBody = await updateResponse.json();
+    expect(updateBody.data.profile_picture).toBe(uploaded.reference);
+
+    const persistedProfile = await ownerFixturePool.query(
+      "SELECT profile_picture FROM public.profiles WHERE id = $1",
+      [newUserId],
+    );
+    expect(persistedProfile.rows).toEqual([
+      { profile_picture: uploaded.reference },
+    ]);
+
+    const refreshedSession = await getSession(
+      authenticatedRequest(newUserToken),
+    );
+    expect(refreshedSession.status).toBe(200);
+    expect((await refreshedSession.json()).user.profile_picture).toBe(
+      uploaded.reference,
+    );
+
+    const imageResponse = await serveFile(
+      authenticatedRequest(newUserToken),
+      { params: Promise.resolve({ id: uploaded.assetId }) },
+    );
+    expect(imageResponse.status).toBe(200);
+    expect(imageResponse.headers.get("content-type")).toBe("image/png");
+  });
+
+  it("cascades account data while preserving uploaded resources and their files", async () => {
+    await ownerFixturePool.query(
+      `INSERT INTO public.ratings (resource_id, user_id, rating)
+       VALUES ($1, $2, 5)`,
+      [resourceId, ownerId],
+    );
+    await ownerFixturePool.query(
+      `INSERT INTO public.security_audit_log (event_type, severity, user_id)
+       VALUES ('account-deletion-fixture', 'low', $1)`,
+      [ownerId],
+    );
+    await ownerFixturePool.query(
+      `INSERT INTO public.lost_items_archive
+       SELECT item.*, NOW(), 'account-deletion-fixture'
+       FROM public.lost_items AS item
+       WHERE item.id = $1`,
+      [lostItemId],
+    );
+    await ownerFixturePool.query(
+      `INSERT INTO public.assignments (user_id, title, due_date)
+       VALUES ($1, 'Disposable account deletion assignment', NOW() + INTERVAL '1 day')`,
+      [ownerId],
+    );
+
+    await ownerFixturePool.query("DELETE FROM auth.users WHERE id = $1", [
+      ownerId,
+    ]);
+
+    const retainedResource = await ownerFixturePool.query(
+      "SELECT uploaded_by FROM public.resources WHERE id = $1",
+      [resourceId],
+    );
+    expect(retainedResource.rows).toEqual([{ uploaded_by: null }]);
+
+    const retainedAsset = await ownerFixturePool.query(
+      `SELECT owner_id, status, resource_id
+       FROM public.file_assets WHERE id = $1`,
+      [activeAsset.id],
+    );
+    expect(retainedAsset.rows).toEqual([
+      { owner_id: null, status: "active", resource_id: resourceId },
+    ]);
+
+    const deletedAccountData = await ownerFixturePool.query(
+      `SELECT
+         (SELECT COUNT(*) FROM public.profiles WHERE id = $1) AS profiles,
+         (SELECT COUNT(*) FROM public.assignments WHERE user_id = $1) AS assignments,
+         (SELECT COUNT(*) FROM public.ratings WHERE user_id = $1) AS ratings,
+         (SELECT COUNT(*) FROM public.lost_items WHERE user_id = $1) AS lost_items,
+         (SELECT COUNT(*) FROM public.lost_items_archive WHERE user_id = $1) AS archived_lost_items,
+         (SELECT COUNT(*) FROM public.security_audit_log WHERE user_id = $1) AS security_events,
+         (SELECT COUNT(*) FROM auth.sessions WHERE user_id = $1) AS sessions`,
+      [ownerId],
+    );
+    expect(deletedAccountData.rows[0]).toEqual({
+      profiles: "0",
+      assignments: "0",
+      ratings: "0",
+      lost_items: "0",
+      archived_lost_items: "0",
+      security_events: "0",
+      sessions: "0",
+    });
+
+    const queuedAssets = await ownerFixturePool.query(
+      `SELECT id, owner_id, status, lost_item_id
+       FROM public.file_assets
+       WHERE id = ANY($1::uuid[])
+       ORDER BY id`,
+      [[activeImageAsset.id]],
+    );
+    expect(queuedAssets.rows).toHaveLength(1);
+    expect(queuedAssets.rows).toEqual(
+      expect.arrayContaining([
+        {
+          id: activeImageAsset.id,
+          owner_id: null,
+          status: "pending_deletion",
+          lost_item_id: null,
+        },
+      ]),
+    );
+
+    const cronClient = await cronFixturePool.connect();
+    try {
+      await expect(
+        cleanupExpiredPrivateFiles(cronClient, testStorageRoot),
+      ).resolves.toBeGreaterThanOrEqual(1);
+    } finally {
+      cronClient.release();
+    }
+
+    const cleanedAsset = await ownerFixturePool.query(
+      "SELECT id FROM public.file_assets WHERE id = $1",
+      [activeImageAsset.id],
+    );
+    expect(cleanedAsset.rows).toHaveLength(0);
+    await expect(
+      readFile(path.join(testStorageRoot, activeImageAsset.storage_key)),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+
+    const fileResponse = await serveFile(authenticatedRequest(memberToken), {
+      params: Promise.resolve({ id: activeAsset.id }),
+    });
+    expect(fileResponse.status).toBe(200);
+    expect(await fileResponse.text()).toContain("%PDF-1.4");
   });
 });
