@@ -9,7 +9,7 @@ const { pipeline } = require("node:stream/promises");
 const { Client } = require("pg");
 const {
   getDirectDatabaseConfig,
-  getDirectDatabaseUrl,
+  validateDiagnosticDatabaseUrl,
 } = require("./database-connection");
 const {
   downloadPrivateObjectToFile,
@@ -51,6 +51,15 @@ const SAFE_PROVIDER_CODES = new Set([
   "Throttling",
   "TooManyRequests",
   "Unauthorized",
+]);
+const SAFE_DIRECT_DATABASE_URL_CODES = new Set([
+  "DIRECT_DATABASE_URL_MISSING",
+  "DIRECT_DATABASE_URL_MALFORMED",
+  "DIRECT_DATABASE_URL_POOLED_ENDPOINT",
+  "DIRECT_DATABASE_URL_EMBEDDED_CREDENTIALS",
+  "DIRECT_DATABASE_URL_DATABASE_MISMATCH",
+  "DIRECT_DATABASE_URL_SSL_MODE_INVALID",
+  "DIRECT_DATABASE_URL_CHANNEL_BINDING_INVALID",
 ]);
 
 class BackupStageFailure extends Error {
@@ -94,6 +103,9 @@ function getSafeErrorCode(error, fallbackCode) {
 
   const record = error;
   for (const candidate of [record.code, record.Code]) {
+    if (SAFE_DIRECT_DATABASE_URL_CODES.has(candidate)) {
+      return candidate;
+    }
     if (
       typeof candidate === "string" &&
       (/^[0-9A-Z]{5}$/.test(candidate) ||
@@ -159,7 +171,7 @@ const privateStorageConfig = getPrivateStorageConfig(privateStorageEnvironment);
 const config = {
   backupDir: process.env.BACKUP_DIR || "/backups",
   retentionDays: Number.parseInt(process.env.BACKUP_RETENTION_DAYS || "30", 10),
-  databaseDirectUrl: getDirectDatabaseUrl(),
+  databaseDirectUrl: process.env.DATABASE_DIRECT_URL || null,
   dbHost: process.env.DB_HOST || "db",
   dbPort: process.env.DB_PORT || "5432",
   dbUser:
@@ -627,12 +639,11 @@ async function createPgDumpDiagnostic({
   stderrPath,
   statusPath,
 }) {
-  if (!config.databaseDirectUrl) {
-    throw new BackupStageFailure(
-      "backup_setup",
-      "DIRECT_DATABASE_URL_REQUIRED",
-    );
-  }
+  config.databaseDirectUrl = validateDiagnosticDatabaseUrl({
+    ...process.env,
+    DATABASE_DIRECT_URL: config.databaseDirectUrl,
+    DB_NAME: config.dbName,
+  });
   if (!config.expectedNeonBranchId) {
     throw new BackupStageFailure(
       "backup_setup",
@@ -645,31 +656,6 @@ async function createPgDumpDiagnostic({
       "BACKUP_PASSWORD_REQUIRED",
     );
   }
-  if (config.dbName !== "neondb") {
-    throw new BackupStageFailure(
-      "database_target_check",
-      "DATABASE_NAME_MISMATCH",
-    );
-  }
-
-  let directDatabaseName;
-  try {
-    directDatabaseName = decodeURIComponent(
-      new URL(config.databaseDirectUrl).pathname.slice(1),
-    );
-  } catch {
-    throw new BackupStageFailure(
-      "database_target_check",
-      "DATABASE_URL_INVALID",
-    );
-  }
-  if (directDatabaseName !== "neondb") {
-    throw new BackupStageFailure(
-      "database_target_check",
-      "DATABASE_NAME_MISMATCH",
-    );
-  }
-
   const diagnosticDirectory = path.dirname(outputPath);
   if (
     path.dirname(stderrPath) !== diagnosticDirectory ||

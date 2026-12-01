@@ -784,8 +784,8 @@ describe("paired private-file backups", () => {
         statusPath: path.join(root, "target-check", "status.json"),
       }),
     ).rejects.toMatchObject({
-      stage: "database_target_check",
-      safeCode: "DATABASE_NAME_MISMATCH",
+      stage: "backup_setup",
+      safeCode: "DIRECT_DATABASE_URL_DATABASE_MISMATCH",
     });
     expect(databaseQuery).not.toHaveBeenCalledWith(
       expect.stringContaining("pg_export_snapshot"),

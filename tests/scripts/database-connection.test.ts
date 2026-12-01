@@ -1,6 +1,7 @@
 const {
   getDirectDatabaseConfig,
   getDirectDatabaseUrl,
+  validateDiagnosticDatabaseUrl,
 } = require("../../scripts/database-connection");
 
 describe("hosted direct database connection settings", () => {
@@ -30,14 +31,22 @@ describe("hosted direct database connection settings", () => {
         DATABASE_DIRECT_URL:
           "postgresql://owner:secret@ep-example.ap-southeast-1.aws.neon.tech/campusconnect?sslmode=verify-full",
       }),
-    ).toThrow(/credential-free direct PostgreSQL endpoint/);
+    ).toThrow(
+      expect.objectContaining({
+        code: "DIRECT_DATABASE_URL_EMBEDDED_CREDENTIALS",
+      }),
+    );
 
     expect(() =>
       getDirectDatabaseUrl({
         DATABASE_DIRECT_URL:
           "postgresql://ep-example-pooler.ap-southeast-1.aws.neon.tech/campusconnect?sslmode=verify-full",
       }),
-    ).toThrow(/credential-free direct PostgreSQL endpoint/);
+    ).toThrow(
+      expect.objectContaining({
+        code: "DIRECT_DATABASE_URL_POOLED_ENDPOINT",
+      }),
+    );
 
     expect(() =>
       getDirectDatabaseUrl({
@@ -71,5 +80,61 @@ describe("hosted direct database connection settings", () => {
           "postgresql://ep-example.ap-southeast-1.aws.neon.tech/campusconnect?sslmode=verify-full&channel_binding=require%3Dinvalid",
       }),
     ).toThrow(/channel_binding must be disable, prefer, or require/);
+  });
+
+  it.each([
+    ["missing", undefined, "DIRECT_DATABASE_URL_MISSING"],
+    ["malformed", "not-a-url", "DIRECT_DATABASE_URL_MALFORMED"],
+    [
+      "pooled",
+      "postgresql://ep-example-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full",
+      "DIRECT_DATABASE_URL_POOLED_ENDPOINT",
+    ],
+    [
+      "embedded credentials",
+      `postgresql://${"synthetic-user"}:${"synthetic-password"}@ep-example.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full`,
+      "DIRECT_DATABASE_URL_EMBEDDED_CREDENTIALS",
+    ],
+    [
+      "wrong database",
+      "postgresql://ep-example.ap-southeast-1.aws.neon.tech/otherdb?sslmode=verify-full",
+      "DIRECT_DATABASE_URL_DATABASE_MISMATCH",
+    ],
+    [
+      "wrong SSL mode",
+      "postgresql://ep-example.ap-southeast-1.aws.neon.tech/neondb?sslmode=require",
+      "DIRECT_DATABASE_URL_SSL_MODE_INVALID",
+    ],
+    [
+      "invalid channel binding",
+      "postgresql://ep-example.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full&channel_binding=require=",
+      "DIRECT_DATABASE_URL_CHANNEL_BINDING_INVALID",
+    ],
+  ])("returns a safe failure code for %s", (_case, url, code) => {
+    try {
+      validateDiagnosticDatabaseUrl({
+        ...env,
+        ...(url === undefined ? {} : { DATABASE_DIRECT_URL: url }),
+        DB_NAME: "neondb",
+      });
+      throw new Error("Expected URL validation to fail");
+    } catch (error) {
+      expect(error.code).toBe(code);
+      if (url) {
+        expect(error.message).not.toContain(url);
+      }
+    }
+  });
+
+  it("preserves channel_binding=require for the diagnostic URL", () => {
+    const url =
+      "postgresql://ep-example.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full&channel_binding=require";
+    expect(
+      validateDiagnosticDatabaseUrl({
+        ...env,
+        DATABASE_DIRECT_URL: url,
+        DB_NAME: "neondb",
+      }),
+    ).toBe(url);
   });
 });

@@ -82,7 +82,7 @@ jobs:
           status_file="$work/status.json"
           if [ ! -f "$status_file" ]; then
             failure_category="$(
-              grep -Eo 'PG_DUMP_DIAGNOSTIC failed stage=[A-Za-z0-9_.-]+ code=[A-Za-z0-9_.-]+' \
+              grep -Eo 'PG_DUMP_DIAGNOSTIC failed stage=backup_setup code=DIRECT_DATABASE_URL_(MISSING|MALFORMED|POOLED_ENDPOINT|EMBEDDED_CREDENTIALS|DATABASE_MISMATCH|SSL_MODE_INVALID|CHANNEL_BINDING_INVALID)' \
                 "$work/container-output.log" | tail -n 1 || true
             )"
             if [ -n "$failure_category" ]; then
