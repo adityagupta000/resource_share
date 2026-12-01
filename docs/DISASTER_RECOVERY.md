@@ -380,12 +380,13 @@ deletion succeeds but the database transaction rolls back.
 | Changed JavaScript/TypeScript lint | PASS | ESLint completed on the changed workers and tests. |
 | TypeScript typecheck | PASS | `npm run typecheck` completed successfully. |
 | Workflow YAML parsing | PASS | All three workflow files parsed; each contained the expected job definition. |
-| Production backup/cleanup dispatch, Drive write/prune, and alert test | NOT RUN | No production workflow or alert was dispatched. |
-| PR, review/merge, and schedule-triggered production runs | NOT RUN | Changes remain uncommitted on `workpackage-c-scheduled-maintenance`; no schedule run can be claimed. |
+| Production backup/cleanup dispatch and Drive write/prune | NOT RUN | No production workflow was dispatched. |
+| Simulated freshness alert | NOT RUN | The new workflow is not yet on the default branch, so it is not dispatchable until the PR is merged. One manual simulation is authorized after merge; it does not require enabling schedules and performs no database, storage, or Drive writes. |
+| PR, review/merge, and schedule-triggered production runs | IN PROGRESS | PR #4 is open from `workpackage-c-scheduled-maintenance`; review, merge, and schedule-triggered executions remain pending. |
 
 The branch was prepared from `main` at
-`de526a1716e2d25047c30aaa4e56a9b3edbc7001`; CI passed on that base SHA, not on
-this uncommitted change. The default branch was not changed by this package.
+`de526a1716e2d25047c30aaa4e56a9b3edbc7001`. PR CI has started but has not
+completed. The default branch was not changed by this package.
 No full repository test suite was run.
 
 Before production cleanup can be enabled, repeat the read-only eligibility
