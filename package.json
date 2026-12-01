@@ -128,5 +128,7 @@
     "typescript": "^5",
     "typescript-eslint": "^8.74.0"
   },
-  "overrides": {}
+  "overrides": {
+    "cross-spawn": "7.1.0"
+  }
 }
