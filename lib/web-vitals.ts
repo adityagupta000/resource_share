@@ -1,13 +1,20 @@
 /**
  * Web Vitals Monitoring
  * Tracks Core Web Vitals (LCP, CLS, INP) for performance optimization
- * Uses native Web Vitals API available in modern browsers
+ * Uses browser Performance APIs and the web-vitals library.
  */
 
 import { reportWebVitals } from "./performance";
+import { onINP } from "web-vitals";
 
 // ✅ PERFORMANCE: Send metrics to analytics
-async function sendToAnalytics(metric: any) {
+async function sendToAnalytics(metric: {
+  type: string;
+  name?: string;
+  value: number;
+  rating?: string;
+  timestamp: number;
+}) {
   const body = JSON.stringify(metric);
 
   // Use `navigator.sendBeacon()` if available, falling back to `fetch()`
@@ -37,6 +44,7 @@ export function initializeWebVitals() {
           const entries = list.getEntries();
           const lastEntry = entries[entries.length - 1];
           const metric = {
+            name: "LCP" as const,
             type: "LCP",
             value: lastEntry.startTime,
             rating:
@@ -59,32 +67,20 @@ export function initializeWebVitals() {
       }
     }
 
-    // ✅ FID/INP - First Input Delay / Interaction to Next Paint
-    if ("PerformanceObserver" in window) {
-      try {
-        const inpObserver = new PerformanceObserver((list) => {
-          const entries = list.getEntries();
-          entries.forEach((entry) => {
-            const processingDuration = (entry as any).processingDuration || 0;
-            const metric = {
-              type: "INP",
-              value: processingDuration,
-              rating:
-                processingDuration <= 200
-                  ? "good"
-                  : processingDuration <= 500
-                    ? "needs-improvement"
-                    : "poor",
-              timestamp: Date.now(),
-            };
-            reportWebVitals(metric);
-            sendToAnalytics(metric);
-          });
-        });
-        inpObserver.observe({ type: "first-input", buffered: true });
-      } catch {
-        console.log("INP not supported");
-      }
+    try {
+      onINP((inp) => {
+        const metric = {
+          name: inp.name,
+          type: inp.name,
+          value: inp.value,
+          rating: inp.rating,
+          timestamp: Date.now(),
+        };
+        reportWebVitals(metric);
+        sendToAnalytics(metric);
+      });
+    } catch {
+      console.log("INP not supported");
     }
 
     // ✅ CLS - Cumulative Layout Shift
@@ -94,6 +90,7 @@ export function initializeWebVitals() {
         if ((entry as any).hadRecentInput) continue; // Ignore entries with recent input
         clsValue += (entry as any).value;
         const metric = {
+          name: "CLS" as const,
           type: "CLS",
           value: clsValue,
           rating:

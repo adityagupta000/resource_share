@@ -1,7 +1,6 @@
 import type React from "react";
 import { redirect } from "next/navigation";
-import { getUser } from "@/lib/auth/server";
-import { query } from "@/lib/database/client";
+import { getDashboardProfile, getUser } from "@/lib/auth/server";
 import { Sidebar } from "@/components/dashboard/sidebar";
 
 // ✅ PERFORMANCE: Cache layout for 5 minutes
@@ -19,13 +18,7 @@ export default async function DashboardLayout({
     redirect("/auth/login");
   }
 
-  // PERFORMANCE: Select only necessary fields to reduce data transfer (LCP optimization)
-  const profileResult = await query(
-    "SELECT id, name, branch, semester, role FROM profiles WHERE id = $1",
-    [user.id]
-  );
-
-  const profile = profileResult.rows[0];
+  const profile = await getDashboardProfile(user.id);
 
   return (
     <div className="min-h-svh bg-background">

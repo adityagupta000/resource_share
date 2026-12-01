@@ -239,15 +239,6 @@ describe("JWT secret configuration and authentication", () => {
   it("still requires a valid database session and revokes it on sign-out", async () => {
     setSecret(FAKE_VALID_SECRET);
     const token = await generateJWT("user-1", "user@example.test");
-    const session = {
-      id: "session-1",
-      user_id: "user-1",
-      token,
-      expires_at: new Date(Date.now() + 60_000),
-      created_at: new Date(),
-      ip_address: null,
-      user_agent: null,
-    };
     const user = {
       id: "user-1",
       email: "user@example.test",
@@ -258,12 +249,11 @@ describe("JWT secret configuration and authentication", () => {
       raw_user_meta_data: {},
     };
 
-    mockQuery.mockResolvedValueOnce({ rows: [session] } as never);
     mockQuery.mockResolvedValueOnce({ rows: [user] } as never);
     await expect(getUserFromToken(token)).resolves.toEqual(user);
-    expect(mockQuery).toHaveBeenNthCalledWith(
-      1,
-      expect.stringContaining("user_id = $2"),
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    expect(mockQuery).toHaveBeenCalledWith(
+      expect.stringContaining("JOIN auth.users"),
       [token, "user-1"],
     );
 

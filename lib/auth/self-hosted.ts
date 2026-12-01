@@ -370,23 +370,13 @@ export async function getUserFromToken(token: string): Promise<User | null> {
     return null;
   }
 
-  // Check if session exists and is not expired
-  const sessionResult = await query<Session>(
-    `SELECT * FROM auth.sessions
-     WHERE token = $1 AND user_id = $2 AND expires_at > NOW()`,
-    [token, payload.sub]
-  );
-
-  if (sessionResult.rows.length === 0) {
-    return null;
-  }
-
-  // Get user
   const userResult = await query<User>(
-    `SELECT id, email, email_confirmed_at, created_at, updated_at, last_sign_in_at, raw_user_meta_data
-     FROM auth.users
-     WHERE id = $1`,
-    [payload.sub]
+    `SELECT u.id, u.email, u.email_confirmed_at, u.created_at, u.updated_at,
+            u.last_sign_in_at, u.raw_user_meta_data
+     FROM auth.sessions s
+     JOIN auth.users u ON u.id = s.user_id
+     WHERE s.token = $1 AND s.user_id = $2 AND s.expires_at > NOW()`,
+    [token, payload.sub]
   );
 
   return userResult.rows[0] || null;

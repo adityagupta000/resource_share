@@ -1,4 +1,4 @@
-import { getUser } from "@/lib/auth/server";
+import { getDashboardProfile, getUser } from "@/lib/auth/server";
 import { query } from "@/lib/database/client";
 import { redirect } from "next/navigation";
 import {
@@ -29,10 +29,7 @@ async function AdminContent() {
   }
 
   // Get user profile
-  const profileResult = await query("SELECT * FROM profiles WHERE id = $1", [
-    user.id,
-  ]);
-  const profile = profileResult.rows[0];
+  const profile = await getDashboardProfile(user.id);
 
   // Check if user is admin or moderator
   if (!profile || (profile.role !== "admin" && profile.role !== "moderator")) {

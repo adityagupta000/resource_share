@@ -1,4 +1,4 @@
-import { getUser } from "@/lib/auth/server";
+import { getDashboardProfile, getUser } from "@/lib/auth/server";
 import { query } from "@/lib/database/client";
 import { StatsCards } from "@/components/dashboard/stats-cards";
 import { RecentActivity } from "@/components/dashboard/recent-activity";
@@ -17,12 +17,7 @@ async function DashboardContent() {
 
   if (!user) return null;
 
-  // Fetch profile
-  const profileResult = await query(
-    "SELECT * FROM profiles WHERE id = $1",
-    [user.id]
-  );
-  const profile = profileResult.rows[0];
+  const profile = await getDashboardProfile(user.id);
 
   // Fetch dashboard stats
   const [resourcesCountResult, assignmentsCountResult, pendingAssignmentsResult, completedAssignmentsResult] = await Promise.all([
