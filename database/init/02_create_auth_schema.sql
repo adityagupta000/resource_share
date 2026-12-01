@@ -92,7 +92,8 @@ BEGIN
 
   RETURN deleted_count;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, auth, pg_temp;
 
 COMMENT ON FUNCTION auth.cleanup_expired_sessions() IS 'Removes expired sessions';
 
@@ -114,18 +115,3 @@ END;
 $$;
 
 COMMENT ON FUNCTION auth.uid() IS 'Stub function for RLS policy compatibility (returns NULL)';
-
--- ============================================
--- SCHEDULE SESSION CLEANUP (if pg_cron available)
--- ============================================
-DO $$
-BEGIN
-  -- Run cleanup daily at 4 AM
-  PERFORM cron.schedule('cleanup-expired-sessions', '0 4 * * *', 'SELECT auth.cleanup_expired_sessions();');
-  RAISE NOTICE 'Scheduled daily session cleanup at 4 AM';
-EXCEPTION
-  WHEN undefined_table THEN
-    RAISE WARNING 'pg_cron not available. Session cleanup must be triggered manually or via application';
-  WHEN OTHERS THEN
-    RAISE WARNING 'Could not schedule session cleanup: %', SQLERRM;
-END$$;

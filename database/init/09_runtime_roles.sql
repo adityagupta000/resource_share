@@ -59,6 +59,7 @@ SELECT format('GRANT CONNECT ON DATABASE %I TO campusconnect_app, campusconnect_
 \gexec
 GRANT USAGE ON SCHEMA public, auth TO campusconnect_app, campusconnect_backup;
 GRANT USAGE ON SCHEMA public TO campusconnect_cron;
+GRANT USAGE ON SCHEMA auth TO campusconnect_cron;
 REVOKE CREATE ON SCHEMA public, auth FROM PUBLIC;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public, auth TO campusconnect_app;
@@ -71,6 +72,10 @@ GRANT UPDATE (name, roll_number, semester, branch, profile_picture, last_login, 
 ON public.profiles TO campusconnect_app;
 REVOKE ALL ON FUNCTION public.cleanup_expired_items() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.cleanup_expired_items() TO campusconnect_app, campusconnect_cron;
+REVOKE ALL ON FUNCTION auth.cleanup_expired_sessions() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION auth.cleanup_expired_sessions() TO campusconnect_cron;
+REVOKE ALL ON FUNCTION public.cleanup_old_audit_logs() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.cleanup_old_audit_logs() TO campusconnect_cron;
 
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public, auth TO campusconnect_app;
 GRANT SELECT ON ALL SEQUENCES IN SCHEMA public, auth TO campusconnect_backup;

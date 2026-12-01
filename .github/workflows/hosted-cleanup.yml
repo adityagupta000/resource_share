@@ -2,6 +2,8 @@ name: Hosted cleanup
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "47 3 * * *"
 
 permissions:
   contents: read
@@ -9,9 +11,11 @@ permissions:
 concurrency:
   group: campusconnect-hosted-maintenance-${{ github.repository }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   cleanup:
+    if: ${{ github.event_name != 'schedule' || vars.ENABLE_HOSTED_SCHEDULES == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Verify the default branch
@@ -24,6 +28,29 @@ jobs:
             exit 1
           fi
 
+      - name: Verify the production storage target
+        env:
+          S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
+          S3_BUCKET: ${{ secrets.S3_BUCKET }}
+          EXPECTED_S3_ENDPOINT_HOST: ${{ vars.EXPECTED_S3_ENDPOINT_HOST }}
+          EXPECTED_S3_BUCKET: ${{ vars.EXPECTED_S3_BUCKET }}
+        run: |
+          set -Eeuo pipefail
+          if [ -z "$EXPECTED_S3_ENDPOINT_HOST" ] || [ -z "$EXPECTED_S3_BUCKET" ]; then
+            echo "STORAGE_TARGET_EXPECTATION_MISSING"
+            exit 1
+          fi
+          endpoint_host="$(node -e 'try { process.stdout.write(new URL(process.env.S3_ENDPOINT).hostname) } catch { process.exit(1) }')" || {
+            echo "STORAGE_ENDPOINT_INVALID"
+            exit 1
+          }
+          if [ "$endpoint_host" != "$EXPECTED_S3_ENDPOINT_HOST" ] || \
+             [ "$S3_BUCKET" != "$EXPECTED_S3_BUCKET" ]; then
+            echo "STORAGE_TARGET_MISMATCH"
+            exit 1
+          fi
+          echo "Verified the configured production storage target."
+
       - uses: actions/checkout@v4
 
       - name: Build cleanup worker
@@ -34,6 +61,7 @@ jobs:
           DATABASE_DIRECT_URL: ${{ secrets.DATABASE_DIRECT_URL }}
           DB_CRON_PASSWORD: ${{ secrets.DB_CRON_PASSWORD }}
           EXPECTED_NEON_BRANCH_ID: ${{ vars.EXPECTED_NEON_BRANCH_ID }}
+          ENABLE_AUDIT_LOG_CLEANUP: "false"
           S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
           S3_REGION: ${{ secrets.S3_REGION }}
           S3_BUCKET: ${{ secrets.S3_BUCKET }}
@@ -53,6 +81,7 @@ jobs:
             --env DB_CRON_USER=campusconnect_cron_login \
             --env DB_CRON_PASSWORD \
             --env DB_NAME=neondb \
+            --env ENABLE_AUDIT_LOG_CLEANUP \
             --env UPLOAD_STORAGE_BACKEND=s3 \
             --env S3_ENDPOINT \
             --env S3_REGION \
@@ -62,3 +91,15 @@ jobs:
             --env S3_FORCE_PATH_STYLE \
             campusconnect-cleanup:phase5 \
             node scripts/cleanup-service.js --once
+
+      - name: Emit safe failure notice
+        if: failure()
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          echo "::error title=Hosted cleanup failed::run_id=$GITHUB_RUN_ID. Inspect the failed step and retry with workflow_dispatch."
+          {
+            echo "### Hosted cleanup failure"
+            echo "- Run: $run_url"
+            echo "- Retry: Actions → Hosted cleanup → Run workflow"
+            echo "- Database credentials and object details are not included here."
+          } >> "$GITHUB_STEP_SUMMARY"

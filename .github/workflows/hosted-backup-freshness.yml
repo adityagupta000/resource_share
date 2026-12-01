@@ -1,0 +1,59 @@
+name: Hosted backup freshness
+
+on:
+  workflow_dispatch:
+    inputs:
+      simulate_overdue:
+        description: Emit a safe test failure to verify Actions notifications
+        type: boolean
+        required: false
+        default: false
+  schedule:
+    - cron: "*/15 * * * *"
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: campusconnect-hosted-backup-freshness-${{ github.repository }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: ${{ github.event_name != 'schedule' || vars.ENABLE_HOSTED_SCHEDULES == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          default_branch="$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)"
+          if [ "$GITHUB_REF_NAME" != "$default_branch" ]; then
+            echo "Refusing to run the hosted backup freshness check outside the default branch."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Check last complete backup pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ inputs.simulate_overdue }}" = "true" ]; then
+            node scripts/check-backup-freshness.js --simulate-overdue
+          else
+            node scripts/check-backup-freshness.js
+          fi
+
+      - name: Emit safe freshness alert
+        if: failure()
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          echo "::error title=Hosted backup freshness check failed::run_id=$GITHUB_RUN_ID. Inspect the failed step and verify the latest complete backup pair."
+          {
+            echo "### Hosted backup freshness alert"
+            echo "- Run: $run_url"
+            echo "- Retry: Actions → Hosted backup freshness → Run workflow"
+            echo "- No database, storage, or Drive writes were performed."
+          } >> "$GITHUB_STEP_SUMMARY"

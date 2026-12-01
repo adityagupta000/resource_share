@@ -2,11 +2,11 @@
 
 ## Status and cost estimate
 
-The prepared workflow revision is manual-only: it retains
-`workflow_dispatch` and intentionally omits scheduled triggers until they are
-approved. The published default-branch workflows must be checked separately
-before assuming schedules are disabled. Both workflows share a non-cancelling
-concurrency group so they do not overlap.
+The Phase 5 historical workflow was manual-only. The current work-package-C
+branch adds proposed schedules behind a fail-closed repository-variable gate;
+it has not been merged or enabled on the default branch. The published
+default-branch workflows remain the production source of truth. Both maintenance
+workflows share a non-cancelling concurrency group so they do not overlap.
 
 The one-shot hosted cleanup command is `npm run db:cleanup:neon:once`. It uses
 the direct database endpoint, the restricted cron role, and the ignored Neon
@@ -156,9 +156,8 @@ anonymous bucket access returned 403. The restore took 131.9 seconds.
 
 No additional hosted restore target was created. Only the synthetic source
 account, asset row, and object were removed after verification; the Drive
-archives were preserved. The manual one-shot cleanup command has not yet been
-run. The prepared workflow revision is manual-only; the first scheduled
-execution remains pending separate review and approval.
+archives were preserved. At the time of this Phase 5 check, the hosted
+workflows were manual-only and no hosted cleanup had been run.
 
 ## Work package B — hosted backup #6 timed restore (2026-12-01)
 
@@ -248,3 +247,165 @@ execution remains pending separate review and approval.
 **Package B result: COMPLETE — PASS.** The timed isolated SQL restore, all six
 S3 object checks, authenticated PDF checksum, signed-out and anonymous
 denials, cross-account temporary-file denial, and this report are complete.
+
+## Work package C — scheduled maintenance preparation (2026-12-01)
+
+### Production inventory — read-only
+
+The following inventory was collected without invoking production cleanup,
+changing a schedule, writing to Drive, or pruning backups. Production was
+`neondb` on Neon branch `br-calm-cake-bips8dnj`. The last verified hosted
+backup was run #6 on source SHA
+`433ae72ee435c87c819203fbf84de968665df0f0`; see the run URL in Package B.
+Its storage destination was separately listed read-only and contained six
+objects in `campusconnect-files`. `pg_cron` was not installed, `cron.job` did
+not exist, and no Compose cron container was running. The Compose cron
+configuration targets its own `db` service, not production.
+
+| Operation | Owner and actual invocation | UTC schedule / timezone | Rule | Permissions | Last known success |
+| --- | --- | --- | --- | --- | --- |
+| Encrypted backup and Drive retention | Hosted encrypted backup workflow invokes the snapshot worker, packages/encrypts the pair, uploads both files, then prunes the dedicated Drive folder. | On the current default branch: manual dispatch only. The proposed branch schedule is daily `17 2 * * *` UTC (07:47 IST), gated. | Retain 30 days; older Drive files are permanently removed (`--drive-use-trash=false`). | Read-only database and bucket credentials; Drive write and permanent-delete access. | Backup #6 succeeded on 2026-12-01 at 07:20:01.102 UTC. No scheduled run has been observed. |
+| Expired lost items | Hosted/Compose cleanup worker explicitly invokes `public.cleanup_expired_items()`; defining the SQL function alone did not schedule it. | On default branch: manual dispatch only. Proposed daily `47 3 * * *` UTC (09:17 IST), gated. | Lost items expire 7 days after creation; claimed items expire 24 hours after claim. The worker archives expired rows, then queues their assets for deletion. | Restricted cleanup DB role plus private-storage object delete permission. | No successful cleanup is verified against the current production branch. Historical hosted cleanup #1 targeted a different branch. Isolated proof below passed. |
+| Temporary and pending-deletion files | Same cleanup worker calls `cleanupExpiredPrivateFiles`. | Same proposed daily cleanup schedule; actual production invocation remains manual-only. | Temporary assets are eligible when `expires_at <= now`; `pending_deletion` assets are eligible without an additional grace period. Rows are deleted after object deletion succeeds. | Restricted cleanup DB role and object read/delete access. | No successful cleanup is verified against the current production branch. Isolated proof below passed. |
+| Expired sessions | Same cleanup worker calls `auth.cleanup_expired_sessions()`. | Same proposed daily cleanup schedule; actual production invocation remains manual-only. | Delete sessions with `expires_at < now`; session lifetime is a 30-day sliding window. | Execute permission on the security-definer helper is granted to the cleanup role. | No production cleanup success for this newly worker-owned operation is verified. Isolated proof below passed. |
+| Old security audit rows | Same cleanup worker can call `public.cleanup_old_audit_logs()`, but hosted cleanup explicitly sets `ENABLE_AUDIT_LOG_CLEANUP=false`. | No active production schedule. Would use the proposed daily cleanup schedule only after policy approval and explicit enablement. | Proposed 90-day retention; purge is disabled pending approval. | Execute permission on the security-definer helper is granted to the cleanup role. | No purge run; this is intentional. Isolated fixture test used a 90-day boundary only. |
+
+Production eligibility was measured read-only immediately before this
+preparation:
+
+- Expired lost items: **0**; orphaned active lost-item assets: **0**.
+- Expired temporary files: **0**.
+- Pending-deletion assets: **2**, and both objects existed at the time of the
+  read-only `HeadObject` checks. These are real production objects and would
+  be deleted by cleanup; this change does not authorize that deletion.
+- Expired sessions: **0**; unexpired sessions: **2**.
+- Audit rows older than 90 days: **0**; rows within 90 days: **21**.
+
+At approximately **2026-12-01 12:45 UTC**, the pending-deletion and audit
+counts were rechecked in a read-only transaction against the guarded
+production branch. The result was still **2** pending-deletion assets; both
+corresponding objects existed, and neither asset had a live resource, lost-item,
+or profile URL reference. This is evidence for a separate decision only; it
+does not authorize deletion. The proposed audit policy is to remove rows older
+than 90 days; the read-only impact is **0 rows older than 90 days** and **21
+rows within the 90-day window**. The user has not approved this policy, and
+audit cleanup remains explicitly disabled (`ENABLE_AUDIT_LOG_CLEANUP=false`)
+in the hosted workflow.
+
+The production migration record
+`20261130_phase09_preserve_resources_on_account_delete.sql` was absent from
+the production migration table in the earlier read-only check, consistent
+with the archived snapshot gap recorded in Package B. Work package C did not
+apply it.
+
+### Proposed schedules and safeguards
+
+The branch adds the proposed schedules while preserving manual recovery
+dispatches, default-branch guards, and the shared
+`campusconnect-hosted-maintenance-${{ github.repository }}` concurrency group.
+`ENABLE_HOSTED_SCHEDULES` must equal the string `true` for scheduled backup,
+cleanup, or freshness jobs to run; absent or different values skip scheduled
+jobs. The configured GitHub variable value has not been independently
+verified, and this branch has not been merged. Therefore this document does
+not claim that schedules are enabled or disabled in GitHub settings; it records
+that production has not been run by these changes.
+
+Before any hosted maintenance work, both proposed maintenance workflows
+verify the production S3 endpoint host and bucket against
+`EXPECTED_S3_ENDPOINT_HOST` and `EXPECTED_S3_BUCKET`. These expected GitHub
+variables must be set to the independently verified production target. A
+Neon branch check alone is not treated as proof of the storage target. The
+backup role remains read-only on S3; cleanup uses the separate object-delete
+credential. Both use the expected production Neon branch guard.
+
+The backup, cleanup, and freshness schedules are proposed for
+02:17, 03:47, and every 15 minutes respectively, in UTC. The freshness job
+checks successful default-branch backup workflow runs and flags the latest
+complete pair when it is older than **26 hours**. A separate workflow is
+necessary because a failure-notification step inside backup cannot detect a
+workflow that never starts. The maintenance jobs share a concurrency group
+with `cancel-in-progress: false` and `queue: max`: jobs do not overlap, and
+operator-dispatched jobs queue with scheduled jobs rather than canceling the
+running one. When multiple jobs are pending, GitHub does not guarantee strict
+FIFO execution order.
+
+Workflow failure steps emit a safe Actions error annotation and summary with
+the run ID/URL and retry location. This provides in-repository run visibility.
+The user identified their account's GitHub Actions notifications as the
+operator route; its subscription/delivery has not been independently verified.
+A safe test alert has **not** been run because a manual workflow-dispatch
+capability was not available during this preparation. The user authorized
+exactly one simulated freshness alert, with no production writes, when it can
+be dispatched. The proposed `workflow_dispatch` input `simulate_overdue=true`
+exercises the freshness failure path without database, storage, or Drive writes.
+To find and retry a failed operation,
+open **Actions**, select **Hosted encrypted backup** or **Hosted cleanup**,
+open the failed run and inspect the failing step, then use **Run workflow**
+on the default branch. The freshness alert links to its run and identifies the
+last successful backup run ID; it does not itself rerun backup.
+
+### Isolated cleanup proof
+
+Cleanup behavior was tested against disposable Compose database
+`campusconnect_workpackage_c` and private RustFS bucket
+`cc-workpackage-c-bucket`; no production endpoint or credentials were used.
+The initial fixtures were an expired temporary asset, unexpired temporary
+survivor, active referenced asset, pending-deletion asset, and expired lost
+item with an asset. Each fixture object initially matched its inventory size
+and SHA-256. Test-only older and younger session/audit fixtures were also
+created.
+
+| Check | Result and observed evidence |
+| --- | --- |
+| First cleanup | **PASS.** Run `5af081f0-1c3a-4539-99b5-eef3e48576de` archived one lost item and removed one expired session, one older audit row, and three eligible objects/rows. |
+| Survivors and archival | **PASS.** The expired lost item is archived exactly once. Active referenced and unexpired temporary assets remain with original bytes. Final state: one archived lost-item row; one valid session and one younger audit row; no eligible expired session/audit row. |
+| Repeat cleanup | **PASS.** Run `c460d2f2-5244-4d94-8502-22693f4b1576` repeated the operation without duplicate archival or additional deletion. |
+| Transient storage error | **PASS.** Run `343382dd-9cd6-43bb-8a2b-f9c8f20ee882` recovered from an injected S3 503 after one retry; the private-file stage was attempted twice. |
+| Object deleted, DB transaction rolled back | **PASS.** Run `96ee3d9b-31b6-400c-b957-e6d2425ed325` failed safely with SQLSTATE `40001` after object deletion; the row remained. Retry `9712b1cb-ccc1-45a6-9c51-09d8694aec97` removed the stale row while tolerating the already-absent object. Final idempotency run `5bbcbb18-4767-425a-8232-bc02e1e875cd3` completed with zero deletions. |
+| End-state verification | **PASS.** Bucket contains only the two expected survivors. Their rows/statuses remain `active` and `temporary`, and downloaded bytes still match original hashes. The expired temporary, expired lost-item asset, pending-delete, transient-failure, and rollback fixtures have neither rows nor objects. Exactly one lost-item archive row remains. |
+
+The cleanup worker reports a generated run ID, safe stage/code, per-stage
+counts, attempt/retry information, and elapsed time. The fault tests exercised
+both transient object-store failure and the non-atomic boundary where object
+deletion succeeds but the database transaction rolls back.
+
+### Validation, rollout, and current result
+
+| Check | Status | Result |
+| --- | --- | --- |
+| Read-only production schedule/pg_cron/Compose inventory | PASS | No `pg_cron` jobs or production-targeting Compose cron worker; published workflows were manual-only in the checked main revision. |
+| Production cleanup eligibility | PASS | Read-only count completed: 2 pending-deletion objects would be removed. No cleanup was run. |
+| Isolated cleanup, retries, rollback, and survivors | PASS | Fixture behavior and end state are recorded above; two expected survivor objects remain with matching hashes. |
+| Focused Jest tests | PASS | 2 suites / 9 tests for cleanup and backup freshness. |
+| Changed JavaScript/TypeScript lint | PASS | ESLint completed on the changed workers and tests. |
+| TypeScript typecheck | PASS | `npm run typecheck` completed successfully. |
+| Workflow YAML parsing | PASS | All three workflow files parsed; each contained the expected job definition. |
+| Production backup/cleanup dispatch, Drive write/prune, and alert test | NOT RUN | No production workflow or alert was dispatched. |
+| PR, review/merge, and schedule-triggered production runs | NOT RUN | Changes remain uncommitted on `workpackage-c-scheduled-maintenance`; no schedule run can be claimed. |
+
+The branch was prepared from `main` at
+`de526a1716e2d25047c30aaa4e56a9b3edbc7001`; CI passed on that base SHA, not on
+this uncommitted change. The default branch was not changed by this package.
+No full repository test suite was run.
+
+Before production cleanup can be enabled, repeat the read-only eligibility
+count. It is currently **two real pending-deletion objects**; obtain explicit
+approval for that exact deletion scope or clear the condition through an
+approved process. Obtain separate approval for the proposed 90-day audit
+retention before enabling audit cleanup. Confirm the GitHub target variables,
+distinct credentials, and the operator/notification channel; demonstrate a
+safe test alert. Then open and review the scheduling change. After approval
+and merge, verify the expected schedule-triggered runs on the intended default
+branch SHA; manual dispatch does not prove a schedule works. Until observed,
+report **“configured; scheduled execution pending”** and the next expected
+UTC execution time.
+
+Rollback to manual-only is to set `ENABLE_HOSTED_SCHEDULES` to anything other
+than `true` (scheduled jobs then skip), remove the three schedule triggers in a
+reviewed revert, and leave `workflow_dispatch` intact. Check for any already
+running or queued production job and stop/cancel it deliberately; changing the
+variable does not terminate a job already in progress.
+
+**Work package C result: PREPARED — NOT COMPLETE.** Isolated cleanup and
+focused tests pass, but production approvals, a verified alert recipient/test,
+PR review/merge, and actual schedule-triggered runs are still outstanding.
