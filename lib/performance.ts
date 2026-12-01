@@ -21,12 +21,12 @@ const WEB_VITALS_THRESHOLDS = {
   },
 };
 
-export function reportWebVitals(metric: any) {
+export function reportWebVitals(metric: {
+  name: keyof typeof WEB_VITALS_THRESHOLDS;
+  value: number;
+}) {
   const { name, value } = metric;
-  const thresholds =
-    WEB_VITALS_THRESHOLDS[name as keyof typeof WEB_VITALS_THRESHOLDS];
-
-  if (!thresholds) return;
+  const thresholds = WEB_VITALS_THRESHOLDS[name];
 
   if (value <= thresholds.GOOD) {
     console.log(`${name}: ${value.toFixed(2)} (Good)`);
