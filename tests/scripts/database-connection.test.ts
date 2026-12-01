@@ -46,4 +46,30 @@ describe("hosted direct database connection settings", () => {
       }),
     ).toThrow(/sslmode=verify-full/);
   });
+
+  it("preserves required channel binding for direct database connections", () => {
+    const config = getDirectDatabaseConfig(
+      {
+        ...env,
+        DATABASE_DIRECT_URL:
+          "postgresql://ep-example.ap-southeast-1.aws.neon.tech/campusconnect?sslmode=verify-full&channel_binding=require",
+      },
+      "DB_OWNER",
+      "DB_OWNER_PASSWORD",
+    );
+
+    expect(config).toMatchObject({
+      channelBinding: "require",
+      enableChannelBinding: true,
+    });
+  });
+
+  it("rejects unsupported channel-binding settings", () => {
+    expect(() =>
+      getDirectDatabaseUrl({
+        DATABASE_DIRECT_URL:
+          "postgresql://ep-example.ap-southeast-1.aws.neon.tech/campusconnect?sslmode=verify-full&channel_binding=require%3Dinvalid",
+      }),
+    ).toThrow(/channel_binding must be disable, prefer, or require/);
+  });
 });

@@ -520,7 +520,7 @@ describe("paired private-file backups", () => {
 
   it("uses parsed direct target arguments and verified TLS for pg_dump", async () => {
     const directUrl =
-      "postgresql://ep-candidate.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full&channel_binding=require=invalid";
+      "postgresql://ep-candidate.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full&channel_binding=require";
     const branchId = "br-synthetic";
     const backupUser = "campusconnect_backup_login";
     const backupPassword = "synthetic-direct-backup-password";
@@ -583,6 +583,8 @@ describe("paired private-file backups", () => {
       user: backupUser,
       password: backupPassword,
       ssl: { rejectUnauthorized: true },
+      channelBinding: "require",
+      enableChannelBinding: true,
     });
     expect(directQuery).toHaveBeenCalledWith(
       expect.stringContaining("current_setting('neon.branch_id'"),
@@ -602,6 +604,7 @@ describe("paired private-file backups", () => {
       expect.objectContaining({
         env: expect.objectContaining({
           PGSSLMODE: "verify-full",
+          PGCHANNELBINDING: "require",
           PGPASSWORD: backupPassword,
         }),
       }),

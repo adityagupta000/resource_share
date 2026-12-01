@@ -259,9 +259,19 @@ function getPgDumpArgs(snapshotId) {
 }
 
 function getPgDumpEnvironment() {
+  const directDatabaseConfig = config.databaseDirectUrl
+    ? getSnapshotDatabaseConfig()
+    : null;
   return {
     ...process.env,
-    ...(config.databaseDirectUrl ? { PGSSLMODE: "verify-full" } : {}),
+    ...(directDatabaseConfig
+      ? {
+          PGSSLMODE: "verify-full",
+          ...(directDatabaseConfig.channelBinding
+            ? { PGCHANNELBINDING: directDatabaseConfig.channelBinding }
+            : {}),
+        }
+      : {}),
     PGPASSWORD: config.dbPassword,
   };
 }

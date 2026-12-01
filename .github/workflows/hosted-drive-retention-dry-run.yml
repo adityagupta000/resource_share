@@ -1,0 +1,65 @@
+name: Hosted Drive retention dry-run
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: campusconnect-hosted-maintenance-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          default_branch="$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)"
+          if [ "$GITHUB_REF_NAME" != "$default_branch" ]; then
+            echo "Refusing to run Drive retention check outside the repository default branch."
+            exit 1
+          fi
+
+      - name: Install rclone
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes rclone
+
+      - name: Count 30-day deletion candidates without deleting
+        env:
+          RCLONE_CONFIG: ${{ secrets.RCLONE_CONFIG }}
+          RCLONE_REMOTE: ${{ vars.RCLONE_REMOTE }}
+        run: |
+          set -Eeuo pipefail
+          work="$RUNNER_TEMP/campusconnect-drive-retention-dry-run"
+          mkdir -m 700 "$work"
+          config_file="$work/rclone.conf"
+          trap 'rm -rf "$work"' EXIT
+
+          if [ -z "$RCLONE_CONFIG" ] || [ -z "$RCLONE_REMOTE" ]; then
+            echo "Required Drive settings are missing."
+            exit 1
+          fi
+
+          umask 077
+          printf '%s' "$RCLONE_CONFIG" > "$config_file"
+          set +e
+          rclone --config="$config_file" --drive-use-trash=false \
+            --log-level INFO delete --dry-run --min-age 30d \
+            "${RCLONE_REMOTE}:CampusConnectBackups" \
+            > "$work/rclone.log" 2>&1
+          rclone_status=$?
+          set -e
+
+          if [ "$rclone_status" -ne 0 ]; then
+            echo "Drive retention dry-run failed (rclone exit=$rclone_status)."
+            exit "$rclone_status"
+          fi
+
+          candidates="$(grep -c 'Skipped delete as --dry-run is set' "$work/rclone.log" || true)"
+          echo "Drive retention dry-run passed."
+          echo "Deletion candidates: $candidates"

@@ -26,6 +26,16 @@ function getDirectDatabaseUrl(env = process.env) {
     );
   }
 
+  const channelBinding = url.searchParams.get("channel_binding");
+  if (
+    channelBinding !== null &&
+    !["disable", "prefer", "require"].includes(channelBinding)
+  ) {
+    throw new Error(
+      "DATABASE_DIRECT_URL channel_binding must be disable, prefer, or require.",
+    );
+  }
+
   return connectionString;
 }
 
@@ -42,6 +52,7 @@ function getDirectDatabaseConfig(env, userVariable, passwordVariable) {
     throw new Error(`${userVariable} and ${passwordVariable} are required for direct database access.`);
   }
 
+  const channelBinding = url.searchParams.get("channel_binding");
   return {
     host: url.hostname,
     port: url.port ? Number(url.port) : 5432,
@@ -49,6 +60,10 @@ function getDirectDatabaseConfig(env, userVariable, passwordVariable) {
     user,
     password,
     ssl: { rejectUnauthorized: true },
+    ...(channelBinding ? { channelBinding } : {}),
+    ...(channelBinding && channelBinding !== "disable"
+      ? { enableChannelBinding: true }
+      : {}),
   };
 }
 
