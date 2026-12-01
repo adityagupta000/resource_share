@@ -39,7 +39,7 @@ describe("diagnostic CLI startup validation", () => {
       "DIRECT_DATABASE_URL_CHANNEL_BINDING_INVALID",
     ],
   ])("reports only a safe code for %s", (_case, databaseUrl, code) => {
-    const env = {
+    const env: NodeJS.ProcessEnv = {
       ...process.env,
       DB_NAME: "neondb",
       DB_BACKUP_PASSWORD: "synthetic-backup-password",

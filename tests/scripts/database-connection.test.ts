@@ -111,17 +111,24 @@ describe("hosted direct database connection settings", () => {
       "DIRECT_DATABASE_URL_CHANNEL_BINDING_INVALID",
     ],
   ])("returns a safe failure code for %s", (_case, url, code) => {
+    const testEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      ...env,
+      DB_NAME: "neondb",
+    };
+    if (url === undefined) {
+      delete testEnv.DATABASE_DIRECT_URL;
+    } else {
+      testEnv.DATABASE_DIRECT_URL = url;
+    }
     try {
-      validateDiagnosticDatabaseUrl({
-        ...env,
-        ...(url === undefined ? {} : { DATABASE_DIRECT_URL: url }),
-        DB_NAME: "neondb",
-      });
+      validateDiagnosticDatabaseUrl(testEnv);
       throw new Error("Expected URL validation to fail");
     } catch (error) {
-      expect(error.code).toBe(code);
+      const urlError = error as Error & { code: string };
+      expect(urlError.code).toBe(code);
       if (url) {
-        expect(error.message).not.toContain(url);
+        expect(urlError.message).not.toContain(url);
       }
     }
   });
