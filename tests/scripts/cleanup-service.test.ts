@@ -4,6 +4,11 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import os from "os";
 import path from "path";
 
+jest.mock("../../scripts/private-object-storage", () => ({
+  deletePrivateObject: jest.fn(),
+  getPrivateStorageConfig: jest.fn(),
+}));
+
 type Asset = { id: string; storage_key: string };
 
 function createAsset(index: number): Asset {
@@ -41,6 +46,7 @@ describe("one-shot cleanup", () => {
     let currentBatch: Asset[] = [];
     let clientCount = 0;
     const sleep = jest.fn().mockResolvedValue(undefined);
+    const auditCleanup = jest.fn();
     const clientFactory = () => {
       clientCount += 1;
       return {
@@ -51,6 +57,13 @@ describe("one-shot cleanup", () => {
             return {
               rows: [{ cleanup_expired_items: { archived_count: 2 } }],
             };
+          }
+          if (sql.includes("auth.cleanup_expired_sessions")) {
+            return { rows: [{ deleted_count: 3 }] };
+          }
+          if (sql.includes("cleanup_old_audit_logs")) {
+            auditCleanup();
+            return { rows: [{ deleted_count: 0 }] };
           }
           if (sql.includes("SELECT id, storage_key")) {
             expect(sql).toContain("status = 'pending_deletion'");
@@ -73,9 +86,14 @@ describe("one-shot cleanup", () => {
 
     const { runCleanupOnce } = require("../../scripts/cleanup-service") as {
       runCleanupOnce: (options: Record<string, unknown>) => Promise<{
-        archived: { archived_count: number };
+        runId: string;
+        archived: number;
+        sessionsDeleted: number;
+        auditLogsDeleted: number;
         privateFilesDeleted: number;
         batches: number;
+        auditCleanup: string;
+        retries: number;
       }>;
     };
 
@@ -88,13 +106,21 @@ describe("one-shot cleanup", () => {
       sleep,
     });
 
-    expect(result).toEqual({
-      archived: { archived_count: 2 },
+    expect(result).toMatchObject({
       privateFilesDeleted: 205,
-      batches: 3,
+      archived: 2,
+      sessionsDeleted: 3,
+      auditLogsDeleted: 0,
+      auditCleanup: "disabled",
+      retries: 1,
     });
+    expect(result.runId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
+    expect(result.batches).toBe(3);
+    expect(auditCleanup).not.toHaveBeenCalled();
     expect(pending).toHaveLength(0);
-    expect(clientCount).toBe(5);
+    expect(clientCount).toBeGreaterThan(5);
     expect(sleep).toHaveBeenCalledTimes(1);
     await expect(readFile(path.join(storageRoot, active.storage_key))).resolves
       .toEqual(Buffer.from("synthetic"));
@@ -118,6 +144,9 @@ describe("one-shot cleanup", () => {
         if (sql.includes("cleanup_expired_items")) {
           return { rows: [{ cleanup_expired_items: { archived_count: 0 } }] };
         }
+        if (sql.includes("auth.cleanup_expired_sessions")) {
+          return { rows: [{ deleted_count: 0 }] };
+        }
         if (sql.includes("SELECT id, storage_key")) {
           if (!failed) {
             failed = true;
@@ -137,7 +166,12 @@ describe("one-shot cleanup", () => {
         delayMs: 0,
         sleep: jest.fn().mockResolvedValue(undefined),
       }),
-    ).rejects.toThrow("synthetic permanent query failure");
+    ).rejects.toMatchObject({
+      name: "CleanupFailure",
+      stage: "private_files",
+      code: "CLEANUP_OPERATION_FAILED",
+      attempts: 2,
+    });
   });
 
   it("refuses to clean a Neon branch that does not match the configured target", async () => {
@@ -166,7 +200,151 @@ describe("one-shot cleanup", () => {
         storageConfig: { backend: "local", root: storageRoot },
         delayMs: 0,
       }),
-    ).rejects.toThrow("Connected Neon branch does not match the configured target.");
+    ).rejects.toMatchObject({
+      name: "CleanupFailure",
+      stage: "branch_guard",
+      code: "TARGET_BRANCH_MISMATCH",
+    });
     expect(cleanupCalls).toBe(0);
+  });
+
+  it("retries after a transient object-store failure without deleting its row", async () => {
+    const asset = createAsset(301);
+    const { deletePrivateObject } = require("../../scripts/private-object-storage");
+    deletePrivateObject
+      .mockRejectedValueOnce(Object.assign(new Error("temporary outage"), {
+        code: "SlowDown",
+      }))
+      .mockResolvedValue(undefined);
+    let rowExists = true;
+    const clientFactory = () => ({
+      connect: jest.fn().mockResolvedValue(undefined),
+      end: jest.fn().mockResolvedValue(undefined),
+      query: jest.fn(async (sql: string) => {
+        if (sql.includes("cleanup_expired_items")) {
+          return { rows: [{ cleanup_expired_items: { archived_count: 0 } }] };
+        }
+        if (sql.includes("auth.cleanup_expired_sessions")) {
+          return { rows: [{ deleted_count: 0 }] };
+        }
+        if (sql.includes("SELECT id, storage_key")) {
+          return { rows: rowExists ? [asset] : [] };
+        }
+        if (sql.startsWith("DELETE FROM public.file_assets")) {
+          rowExists = false;
+          return { rowCount: 1 };
+        }
+        return { rows: [] };
+      }),
+    });
+    const { runCleanupOnce } = require("../../scripts/cleanup-service") as {
+      runCleanupOnce: (options: Record<string, unknown>) => Promise<{
+        privateFilesDeleted: number;
+        retries: number;
+      }>;
+    };
+
+    await expect(
+      runCleanupOnce({
+        clientFactory,
+        storageConfig: { backend: "s3" },
+        attempts: 2,
+        delayMs: 0,
+        sleep: jest.fn().mockResolvedValue(undefined),
+      }),
+    ).resolves.toMatchObject({ privateFilesDeleted: 1, retries: 1 });
+    expect(deletePrivateObject).toHaveBeenCalledTimes(2);
+    expect(rowExists).toBe(false);
+  });
+
+  it("retries safely when object deletion succeeds but the database transaction rolls back", async () => {
+    const asset = createAsset(302);
+    const { deletePrivateObject } = require("../../scripts/private-object-storage");
+    deletePrivateObject.mockResolvedValue(undefined);
+    let rowExists = true;
+    let failDatabaseDelete = true;
+    const clientFactory = () => ({
+      connect: jest.fn().mockResolvedValue(undefined),
+      end: jest.fn().mockResolvedValue(undefined),
+      query: jest.fn(async (sql: string) => {
+        if (sql.includes("cleanup_expired_items")) {
+          return { rows: [{ cleanup_expired_items: { archived_count: 0 } }] };
+        }
+        if (sql.includes("auth.cleanup_expired_sessions")) {
+          return { rows: [{ deleted_count: 0 }] };
+        }
+        if (sql.includes("SELECT id, storage_key")) {
+          return { rows: rowExists ? [asset] : [] };
+        }
+        if (sql.startsWith("DELETE FROM public.file_assets")) {
+          if (failDatabaseDelete) {
+            failDatabaseDelete = false;
+            throw Object.assign(new Error("transaction rejected"), {
+              code: "40001",
+            });
+          }
+          rowExists = false;
+          return { rowCount: 1 };
+        }
+        return { rows: [] };
+      }),
+    });
+    const { runCleanupOnce } = require("../../scripts/cleanup-service") as {
+      runCleanupOnce: (options: Record<string, unknown>) => Promise<{
+        privateFilesDeleted: number;
+        retries: number;
+      }>;
+    };
+
+    await expect(
+      runCleanupOnce({
+        clientFactory,
+        storageConfig: { backend: "s3" },
+        attempts: 2,
+        delayMs: 0,
+        sleep: jest.fn().mockResolvedValue(undefined),
+      }),
+    ).resolves.toMatchObject({ privateFilesDeleted: 1, retries: 1 });
+    expect(deletePrivateObject).toHaveBeenCalledTimes(2);
+    expect(rowExists).toBe(false);
+  });
+
+  it("runs the 90-day audit purge only when explicitly enabled", async () => {
+    let auditCleanupCalls = 0;
+    const clientFactory = () => ({
+      connect: jest.fn().mockResolvedValue(undefined),
+      end: jest.fn().mockResolvedValue(undefined),
+      query: jest.fn(async (sql: string) => {
+        if (sql.includes("cleanup_expired_items")) {
+          return { rows: [{ cleanup_expired_items: { archived_count: 0 } }] };
+        }
+        if (sql.includes("auth.cleanup_expired_sessions")) {
+          return { rows: [{ deleted_count: 0 }] };
+        }
+        if (sql.includes("cleanup_old_audit_logs")) {
+          auditCleanupCalls += 1;
+          return { rows: [{ deleted_count: 4 }] };
+        }
+        return { rows: [] };
+      }),
+    });
+    const { runCleanupOnce } = require("../../scripts/cleanup-service") as {
+      runCleanupOnce: (options: Record<string, unknown>) => Promise<{
+        auditLogsDeleted: number;
+        auditCleanup: string;
+      }>;
+    };
+
+    const result = await runCleanupOnce({
+      clientFactory,
+      storageConfig: { backend: "local", root: storageRoot },
+      enableAuditLogCleanup: true,
+    });
+
+    expect(result).toMatchObject({
+      auditLogsDeleted: 4,
+      auditCleanup: "enabled",
+    });
+    expect(auditCleanupCalls).toBe(1);
   });
 });

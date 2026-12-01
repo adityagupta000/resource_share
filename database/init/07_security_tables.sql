@@ -29,17 +29,22 @@ COMMENT ON TABLE public.security_audit_log IS 'Security audit trail for complian
 
 -- Auto-cleanup old audit logs (keep 90 days)
 CREATE OR REPLACE FUNCTION public.cleanup_old_audit_logs()
-RETURNS void
+RETURNS INTEGER
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
 AS $$
+DECLARE
+  deleted_count INTEGER;
 BEGIN
- DELETE FROM public.security_audit_log
- WHERE created_at < NOW() - INTERVAL '90 days';
- 
- RAISE NOTICE 'Cleaned up audit logs older than 90 days';
+  DELETE FROM public.security_audit_log
+  WHERE created_at < NOW() - INTERVAL '90 days';
+  GET DIAGNOSTICS deleted_count = ROW_COUNT;
+  RETURN deleted_count;
 END;
 $$;
 
-COMMENT ON FUNCTION public.cleanup_old_audit_logs() IS 'Removes audit logs older than 90 days for GDPR compliance';
+COMMENT ON FUNCTION public.cleanup_old_audit_logs() IS
+  'Deletes security audit rows older than 90 days when explicitly invoked';
 
 COMMIT;

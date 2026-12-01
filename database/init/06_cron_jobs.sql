@@ -1,4 +1,5 @@
--- The Compose cron worker is the sole supported item and private-file cleaner.
+-- Compose and hosted cleanup workers call this function; the worker is the
+-- supported scheduler for expired lost-item archival.
 CREATE OR REPLACE FUNCTION public.cleanup_expired_items()
 RETURNS json AS $$
 DECLARE
