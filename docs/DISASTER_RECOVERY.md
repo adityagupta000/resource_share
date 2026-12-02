@@ -524,11 +524,19 @@ separate object-delete credential. Both use the expected production Neon
 branch guard.
 
 The backup, cleanup, and freshness schedules are configured for
-02:17, 03:47, and every 15 minutes respectively, in UTC. The freshness job
-checks successful default-branch backup workflow runs and flags the latest
-complete pair when it is older than **26 hours**. A separate workflow is
-necessary because a failure-notification step inside backup cannot detect a
-workflow that never starts. The maintenance jobs share a concurrency group
+02:17, 03:47, and every 15 minutes respectively, in UTC. The freshness
+workflow performs a read-only `rclone` inventory of
+`${RCLONE_REMOTE}:CampusConnectBackups`, using the `RCLONE_CONFIG` Actions
+secret and `RCLONE_REMOTE` repository variable. It considers a backup complete
+when a non-empty archive has a matching non-empty `.sha256` sidecar, and
+calculates age from the older file modification time. It alerts when there is
+no complete pair or the newest complete pair is older than **26 hours**. This
+checks pair presence and freshness; it does not verify the archive contents
+against the checksum. The backup verification below records that separate
+checksum check. The freshness workflow reads Drive but makes no Drive, database,
+or object-storage writes. A separate workflow is necessary because a
+failure-notification step inside backup cannot detect a workflow that never
+starts. The maintenance jobs share a concurrency group
 with `cancel-in-progress: false` and `queue: max`: jobs do not overlap, and
 operator-dispatched jobs queue with scheduled jobs rather than canceling the
 running one. When multiple jobs are pending, GitHub does not guarantee strict
@@ -552,9 +560,9 @@ The `workflow_dispatch` input `simulate_overdue=true` exercises the freshness
 failure path without database, storage, or Drive writes. To find and retry a
 failed maintenance operation, open **Actions**, select **Hosted encrypted
 backup** or **Hosted cleanup**, open the failed run and inspect the failing
-step, then use **Run workflow** on the default branch. The freshness alert links
-to its run and identifies the last successful backup run ID; it does not itself
-rerun backup.
+step, then use **Run workflow** on the default branch. A manual freshness
+dispatch reruns only the read-only Drive-pair check; it does not start a backup
+or report a backup workflow run ID.
 
 ### Read-only Drive inventory and retention preflight — 2026-12-01
 
@@ -711,6 +719,64 @@ on December 2; audit purge remains disabled. The backup-only Cloudflare Cron
 test below succeeded and its archive pair was verified. Package C remains
 incomplete until scheduled cleanup succeeds and its production effects are
 independently verified.
+
+### Package C pre-cutover read-only recheck — 2026-12-02 12:27 UTC
+
+This historical preflight was completed on `main` SHA
+`b81a442d367cc6c82e0d51d4af205cd47859ca11`; main CI
+[#46839489478](https://github.com/adityagupta000/resource_share/actions/runs/46839489478)
+passed. The `event=schedule` query found no Hosted backup or Hosted cleanup
+runs. Freshness run
+[#46872366097](https://github.com/adityagupta000/resource_share/actions/runs/46872366097)
+failed at 11:33:30 UTC after the then-current workflow-run proxy reported a
+28.21-hour age against the 26-hour threshold. This predates the Drive-pair
+implementation merged in PR #10 and is not a result from that implementation.
+
+The read-only database query completed at 12:26:27 UTC against `neondb`,
+branch `br-calm-cake-bips8dnj`, in a `READ ONLY` transaction as
+`neondb_owner`. The private-object target matched the documented production
+host and `campusconnect-files` bucket. Read-only `HeadObject` checks found
+both pending-deletion objects and all four live referenced objects.
+
+| Cleanup category | Eligible at preflight | Resulting scope |
+| --- | ---: | --- |
+| Expired lost items | 0 | No rows to archive. |
+| Active assets attached to expired lost items | 0 | No objects to queue. |
+| Orphaned active lost-item assets | 0 | No objects to queue. |
+| Expired temporary files | 0 | No objects to delete. |
+| Pending-deletion private-file rows | 2 | Both objects existed; neither row had a live resource, lost-item, or profile reference. These were the only row/object deletion candidates. |
+| Expired sessions | 0 (5 unexpired) | No rows to delete. |
+| Audit rows older than 90 days | 0 (26 within 90 days) | Purge remained disabled by `ENABLE_AUDIT_LOG_CLEANUP=false`. |
+
+Two active resource references, one active profile reference, and one active
+unexpired lost-item reference were confirmed; all four corresponding objects
+returned successful `HeadObject` results. No cleanup function, workflow,
+database mutation, object deletion, or Drive write was performed.
+
+At this preflight, the read-only Drive inventory contained the protected
+Package B archive and sidecar only. The 30-day retention dry-run found zero
+candidates; no file was pruned. The later backup-only run and its new pair are
+recorded below.
+
+The read-only scheduler probe
+[#46872362640](https://github.com/adityagupta000/resource_share/actions/runs/46872362640)
+completed on `main` at 11:33:22 UTC as `workflow_dispatch`. Its request ID
+`cc-probe-20261202T113319Z` matched the Worker `dispatch_confirmed` log and
+the GitHub run ID. This verified probe correlation only, not a production
+maintenance run.
+
+### Drive-pair freshness implementation — 2026-12-02
+
+PR #10 merged the read-only Drive-pair check. Its CI run
+[#46913390140](https://github.com/adityagupta000/resource_share/actions/runs/46913390140)
+passed. Five focused tests cover the 26-hour boundary, a missing sidecar,
+selection by the older pair timestamp, invalid metadata, and mismatched
+sidecar names. A read-only replay of the pre-backup Drive inventory found one
+complete pair at 29.28 hours and correctly reported it overdue; that replay
+predated the successful backup documented below. The scheduled run
+[#46872366097](https://github.com/adityagupta000/resource_share/actions/runs/46872366097)
+was still using the old proxy on SHA `b81a442`; it does not validate the
+merged Drive-pair implementation.
 
 ### One-time automatic backup test — 2026-12-02
 
