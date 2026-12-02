@@ -2,14 +2,96 @@
 
 "use strict";
 
+const fs = require("node:fs");
+
 const DEFAULT_THRESHOLD_HOURS = 26;
+const BACKUP_ARCHIVE_PATTERN = /^backup_[A-Za-z0-9_-]+\.tar\.gz\.age$/;
+
+function invalidInventory() {
+  const error = new Error("Drive backup inventory is invalid.");
+  error.code = "DRIVE_INVENTORY_INVALID";
+  return error;
+}
+
+function readDriveInventory(inventoryPath) {
+  let content;
+  try {
+    content = fs.readFileSync(inventoryPath, "utf8");
+  } catch {
+    const error = new Error("Drive backup inventory could not be read.");
+    error.code = "DRIVE_INVENTORY_READ_FAILED";
+    throw error;
+  }
+
+  try {
+    return JSON.parse(content);
+  } catch {
+    throw invalidInventory();
+  }
+}
+
+function getCompleteBackupPairs(inventory) {
+  if (
+    !Array.isArray(inventory) ||
+    inventory.some(
+      (entry) =>
+        !entry ||
+        typeof entry.Name !== "string" ||
+        typeof entry.Path !== "string" ||
+        entry.IsDir === true,
+    )
+  ) {
+    throw invalidInventory();
+  }
+
+  const entriesByPath = new Map();
+  for (const entry of inventory) {
+    const entries = entriesByPath.get(entry.Path) || [];
+    entries.push(entry);
+    entriesByPath.set(entry.Path, entries);
+  }
+
+  const pairs = [];
+  for (const archive of inventory) {
+    if (!BACKUP_ARCHIVE_PATTERN.test(archive.Name)) {
+      continue;
+    }
+
+    const archiveEntries = entriesByPath.get(archive.Path) || [];
+    const sidecarEntries = entriesByPath.get(`${archive.Path}.sha256`) || [];
+    if (archiveEntries.length !== 1 || sidecarEntries.length > 1) {
+      throw invalidInventory();
+    }
+    if (sidecarEntries.length === 0) {
+      continue;
+    }
+
+    const sidecar = sidecarEntries[0];
+    const modifiedAt = [Date.parse(archive.ModTime), Date.parse(sidecar.ModTime)];
+    if (
+      sidecar.Name !== `${archive.Name}.sha256` ||
+      typeof archive.ModTime !== "string" ||
+      typeof sidecar.ModTime !== "string" ||
+      modifiedAt.some((time) => !Number.isFinite(time)) ||
+      !Number.isFinite(archive.Size) ||
+      archive.Size <= 0 ||
+      !Number.isFinite(sidecar.Size) ||
+      sidecar.Size <= 0
+    ) {
+      throw invalidInventory();
+    }
+
+    pairs.push({ completedAt: Math.min(...modifiedAt) });
+  }
+
+  return pairs;
+}
 
 function evaluateBackupFreshness(
-  runs,
+  inventory,
   { nowMs = Date.now(), thresholdHours = DEFAULT_THRESHOLD_HOURS } = {},
 ) {
   if (
-    !Array.isArray(runs) ||
     !Number.isFinite(nowMs) ||
     !Number.isFinite(thresholdHours) ||
     thresholdHours <= 0
@@ -17,28 +99,16 @@ function evaluateBackupFreshness(
     throw new Error("Backup freshness input is invalid.");
   }
 
-  const completed = runs
-    .filter(
-      (run) =>
-        run &&
-        run.status === "completed" &&
-        run.conclusion === "success" &&
-        run.head_branch === "main",
-    )
-    .map((run) => ({
-      id: run.id,
-      completedAt: Date.parse(run.updated_at),
-    }))
-    .filter((run) => Number.isInteger(run.id) && Number.isFinite(run.completedAt))
-    .sort((left, right) => right.completedAt - left.completedAt);
-
+  const pairs = getCompleteBackupPairs(inventory).sort(
+    (left, right) => right.completedAt - left.completedAt,
+  );
   const thresholdMs = thresholdHours * 60 * 60 * 1000;
-  const latest = completed[0];
+  const latest = pairs[0];
   if (!latest) {
     return {
       fresh: false,
       code: "NO_COMPLETE_BACKUP_PAIR",
-      latestRunId: null,
+      completePairCount: 0,
       ageMs: null,
       thresholdMs,
     };
@@ -48,88 +118,43 @@ function evaluateBackupFreshness(
   return {
     fresh: ageMs <= thresholdMs,
     code: ageMs <= thresholdMs ? "BACKUP_PAIR_CURRENT" : "BACKUP_PAIR_OVERDUE",
-    latestRunId: latest.id,
+    completePairCount: pairs.length,
     ageMs,
     thresholdMs,
   };
 }
 
-async function getBackupWorkflowRuns({
-  repository,
-  token,
-  apiUrl = "https://api.github.com",
-  fetchImpl = fetch,
-}) {
+function main() {
+  const [inventoryPath, option] = process.argv.slice(2);
+  const simulateOverdue = option === "--simulate-overdue";
   if (
-    typeof repository !== "string" ||
-    !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository) ||
-    typeof token !== "string" ||
-    token.length === 0
+    !inventoryPath ||
+    (option && !simulateOverdue) ||
+    process.argv.length > 4
   ) {
-    const error = new Error("Backup freshness configuration is incomplete.");
-    error.code = "FRESHNESS_CONFIGURATION_INVALID";
-    throw error;
-  }
-
-  const response = await fetchImpl(
-    `${apiUrl}/repos/${repository}/actions/workflows/hosted-backup.yml/runs?branch=main&per_page=100`,
-    {
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${token}`,
-        "X-GitHub-Api-Version": "2022-11-28",
-      },
-    },
-  );
-  if (!response.ok) {
-    const error = new Error("GitHub Actions run lookup failed.");
-    error.code = `GITHUB_API_HTTP_${response.status}`;
-    throw error;
-  }
-
-  let payload;
-  try {
-    payload = await response.json();
-  } catch {
-    const error = new Error("GitHub Actions run response was invalid.");
-    error.code = "GITHUB_API_RESPONSE_INVALID";
-    throw error;
-  }
-  if (!Array.isArray(payload.workflow_runs)) {
-    const error = new Error("GitHub Actions run list was missing.");
-    error.code = "GITHUB_API_RESPONSE_INVALID";
-    throw error;
-  }
-  return payload.workflow_runs;
-}
-
-async function main() {
-  const simulateOverdue = process.argv[2] === "--simulate-overdue";
-  if (
-    (process.argv.length > 2 && !simulateOverdue) ||
-    process.argv.length > 3
-  ) {
-    console.error("Usage: node scripts/check-backup-freshness.js [--simulate-overdue]");
+    console.error(
+      "Usage: node scripts/check-backup-freshness.js <drive-inventory.json> [--simulate-overdue]",
+    );
     process.exitCode = 2;
     return;
   }
 
   try {
-    const runs = await getBackupWorkflowRuns({
-      repository: process.env.GITHUB_REPOSITORY,
-      token: process.env.GH_TOKEN,
-      apiUrl: process.env.GITHUB_API_URL || "https://api.github.com",
-    });
-    let result = evaluateBackupFreshness(runs);
+    const inventory = readDriveInventory(inventoryPath);
+    let result = evaluateBackupFreshness(inventory);
     if (simulateOverdue) {
-      result = { ...result, fresh: false, code: "SIMULATED_BACKUP_FRESHNESS_OVERDUE" };
+      result = {
+        ...result,
+        fresh: false,
+        code: "SIMULATED_BACKUP_FRESHNESS_OVERDUE",
+      };
     }
 
     console.log(
       JSON.stringify({
         event: "backup_freshness_check",
         code: result.code,
-        latest_successful_backup_run_id: result.latestRunId,
+        complete_pair_count: result.completePairCount,
         age_hours:
           result.ageMs === null
             ? null
@@ -141,21 +166,22 @@ async function main() {
       process.exitCode = 1;
     }
   } catch (error) {
-    const code =
-      typeof error?.code === "string" &&
-      (/^GITHUB_API_HTTP_[1-5][0-9]{2}$/.test(error.code) ||
-        [
-          "FRESHNESS_CONFIGURATION_INVALID",
-          "GITHUB_API_RESPONSE_INVALID",
-        ].includes(error.code))
-        ? error.code
-        : "BACKUP_FRESHNESS_CHECK_FAILED";
+    const code = [
+      "DRIVE_INVENTORY_INVALID",
+      "DRIVE_INVENTORY_READ_FAILED",
+    ].includes(error?.code)
+      ? error.code
+      : "BACKUP_FRESHNESS_CHECK_FAILED";
     console.error(JSON.stringify({ event: "backup_freshness_check_failed", code }));
     process.exitCode = 1;
   }
 }
 
-module.exports = { evaluateBackupFreshness, getBackupWorkflowRuns };
+module.exports = {
+  evaluateBackupFreshness,
+  getCompleteBackupPairs,
+  readDriveInventory,
+};
 
 if (require.main === module) {
   main();

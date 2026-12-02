@@ -23,7 +23,6 @@ on:
     - cron: "*/15 * * * *"
 
 permissions:
-  actions: read
   contents: read
 
 concurrency:
@@ -56,14 +55,48 @@ jobs:
 
       - uses: actions/checkout@v4
 
-      - name: Check last complete backup pair
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Install rclone
         run: |
-          if [ "${{ inputs.simulate_overdue }}" = "true" ]; then
-            node scripts/check-backup-freshness.js --simulate-overdue
+          sudo apt-get update
+          sudo apt-get install --yes rclone
+
+      - name: Check last complete Drive backup pair
+        env:
+          RCLONE_CONFIG: ${{ secrets.RCLONE_CONFIG }}
+          RCLONE_REMOTE: ${{ vars.RCLONE_REMOTE }}
+          SIMULATE_OVERDUE: ${{ inputs.simulate_overdue }}
+        run: |
+          set -Eeuo pipefail
+          work="$RUNNER_TEMP/campusconnect-backup-freshness"
+          mkdir -m 700 "$work"
+          config_file="$work/rclone.conf"
+          inventory_file="$work/inventory.json"
+          trap 'rm -rf "$work"' EXIT
+
+          if [ -z "$RCLONE_CONFIG" ] || [ -z "$RCLONE_REMOTE" ]; then
+            echo "Required Drive settings are missing."
+            exit 1
+          fi
+
+          umask 077
+          printf '%s' "$RCLONE_CONFIG" > "$config_file"
+
+          set +e
+          rclone --config="$config_file" lsjson --recursive --files-only \
+            --no-mimetype "${RCLONE_REMOTE}:CampusConnectBackups" \
+            > "$inventory_file" 2> "$work/inventory.log"
+          inventory_status=$?
+          set -e
+          if [ "$inventory_status" -ne 0 ]; then
+            echo "Drive inventory failed (rclone exit=$inventory_status)."
+            exit "$inventory_status"
+          fi
+
+          if [ "$SIMULATE_OVERDUE" = "true" ]; then
+            node scripts/check-backup-freshness.js \
+              "$inventory_file" --simulate-overdue
           else
-            node scripts/check-backup-freshness.js
+            node scripts/check-backup-freshness.js "$inventory_file"
           fi
 
       - name: Emit safe freshness alert
