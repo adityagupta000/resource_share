@@ -1,36 +1,36 @@
 /** @jest-environment node */
 
-import {
-  evaluateBackupFreshness,
-  getBackupWorkflowRuns,
-} from "../../scripts/check-backup-freshness";
+import { evaluateBackupFreshness } from "../../scripts/check-backup-freshness";
 
 describe("backup freshness", () => {
   const nowMs = Date.parse("2026-12-02T04:30:00.000Z");
 
-  it("uses the latest successful default-branch run as the completed backup pair", () => {
+  it("uses the latest complete Drive pair and includes the 26-hour boundary", () => {
     const result = evaluateBackupFreshness(
       [
         {
-          id: 12,
-          status: "completed",
-          conclusion: "success",
-          head_branch: "main",
-          updated_at: "2026-12-02T02:20:00.000Z",
+          Name: "backup_older.tar.gz.age",
+          Path: "backup_older.tar.gz.age",
+          Size: 100,
+          ModTime: "2026-12-01T00:00:00.000Z",
         },
         {
-          id: 13,
-          status: "completed",
-          conclusion: "failure",
-          head_branch: "main",
-          updated_at: "2026-12-02T03:00:00.000Z",
+          Name: "backup_older.tar.gz.age.sha256",
+          Path: "backup_older.tar.gz.age.sha256",
+          Size: 80,
+          ModTime: "2026-12-01T00:00:00.000Z",
         },
         {
-          id: 14,
-          status: "completed",
-          conclusion: "success",
-          head_branch: "feature",
-          updated_at: "2026-12-02T04:00:00.000Z",
+          Name: "backup_latest.tar.gz.age",
+          Path: "backup_latest.tar.gz.age",
+          Size: 100,
+          ModTime: "2026-12-01T02:30:00.000Z",
+        },
+        {
+          Name: "backup_latest.tar.gz.age.sha256",
+          Path: "backup_latest.tar.gz.age.sha256",
+          Size: 80,
+          ModTime: "2026-12-01T02:30:00.000Z",
         },
       ],
       { nowMs },
@@ -39,26 +39,53 @@ describe("backup freshness", () => {
     expect(result).toMatchObject({
       fresh: true,
       code: "BACKUP_PAIR_CURRENT",
-      latestRunId: 12,
+      completePairCount: 2,
+      ageMs: 26 * 60 * 60 * 1000,
     });
   });
 
-  it("reports missing and overdue complete pairs", () => {
-    expect(evaluateBackupFreshness([], { nowMs })).toMatchObject({
-      fresh: false,
-      code: "NO_COMPLETE_BACKUP_PAIR",
-      latestRunId: null,
-    });
-
+  it("reports no complete pair when an archive has no sidecar", () => {
     expect(
       evaluateBackupFreshness(
         [
           {
-            id: 22,
-            status: "completed",
-            conclusion: "success",
-            head_branch: "main",
-            updated_at: "2026-12-01T02:00:00.000Z",
+            Name: "backup_incomplete.tar.gz.age",
+            Path: "backup_incomplete.tar.gz.age",
+            Size: 100,
+            ModTime: "2026-12-02T04:00:00.000Z",
+          },
+        ],
+        { nowMs },
+      ),
+    ).toMatchObject({
+      fresh: false,
+      code: "NO_COMPLETE_BACKUP_PAIR",
+      completePairCount: 0,
+      ageMs: null,
+    });
+  });
+
+  it("uses the older file timestamp and ignores a newer incomplete archive", () => {
+    expect(
+      evaluateBackupFreshness(
+        [
+          {
+            Name: "backup_complete.tar.gz.age",
+            Path: "backup_complete.tar.gz.age",
+            Size: 100,
+            ModTime: "2026-12-02T04:00:00.000Z",
+          },
+          {
+            Name: "backup_complete.tar.gz.age.sha256",
+            Path: "backup_complete.tar.gz.age.sha256",
+            Size: 80,
+            ModTime: "2026-12-01T02:29:00.000Z",
+          },
+          {
+            Name: "backup_incomplete.tar.gz.age",
+            Path: "backup_incomplete.tar.gz.age",
+            Size: 100,
+            ModTime: "2026-12-02T04:20:00.000Z",
           },
         ],
         { nowMs },
@@ -66,23 +93,52 @@ describe("backup freshness", () => {
     ).toMatchObject({
       fresh: false,
       code: "BACKUP_PAIR_OVERDUE",
-      latestRunId: 22,
+      completePairCount: 1,
+      ageMs: 26 * 60 * 60 * 1000 + 60 * 1000,
     });
   });
 
-  it("does not include response bodies in safe API errors", async () => {
-    await expect(
-      getBackupWorkflowRuns({
-        repository: "adityagupta000/resource_share",
-        token: "test-token",
-        fetchImpl: jest.fn().mockResolvedValue({
-          ok: false,
-          status: 403,
-          text: async () => "sensitive response content",
-        }),
-      }),
-    ).rejects.toMatchObject({
-      code: "GITHUB_API_HTTP_403",
-    });
+  it("rejects a complete-looking pair with invalid modification metadata", () => {
+    expect(() =>
+      evaluateBackupFreshness(
+        [
+          {
+            Name: "backup_invalid.tar.gz.age",
+            Path: "backup_invalid.tar.gz.age",
+            Size: 100,
+            ModTime: "invalid",
+          },
+          {
+            Name: "backup_invalid.tar.gz.age.sha256",
+            Path: "backup_invalid.tar.gz.age.sha256",
+            Size: 80,
+            ModTime: "2026-12-02T04:00:00.000Z",
+          },
+        ],
+        { nowMs },
+      ),
+    ).toThrow("Drive backup inventory is invalid.");
+  });
+
+  it("rejects a sidecar that does not match the archive name", () => {
+    expect(() =>
+      evaluateBackupFreshness(
+        [
+          {
+            Name: "backup_archive.tar.gz.age",
+            Path: "backup_archive.tar.gz.age",
+            Size: 100,
+            ModTime: "2026-12-02T04:00:00.000Z",
+          },
+          {
+            Name: "backup_other.tar.gz.age.sha256",
+            Path: "backup_archive.tar.gz.age.sha256",
+            Size: 80,
+            ModTime: "2026-12-02T04:00:00.000Z",
+          },
+        ],
+        { nowMs },
+      ),
+    ).toThrow("Drive backup inventory is invalid.");
   });
 });
