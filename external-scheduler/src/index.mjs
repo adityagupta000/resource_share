@@ -2,6 +2,7 @@ const API_BASE = "https://api.github.com";
 const API_VERSION = "2022-11-28";
 const DEFAULT_BRANCH = "main";
 const PROBE_CRON = "3,13,23,33,43,53 * * * *";
+const USER_AGENT = "CampusConnect-External-Scheduler/1.0";
 
 const WORKFLOWS = Object.freeze({
   probe: {
@@ -29,11 +30,13 @@ const EXTERNAL_CRONS = new Map([
 ]);
 
 class SchedulerError extends Error {
-  constructor(code, status) {
+  constructor(code, status, details = {}) {
     super(code);
     this.name = "SchedulerError";
     this.code = code;
     this.status = status;
+    this.requestId = details.requestId;
+    this.reason = details.reason;
   }
 }
 
@@ -135,6 +138,59 @@ async function createAppJwt(env, now = Date.now, cryptoApi = crypto) {
   return `${unsigned}.${base64Url(new Uint8Array(signature))}`;
 }
 
+function sanitizedRejectionReason(message, status) {
+  if (
+    /resource not accessible by integration|integration does not have permission/i.test(
+      message,
+    )
+  ) {
+    return "installation_permission_denied";
+  }
+  if (/bad credentials|invalid (token|credential)/i.test(message)) {
+    return "credentials_rejected";
+  }
+  if (/rate limit|abuse detection/i.test(message)) {
+    return "rate_limited";
+  }
+  if (status === 403) {
+    return "forbidden_or_policy_denied";
+  }
+  if (status === 401) {
+    return "credentials_rejected";
+  }
+  if (status === 404) {
+    return "resource_not_found";
+  }
+  if (status === 422) {
+    return "request_validation_failed";
+  }
+  if (status === 429) {
+    return "rate_limited";
+  }
+  return `http_${status}_rejected`;
+}
+
+async function githubApiError(code, response) {
+  let message = "";
+  const body = await response.text();
+  if (body) {
+    try {
+      const payload = JSON.parse(body);
+      if (typeof payload.message === "string") {
+        message = payload.message;
+      }
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) {
+        throw error;
+      }
+    }
+  }
+  return new SchedulerError(code, response.status, {
+    requestId: response.headers.get("x-github-request-id") || undefined,
+    reason: sanitizedRejectionReason(message, response.status),
+  });
+}
+
 async function createInstallationToken(env, fetchImpl, now) {
   if (!env.GITHUB_INSTALLATION_ID || !env.GITHUB_REPOSITORY) {
     throw new SchedulerError("github_app_installation_missing");
@@ -147,6 +203,8 @@ async function createInstallationToken(env, fetchImpl, now) {
       headers: {
         Authorization: `Bearer ${jwt}`,
         Accept: "application/vnd.github+json",
+        "Content-Type": "application/json",
+        "User-Agent": USER_AGENT,
         "X-GitHub-Api-Version": API_VERSION,
       },
       body: JSON.stringify({
@@ -158,7 +216,7 @@ async function createInstallationToken(env, fetchImpl, now) {
     },
   );
   if (!response.ok) {
-    throw new SchedulerError("github_installation_token_failed", response.status);
+    throw await githubApiError("github_installation_token_failed", response);
   }
   const payload = await response.json();
   if (typeof payload.token !== "string" || payload.token.length === 0) {
@@ -212,6 +270,7 @@ function githubHeaders(token) {
   return {
     Authorization: `Bearer ${token}`,
     Accept: "application/vnd.github+json",
+    "User-Agent": USER_AGENT,
     "X-GitHub-Api-Version": API_VERSION,
   };
 }
@@ -221,7 +280,7 @@ async function githubJson(fetchImpl, url, token) {
     headers: githubHeaders(token),
   });
   if (!response.ok) {
-    throw new SchedulerError("github_read_failed", response.status);
+    throw await githubApiError("github_read_failed", response);
   }
   return response.json();
 }
@@ -235,7 +294,7 @@ async function readVariable(fetchImpl, token, repository, name) {
     return null;
   }
   if (!response.ok) {
-    throw new SchedulerError("github_variable_read_failed", response.status);
+    throw await githubApiError("github_variable_read_failed", response);
   }
   const payload = await response.json();
   return typeof payload.value === "string" ? payload.value : null;
@@ -268,7 +327,7 @@ async function dispatchWorkflow(fetchImpl, token, repository, plan, requestId) {
     },
   );
   if (response.status !== 204) {
-    throw new SchedulerError("workflow_dispatch_failed", response.status);
+    throw await githubApiError("workflow_dispatch_failed", response);
   }
 }
 
@@ -428,7 +487,19 @@ export default {
       const code =
         error instanceof SchedulerError ? error.code : "scheduler_internal_error";
       const status = error instanceof SchedulerError ? error.status : undefined;
-      console.error(JSON.stringify({ event: "scheduler_failed", code, status, scheduled_at: scheduledAt }));
+      const githubRequestId =
+        error instanceof SchedulerError ? error.requestId : undefined;
+      const reason = error instanceof SchedulerError ? error.reason : undefined;
+      console.error(
+        JSON.stringify({
+          event: "scheduler_failed",
+          code,
+          status,
+          github_request_id: githubRequestId,
+          reason,
+          scheduled_at: scheduledAt,
+        }),
+      );
       throw new Error(code);
     }
   },

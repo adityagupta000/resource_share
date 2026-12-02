@@ -3,7 +3,9 @@ import { generateKeyPairSync, webcrypto } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
+  default as scheduler,
   createAppJwt,
+  createInstallationToken,
   dispatchInputs,
   resolvePlan,
   runScheduledEvent,
@@ -19,10 +21,10 @@ const workflowNames = {
   probe: "CampusConnect scheduler probe",
 };
 
-function response(payload, status = 200) {
+function response(payload, status = 200, headers = {}) {
   return new Response(
     payload === null ? null : JSON.stringify(payload),
-    { status },
+    { status, headers },
   );
 }
 
@@ -126,6 +128,108 @@ test("GitHub App RSA private keys can be used to create signed JWTs", async () =
   );
 });
 
+test("installation token requests use explicit JSON headers and sanitize GitHub rejections", async () => {
+  const { privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: "pkcs1", format: "pem" },
+    publicKeyEncoding: { type: "spki", format: "pem" },
+  });
+  let tokenRequest;
+  const env = {
+    GITHUB_APP_ID: "12345",
+    GITHUB_APP_PRIVATE_KEY: privateKey,
+    GITHUB_INSTALLATION_ID: "67890",
+    GITHUB_REPOSITORY: "resource_share",
+  };
+
+  await assert.rejects(
+    createInstallationToken(
+      env,
+      async (url, options) => {
+        tokenRequest = { url, options };
+        return response(
+          {
+            message:
+              "Resource not accessible by integration: private diagnostic text",
+          },
+          403,
+          { "x-github-request-id": "GH-REQUEST-123" },
+        );
+      },
+      () => 1_798_765_200_000,
+    ),
+    (error) => {
+      assert.equal(error.code, "github_installation_token_failed");
+      assert.equal(error.status, 403);
+      assert.equal(error.requestId, "GH-REQUEST-123");
+      assert.equal(error.reason, "installation_permission_denied");
+      assert.equal(error.message, "github_installation_token_failed");
+      assert.doesNotMatch(error.message, /private diagnostic text/);
+      return true;
+    },
+  );
+
+  assert.equal(tokenRequest.options.headers["User-Agent"], "CampusConnect-External-Scheduler/1.0");
+  assert.equal(tokenRequest.options.headers["Content-Type"], "application/json");
+  assert.equal(
+    JSON.parse(tokenRequest.options.body).permissions.actions,
+    "write",
+  );
+});
+
+test("scheduled failure logs GitHub request ID and sanitized reason only", async () => {
+  const { privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: "pkcs1", format: "pem" },
+    publicKeyEncoding: { type: "spki", format: "pem" },
+  });
+  const env = {
+    GITHUB_APP_ID: "12345",
+    GITHUB_APP_PRIVATE_KEY: privateKey,
+    GITHUB_INSTALLATION_ID: "67890",
+    GITHUB_OWNER: "adityagupta000",
+    GITHUB_REPOSITORY: "resource_share",
+    SCHEDULER_MODE: "probe",
+  };
+  const originalFetch = globalThis.fetch;
+  const originalConsoleError = console.error;
+  const errorLines = [];
+  globalThis.fetch = async () =>
+    response(
+      { message: "Resource not accessible by integration: private diagnostic text" },
+      403,
+      { "x-github-request-id": "GH-REQUEST-456" },
+    );
+  console.error = (line) => errorLines.push(line);
+
+  try {
+    await assert.rejects(
+      scheduler.scheduled(
+        {
+          cron: "3,13,23,33,43,53 * * * *",
+          scheduledTime,
+        },
+        env,
+      ),
+      /github_installation_token_failed/,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.error = originalConsoleError;
+  }
+
+  assert.equal(errorLines.length, 1);
+  assert.deepEqual(JSON.parse(errorLines[0]), {
+    event: "scheduler_failed",
+    code: "github_installation_token_failed",
+    status: 403,
+    github_request_id: "GH-REQUEST-456",
+    reason: "installation_permission_denied",
+    scheduled_at: new Date(scheduledTime).toISOString(),
+  });
+  assert.doesNotMatch(errorLines[0], /private diagnostic text/);
+});
+
 test("probe mode maps only the read-only probe cron", () => {
   assert.equal(
     resolvePlan("3,13,23,33,43,53 * * * *", "probe").kind,
@@ -168,6 +272,12 @@ test("external backup dispatch is gated, targets main, and confirms the matching
   assert.equal(result.status, "confirmed");
   assert.equal(result.runId, 7001);
   assert.equal(tokenCalls, 1);
+  for (const call of harness.calls) {
+    assert.equal(
+      call.options.headers["User-Agent"],
+      "CampusConnect-External-Scheduler/1.0",
+    );
+  }
   const dispatch = harness.calls.find(
     (call) =>
       call.options.method === "POST" &&

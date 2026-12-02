@@ -23,6 +23,9 @@ not implement backup, cleanup, or freshness checks itself.
 - Worker logs contain workflow names, request IDs, run IDs, timestamps, and
   sanitized error codes only. They do not log credentials, request bodies,
   database values, or production object names.
+- GitHub API requests carry an explicit `User-Agent`; installation-token
+  requests declare JSON content. Rejections are reported with GitHub's request
+  ID and a sanitized reason category, never the response body.
 
 ## Credential setup after review
 
