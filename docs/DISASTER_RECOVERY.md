@@ -278,13 +278,13 @@ objects in `campusconnect-files`. `pg_cron` was not installed, `cron.job` did
 not exist, and no Compose cron container was running. The Compose cron
 configuration targets its own `db` service, not production.
 
-| Operation                            | Owner and actual invocation                                                                                                                           | UTC schedule / timezone                                                                                                                                                                      | Rule                                                                                                                                                                                | Permissions                                                                         | Last known success                                                                                                                                              |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Encrypted backup and Drive retention | Hosted encrypted backup workflow invokes the snapshot worker, packages/encrypts the pair, uploads both files, then prunes the dedicated Drive folder. | Daily `17 2 * * *` UTC (07:47 IST) is configured on `main`; expected Dec 2 run remained missing as of 10:47 IST, with no `schedule` event. Manual dispatch remains available. | Retain 30 days; older Drive files are permanently removed (`--drive-use-trash=false`). | Read-only database and bucket credentials; Drive write and permanent-delete access. | Backup #6 succeeded on 2026-12-01 at 07:20:01.102 UTC. No scheduled run was observed by 10:47 IST. |
+| Operation                            | Owner and actual invocation                                                                                                                           | UTC schedule / timezone                                                                                                                                                       | Rule                                                                                                                                                                                | Permissions                                                                         | Last known success                                                                                                                                              |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Encrypted backup and Drive retention | Hosted encrypted backup workflow invokes the snapshot worker, packages/encrypts the pair, uploads both files, then prunes the dedicated Drive folder. | Daily `17 2 * * *` UTC (07:47 IST) remains configured on `main`; the Dec 2 native `schedule` event was missing as of 10:47 IST. Manual dispatch remains available. | Retain 30 days; older Drive files are permanently removed (`--drive-use-trash=false`).                                                                                              | Read-only database and bucket credentials; Drive write and permanent-delete access. | Backup #7 succeeded on 2026-12-02 at 14:30:21 UTC after a Cloudflare Cron invocation; see the verified test evidence below.                                      |
 | Expired lost items                   | Hosted/Compose cleanup worker explicitly invokes `public.cleanup_expired_items()`; defining the SQL function alone did not schedule it.               | Daily `47 3 * * *` UTC (09:17 IST) is configured on `main`; expected Dec 2 run remained missing as of 10:47 IST, with no `schedule` event. Manual dispatch remains available. | Lost items expire 7 days after creation; claimed items expire 24 hours after claim. The worker archives expired rows, then queues their assets for deletion.                        | Restricted cleanup DB role plus private-storage object delete permission.           | No successful cleanup is verified against the current production branch. Historical hosted cleanup #1 targeted a different branch. Isolated proof below passed. |
-| Temporary and pending-deletion files | Same cleanup worker calls `cleanupExpiredPrivateFiles`.                                                                                               | Same configured daily cleanup schedule; no scheduled event or production cleanup execution was observed by 10:47 IST.                                  | Temporary assets are eligible when `expires_at <= now`; `pending_deletion` assets are eligible without an additional grace period. Rows are deleted after object deletion succeeds. | Restricted cleanup DB role and object read/delete access.                           | No successful cleanup is verified against the current production branch. Isolated proof below passed.                                                           |
-| Expired sessions                     | Same cleanup worker calls `auth.cleanup_expired_sessions()`.                                                                                          | Same configured daily cleanup schedule; no scheduled event or production cleanup execution was observed by 10:47 IST.                                  | Delete sessions with `expires_at < now`; session lifetime is a 30-day sliding window.                                                                                               | Execute permission on the security-definer helper is granted to the cleanup role.   | No production cleanup success for this newly worker-owned operation is verified. Isolated proof below passed.                                                   |
-| Old security audit rows              | Same cleanup worker can call `public.cleanup_old_audit_logs()`, but hosted cleanup explicitly sets `ENABLE_AUDIT_LOG_CLEANUP=false`.                  | Audit purge remains disabled; no audit schedule is enabled.                                                                                                                                  | Proposed 90-day retention; purge is disabled pending approval.                                                                                                                      | Execute permission on the security-definer helper is granted to the cleanup role.   | No purge run; this is intentional. Isolated fixture test used a 90-day boundary only.                                                                           |
+| Temporary and pending-deletion files | Same cleanup worker calls `cleanupExpiredPrivateFiles`.                                                                                               | Same configured daily cleanup schedule; no scheduled event or production cleanup execution was observed by 10:47 IST.                                                         | Temporary assets are eligible when `expires_at <= now`; `pending_deletion` assets are eligible without an additional grace period. Rows are deleted after object deletion succeeds. | Restricted cleanup DB role and object read/delete access.                           | No successful cleanup is verified against the current production branch. Isolated proof below passed.                                                           |
+| Expired sessions                     | Same cleanup worker calls `auth.cleanup_expired_sessions()`.                                                                                          | Same configured daily cleanup schedule; no scheduled event or production cleanup execution was observed by 10:47 IST.                                                         | Delete sessions with `expires_at < now`; session lifetime is a 30-day sliding window.                                                                                               | Execute permission on the security-definer helper is granted to the cleanup role.   | No production cleanup success for this newly worker-owned operation is verified. Isolated proof below passed.                                                   |
+| Old security audit rows              | Same cleanup worker can call `public.cleanup_old_audit_logs()`, but hosted cleanup explicitly sets `ENABLE_AUDIT_LOG_CLEANUP=false`.                  | Audit purge remains disabled; no audit schedule is enabled.                                                                                                                   | Proposed 90-day retention; purge is disabled pending approval.                                                                                                                      | Execute permission on the security-definer helper is granted to the cleanup role.   | No purge run; this is intentional. Isolated fixture test used a 90-day boundary only.                                                                           |
 
 An earlier read-only eligibility check before this preparation found the
 following baseline. It is superseded by the fresh pre-activation check below:
@@ -632,11 +632,11 @@ deletion succeeds but the database transaction rolls back.
 | Changed JavaScript/TypeScript lint                       | PASS                             | ESLint completed on the changed workers and tests.                                                                                                                                                                                                                                                       |
 | TypeScript typecheck                                     | PASS                             | `npm run typecheck` completed successfully.                                                                                                                                                                                                                                                              |
 | Workflow YAML parsing                                    | PASS                             | All three workflow files parsed; each contained the expected job definition.                                                                                                                                                                                                                             |
-| Production backup/cleanup dispatch and Drive write/prune | NOT RUN                          | No production workflow was manually dispatched and no Drive write/prune was performed. No repository `schedule` runs appeared through the 12:09 IST post-removal query.                                                                                                                                        |
+| Production backup/cleanup dispatch and Drive write/prune | NOT RUN                          | No production workflow was manually dispatched and no Drive write/prune was performed. No repository `schedule` runs appeared through the 12:09 IST post-removal query.                                                                                                                                  |
 | Simulated freshness alert and inbox delivery             | PASS                             | Run [#46652911711](https://github.com/adityagupta000/resource_share/actions/runs/46652911711) completed the forced overdue path; the safe alert step succeeded and the user confirmed receipt in the GitHub web inbox. No database, storage, or Drive writes occurred.                                   |
 | PR merge and main CI                                     | PASS                             | PR #5 merged as `c9257723d919d7c65f015a56945827eb7b124016`; main CI run [#46660405490](https://github.com/adityagupta000/resource_share/actions/runs/46660405490) passed on that SHA.                                                                                                                    |
-| Freshness monitor scheduled event                        | MISSING as of 12:09 IST               | The active `*/15 * * * *` workflow had no visible `schedule` run in the post-removal repository-wide query; next expected tick is 12:15 IST. The forced-overdue simulation was manual and does not prove cron delivery.                                                                                          |
-| Schedule-triggered production runs                       | MISSING as of 12:09 IST               | The latest `main` query returned zero `schedule` runs after probe removal. The probe was active on SHA `95b2095f4924cb74c73c7a93045bb24906c9e1b0`; next daily backup/cleanup windows are Dec 3 at 07:47/09:17 IST.                                                                                           |
+| Freshness monitor scheduled event                        | MISSING as of 12:09 IST          | The active `*/15 * * * *` workflow had no visible `schedule` run in the post-removal repository-wide query; next expected tick is 12:15 IST. The forced-overdue simulation was manual and does not prove cron delivery.                                                                                  |
+| Schedule-triggered production runs                       | MISSING as of 12:09 IST          | The latest `main` query returned zero `schedule` runs after probe removal. The probe was active on SHA `95b2095f4924cb74c73c7a93045bb24906c9e1b0`; next daily backup/cleanup windows are Dec 3 at 07:47/09:17 IST.                                                                                       |
 
 The schedule branch was prepared from `main` at
 `de526a1716e2d25047c30aaa4e56a9b3edbc7001`; PR #4 merged at
@@ -694,10 +694,10 @@ not rechecked in this follow-up.
 `ENABLE_HOSTED_SCHEDULES=true` is verified; the audit-purge opt-in remains
 absent/disabled. `EXPECTED_S3_ENDPOINT_HOST`, `EXPECTED_S3_BUCKET`, and
 `PROTECTED_BACKUP_FILE` are set to the verified production targets and archive.
-The protected pair remains present in the December 2, 10:15 IST read-only
-listing. No production backup or cleanup was manually dispatched; all three
-schedule-triggered workflows remained absent in the 12:09 IST query. The temporary
-probe is no longer present on `main`.
+The protected pair remains present in the December 2 read-only listings. No
+production backup or cleanup was manually dispatched. A one-time Cloudflare
+Cron-triggered backup was later verified; scheduled cleanup remains unverified.
+The temporary probe is no longer present on `main`.
 
 **Work package C result: IMPLEMENTED; PRODUCTION ROLLOUT NOT COMPLETE.** The
 change is merged, CI passed, isolated cleanup and focused tests passed, the
@@ -707,6 +707,49 @@ recurring cleanup policy; the fresh pre-activation check at 14:44:20.473 UTC
 found the same two pending-deletion objects, both present and unreferenced.
 The final pre-activation check at 15:05:55.123 UTC found no scope change.
 `ENABLE_HOSTED_SCHEDULES=true` was saved during rollout and rechecked as true
-on December 2; audit purge remains disabled. No schedule-triggered production
-run had appeared by the 12:09 IST query. Package C remains incomplete until both scheduled
-jobs succeed and their backup/cleanup effects are independently verified.
+on December 2; audit purge remains disabled. The backup-only Cloudflare Cron
+test below succeeded and its archive pair was verified. Package C remains
+incomplete until scheduled cleanup succeeds and its production effects are
+independently verified.
+
+### One-time automatic backup test — 2026-12-02
+
+The user approved one backup-only test at 20:00 IST. Cloudflare Cron invoked
+the existing `hosted-backup.yml` workflow on `main`; this was not an operator
+or manual API dispatch. GitHub records the workflow event as
+`workflow_dispatch`, matched to the Worker timer by its request ID and run ID.
+
+- Worker timer: cron `30 14 2 12 *`; temporary version
+  `a098ad3a-1c6d-492a-8dcf-e096a60beb4b`; mode `external`.
+- Worker log: `event=dispatch_confirmed`,
+  `request_id=cc-backup-test-20261202T1430Z`,
+  `run_id=46903356910`, `scheduled_at=2026-12-02T14:30:17.000Z`.
+- GitHub run:
+  [#46903356910](https://github.com/adityagupta000/resource_share/actions/runs/46903356910);
+  event `workflow_dispatch`; actor `campusconnect-scheduler[bot]`; SHA
+  `e03cba8677590d39d683c5796108934c34f47b86`; started
+  `2026-12-02T14:30:21Z`; duration **1m 52s**; conclusion **success**.
+  The default-branch and production storage-target checks passed.
+- Read-only target check: database `neondb`, Neon branch
+  `br-calm-cake-bips8dnj`; private storage endpoint
+  `br-calm-cake-bips8dnj.storage.c-5.ap-southeast-1.aws.neon.tech`,
+  bucket `campusconnect-files`.
+- New Drive archive:
+  `backup_2026-12-02T14-31-37-972Z_42c4bee3-6246-4607-843c-a09c84240172.tar.gz.age`
+  (**3,050,575 bytes**); sidecar
+  `backup_2026-12-02T14-31-37-972Z_42c4bee3-6246-4607-843c-a09c84240172.tar.gz.age.sha256`
+  (**146 bytes**). Downloaded archive SHA-256 and sidecar both equal
+  `75e635c2e4663c2dba8376642c66f16a7a9362d36c8579da3b6e53694bf63642`.
+- Protected Package B archive and sidecar from run #46597320746 both remained
+  present. Drive inventory contained only the old pair and new pair after the
+  run. The 30-day retention dry-run had **0 candidates** before and after;
+  no existing file was pruned.
+- Rollback: Worker was restored to version
+  `4c8db920-3f3c-4cbc-95c2-86e410e3f3b9`, mode `probe`, cron
+  `3,13,23,33,43,53 * * * *`. `HOSTED_SCHEDULER_MODE` was unset again;
+  `ENABLE_HOSTED_SCHEDULES=true` was preserved. The audit purge remains
+  disabled. Native GitHub cron definitions remain backup `17 2 * * *`,
+  cleanup `47 3 * * *`, and freshness `*/15 * * * *`.
+
+No cleanup ran during this test. Scheduled cleanup verification remains open;
+Package C is **not complete**.
