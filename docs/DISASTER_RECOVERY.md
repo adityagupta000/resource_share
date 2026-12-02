@@ -430,6 +430,54 @@ identify whether the underlying cause is GitHub's scheduler or a repository
 setting. The temporary workflow was removed and the removal pushed to `main`
 in commit `2e4dbd5`. No production setting or schedule was changed.
 
+### Offset-cron probe — 2026-12-02 10:58–12:09 IST
+
+The read-only probe was restored by the active repository author, Aditya
+Gupta, on `main` as commit
+[`95b2095`](https://github.com/adityagupta000/resource_share/commit/95b2095)
+at 10:58:04 IST. Its cron was changed to `3,13,23,33,43,53 * * * *`, an
+offset ten-minute schedule. It requested no token permissions and printed
+only event type, UTC timestamp, and commit SHA.
+
+The one-hour observation began at 10:58:12 IST and ended at 11:58:37 IST.
+The `event=schedule` run list was empty at checks after the 11:03, 11:13,
+11:23, 11:33, 11:43, and 11:53 ticks and at the end of the observation. A
+repository-wide scheduled-run query after removal at 12:09 also returned zero.
+No probe run URL or output exists. The probe was removed from `main` by commit
+[`42a2862`](https://github.com/adityagupta000/resource_share/commit/42a2862)
+at 12:09:32 IST. No production cron expression, gate, or workflow was changed.
+
+The probe and all three production schedules have now failed to produce a
+visible scheduled run. Stop changing cron expressions. The following evidence
+is prepared for GitHub Support; it is not a claim that the cause has been
+confirmed:
+
+- Default branch `main`; offset probe commit SHA
+  `95b2095f4924cb74c73c7a93045bb24906c9e1b0`; probe removed by
+  `42a286206580c57b28f74743fd91ec8bf346901b`.
+- `.github/workflows/hosted-backup.yml`: expected `schedule` run
+  2026-12-02 02:17 UTC; absent at checks through 10:47 IST.
+- `.github/workflows/hosted-cleanup.yml`: expected `schedule` run
+  2026-12-02 03:47 UTC; absent at checks through 10:47 IST.
+- `.github/workflows/hosted-backup-freshness.yml`: cron `*/15 * * * *`;
+  no visible `schedule` run through 10:47 IST.
+- `.github/workflows/temporary-schedule-probe.yml`: cron
+  `3,13,23,33,43,53 * * * *`; no visible `schedule` runs during the
+  one-hour observation or in the post-removal repository-wide query.
+- The latest repository-wide `main` query after probe removal, at
+  2026-12-02 12:09 IST, returned zero `schedule` runs.
+
+If timely automation is preferred over native GitHub cron, the proposed
+alternative is an independent timer that calls the existing backup, cleanup,
+and freshness `workflow_dispatch` endpoints on `main`. Before dispatching, it
+must read and require `ENABLE_HOSTED_SCHEDULES=true` so the existing kill
+switch remains effective. Keep the existing default-branch, expected Neon
+branch, storage-target, distinct-credential, and shared-concurrency guards.
+Use a narrowly scoped GitHub App credential for Actions dispatch and variable
+read only; do not place production database or storage credentials in the
+timer. This alternative is a proposal only and requires approval before any
+implementation or activation.
+
 **The worker does not enforce this two-object scope at execution time.**
 `scripts/cleanup-service.js` calls `public.cleanup_expired_items()` for every
 expired lost item, queues associated and orphaned active lost-item assets,
@@ -584,11 +632,11 @@ deletion succeeds but the database transaction rolls back.
 | Changed JavaScript/TypeScript lint                       | PASS                             | ESLint completed on the changed workers and tests.                                                                                                                                                                                                                                                       |
 | TypeScript typecheck                                     | PASS                             | `npm run typecheck` completed successfully.                                                                                                                                                                                                                                                              |
 | Workflow YAML parsing                                    | PASS                             | All three workflow files parsed; each contained the expected job definition.                                                                                                                                                                                                                             |
-| Production backup/cleanup dispatch and Drive write/prune | NOT RUN                          | No production workflow was manually dispatched and no Drive write/prune was performed. Both expected schedule events remained absent by 10:47 IST.                                                                                                                                                        |
+| Production backup/cleanup dispatch and Drive write/prune | NOT RUN                          | No production workflow was manually dispatched and no Drive write/prune was performed. No repository `schedule` runs appeared through the 12:09 IST post-removal query.                                                                                                                                        |
 | Simulated freshness alert and inbox delivery             | PASS                             | Run [#46652911711](https://github.com/adityagupta000/resource_share/actions/runs/46652911711) completed the forced overdue path; the safe alert step succeeded and the user confirmed receipt in the GitHub web inbox. No database, storage, or Drive writes occurred.                                   |
 | PR merge and main CI                                     | PASS                             | PR #5 merged as `c9257723d919d7c65f015a56945827eb7b124016`; main CI run [#46660405490](https://github.com/adityagupta000/resource_share/actions/runs/46660405490) passed on that SHA.                                                                                                                    |
-| Freshness monitor scheduled event                        | MISSING as of 10:47 IST               | The active `*/15 * * * *` workflow had zero `schedule` runs on `main`; next expected tick is 11:00 IST. The forced-overdue simulation was manual and does not prove cron delivery.                                                                                                                                 |
-| Schedule-triggered production runs                       | MISSING as of 10:47 IST               | On `main` at SHA `d0f8aedd072d90db64094a56f754c7197f34acee`, Actions returned zero `schedule` runs for backup, cleanup, and freshness. Next daily backup/cleanup windows are Dec 3 at 07:47/09:17 IST.                                                                                                         |
+| Freshness monitor scheduled event                        | MISSING as of 12:09 IST               | The active `*/15 * * * *` workflow had no visible `schedule` run in the post-removal repository-wide query; next expected tick is 12:15 IST. The forced-overdue simulation was manual and does not prove cron delivery.                                                                                          |
+| Schedule-triggered production runs                       | MISSING as of 12:09 IST               | The latest `main` query returned zero `schedule` runs after probe removal. The probe was active on SHA `95b2095f4924cb74c73c7a93045bb24906c9e1b0`; next daily backup/cleanup windows are Dec 3 at 07:47/09:17 IST.                                                                                           |
 
 The schedule branch was prepared from `main` at
 `de526a1716e2d25047c30aaa4e56a9b3edbc7001`; PR #4 merged at
@@ -605,7 +653,8 @@ GitHub Settings and verified at **2026-12-01 15:11:22 UTC**. GitHub displayed
 the update as "now"; the exact save timestamp was not exposed.
 The cleanup workflow's audit-purge setting remains disabled. The schedule gate
 is true and both cron triggers remain configured, but the expected first
-backup and cleanup events were missing as of 2026-12-02 10:47 IST. Do not
+backup and cleanup events were still absent in the 2026-12-02 12:09 IST
+repository-wide schedule query. Do not
 report a scheduled execution until a successful `schedule` event is observed
 on `main`.
 
@@ -629,7 +678,7 @@ Maintain these safeguards while schedules are enabled:
    If scope or target differs, do not reactivate; report the change for review.
 5. Observe successful `schedule` event runs on `main`; manual runs are not
    schedule proof. The first expected backup (2026-12-02 02:17 UTC) and cleanup
-   (03:47 UTC) were missing as of 10:47 IST on December 2.
+   (03:47 UTC) remained absent in the 12:09 IST query on December 2.
 
 Rollback to manual-only: set `ENABLE_HOSTED_SCHEDULES` to anything other than
 `true` (or remove it), verify future scheduled runs are skipped, and leave
@@ -639,15 +688,15 @@ job already in progress. A reviewed revert may remove schedule triggers but
 must preserve manual dispatch and freshness failure visibility.
 
 The operator route is recorded as the user's GitHub web inbox, and delivery of
-the simulated overdue alert passed. Current `main` is at SHA
-`2e4dbd5c190e988a5521f298c9d140ff4f2d023a` after the temporary probe was
-removed. CI status for that exact SHA was not rechecked in this follow-up.
+the simulated overdue alert passed. The probe-removal commit on `main` is
+`42a286206580c57b28f74743fd91ec8bf346901b`. CI status for that exact SHA was
+not rechecked in this follow-up.
 `ENABLE_HOSTED_SCHEDULES=true` is verified; the audit-purge opt-in remains
 absent/disabled. `EXPECTED_S3_ENDPOINT_HOST`, `EXPECTED_S3_BUCKET`, and
 `PROTECTED_BACKUP_FILE` are set to the verified production targets and archive.
 The protected pair remains present in the December 2, 10:15 IST read-only
 listing. No production backup or cleanup was manually dispatched; all three
-schedule-triggered workflows remained absent as of 10:47 IST. The temporary
+schedule-triggered workflows remained absent in the 12:09 IST query. The temporary
 probe is no longer present on `main`.
 
 **Work package C result: IMPLEMENTED; PRODUCTION ROLLOUT NOT COMPLETE.** The
@@ -659,5 +708,5 @@ found the same two pending-deletion objects, both present and unreferenced.
 The final pre-activation check at 15:05:55.123 UTC found no scope change.
 `ENABLE_HOSTED_SCHEDULES=true` was saved during rollout and rechecked as true
 on December 2; audit purge remains disabled. No schedule-triggered production
-run had occurred by 10:47 IST. Package C remains incomplete until both scheduled
+run had appeared by the 12:09 IST query. Package C remains incomplete until both scheduled
 jobs succeed and their backup/cleanup effects are independently verified.
