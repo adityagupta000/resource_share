@@ -1,0 +1,25 @@
+name: Hosted scheduler probe
+
+run-name: CampusConnect scheduler probe ${{ inputs.scheduler_request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      scheduler_request_id:
+        description: Safe scheduler correlation ID
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  probe:
+    if: ${{ inputs.scheduler_request_id != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Record read-only scheduler observation
+        run: |
+          printf 'event=%s\n' "$GITHUB_EVENT_NAME"
+          printf 'timestamp=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          printf 'sha=%s\n' "$GITHUB_SHA"
