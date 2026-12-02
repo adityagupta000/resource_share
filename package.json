@@ -18,6 +18,7 @@
     "typecheck": "tsc --noEmit",
     "test": "jest --runInBand",
     "test:watch": "jest --watch",
+    "test:external-scheduler": "node --test external-scheduler/test/index.test.mjs",
     "test:coverage": "jest --runInBand --coverage",
     "test:api": "jest --runInBand tests/api",
     "test:lib": "jest --runInBand tests/lib",

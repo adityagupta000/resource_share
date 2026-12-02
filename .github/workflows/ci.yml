@@ -52,6 +52,9 @@ jobs:
       - name: Auth runtime tests
         run: npm run test:auth-runtime
 
+      - name: External scheduler tests
+        run: npm run test:external-scheduler
+
       - name: Production build
         run: npm run build
 
