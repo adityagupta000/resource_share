@@ -172,8 +172,8 @@ test("installation token requests use explicit JSON headers and sanitize GitHub 
   assert.equal(tokenRequest.options.headers["User-Agent"], "CampusConnect-External-Scheduler/1.0");
   assert.equal(tokenRequest.options.headers["Content-Type"], "application/json");
   assert.equal(
-    JSON.parse(tokenRequest.options.body).permissions.actions,
-    "write",
+    tokenRequest.options.body,
+    JSON.stringify({ repositories: ["resource_share"] }),
   );
 });
 

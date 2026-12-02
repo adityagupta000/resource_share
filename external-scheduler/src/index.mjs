@@ -208,10 +208,7 @@ async function createInstallationToken(env, fetchImpl, now) {
         "X-GitHub-Api-Version": API_VERSION,
       },
       body: JSON.stringify({
-        permissions: {
-          actions: "write",
-          variables: "read",
-        },
+        repositories: [env.GITHUB_REPOSITORY],
       }),
     },
   );

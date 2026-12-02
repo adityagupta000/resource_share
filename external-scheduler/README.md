@@ -31,9 +31,11 @@ not implement backup, cleanup, or freshness checks itself.
 
 Create a GitHub App dedicated to this scheduler. Grant it **Actions: read and
 write** and **Variables: read**, then install it on only
-`adityagupta000/resource_share`. The Worker requests only Actions write and
-Variables read when it creates an installation token. Do not use a personal
-access token or a credential installed on other repositories.
+`adityagupta000/resource_share`. When creating an installation token, the
+Worker limits repository access to `resource_share` and omits the permission
+override, so the token inherits only the permissions granted to this App.
+Do not use a personal access token or a credential installed on other
+repositories.
 
 Store `GITHUB_APP_ID`, `GITHUB_INSTALLATION_ID`, and
 `GITHUB_APP_PRIVATE_KEY` as Cloudflare Worker secrets. Never add them to this
