@@ -102,7 +102,7 @@ REVOKE ALL ON TABLE auth.account_access
        campusconnect_admin_actions, campusconnect_app_login,
        campusconnect_cron_login, campusconnect_backup_login,
        campusconnect_admin_actions_login;
-GRANT SELECT ON TABLE auth.account_access TO campusconnect_app;
+GRANT SELECT ON TABLE auth.account_access TO campusconnect_app, campusconnect_backup;
 REVOKE ALL ON TABLE auth.sessions
   FROM campusconnect_admin_actions, campusconnect_admin_actions_login;
 REVOKE ALL ON TABLE public.profiles

@@ -133,6 +133,16 @@ BEGIN
     IF NOT has_table_privilege(current_user, 'public.profiles', 'SELECT')
        OR has_table_privilege(current_user, 'public.profiles', 'UPDATE')
        OR has_table_privilege(current_user, 'auth.users', 'INSERT')
+       OR NOT has_table_privilege(current_user, 'auth.account_access', 'SELECT')
+       OR has_table_privilege(current_user, 'auth.account_access', 'INSERT')
+       OR has_table_privilege(current_user, 'auth.account_access', 'UPDATE')
+       OR has_table_privilege(current_user, 'auth.account_access', 'DELETE')
+       OR has_table_privilege(current_user, 'auth.account_access', 'TRUNCATE')
+       OR has_function_privilege(
+         current_user,
+         'auth.admin_manage_user(uuid,uuid,text,text,text)',
+         'EXECUTE'
+       )
        OR has_function_privilege(
          current_user,
          'public.cleanup_expired_items()',
@@ -154,6 +164,38 @@ BEGIN
     BEGIN
       UPDATE public.profiles SET name = name WHERE FALSE;
       RAISE EXCEPTION 'Backup role unexpectedly updated profiles';
+    EXCEPTION WHEN insufficient_privilege THEN
+      NULL;
+    END;
+
+    BEGIN
+      UPDATE auth.account_access SET suspended_at = NOW() WHERE FALSE;
+      RAISE EXCEPTION 'Backup role unexpectedly updated account access';
+    EXCEPTION WHEN insufficient_privilege THEN
+      NULL;
+    END;
+
+    BEGIN
+      INSERT INTO auth.account_access (user_id, suspended_at, suspension_reason)
+      SELECT gen_random_uuid(), NOW(), 'backup role verification'
+      WHERE FALSE;
+      RAISE EXCEPTION 'Backup role unexpectedly inserted account access';
+    EXCEPTION WHEN insufficient_privilege THEN
+      NULL;
+    END;
+
+    BEGIN
+      DELETE FROM auth.account_access WHERE FALSE;
+      RAISE EXCEPTION 'Backup role unexpectedly deleted account access';
+    EXCEPTION WHEN insufficient_privilege THEN
+      NULL;
+    END;
+
+    BEGIN
+      PERFORM auth.admin_manage_user(
+        gen_random_uuid(), gen_random_uuid(), 'suspend', NULL, 'backup role verification'
+      );
+      RAISE EXCEPTION 'Backup role unexpectedly invoked administrator actions';
     EXCEPTION WHEN insufficient_privilege THEN
       NULL;
     END;
@@ -206,5 +248,7 @@ $verify$;
 SELECT CASE
   WHEN current_user = 'campusconnect_cron_login'
     THEN format('PASS role %s: restricted grants and Phase 10 function privileges verified', current_user)
+  WHEN current_user = 'campusconnect_backup_login'
+    THEN format('PASS role %s: suspension data is read-only; administrator actions denied', current_user)
   ELSE format('PASS role %s: restricted grants and auth.uid() NULL stub', current_user)
 END;

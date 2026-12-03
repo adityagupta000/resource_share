@@ -98,7 +98,7 @@ DO $admin_action_grants$
 BEGIN
   IF to_regclass('auth.account_access') IS NOT NULL THEN
     EXECUTE 'REVOKE ALL ON TABLE auth.account_access FROM PUBLIC, campusconnect_app, campusconnect_cron, campusconnect_backup, campusconnect_admin_actions, campusconnect_app_login, campusconnect_cron_login, campusconnect_backup_login, campusconnect_admin_actions_login';
-    EXECUTE 'GRANT SELECT ON TABLE auth.account_access TO campusconnect_app';
+    EXECUTE 'GRANT SELECT ON TABLE auth.account_access TO campusconnect_app, campusconnect_backup';
   END IF;
 
   IF to_regprocedure('auth.admin_manage_user(uuid,uuid,text,text,text)') IS NOT NULL THEN

@@ -27,7 +27,9 @@ Set these variables:
 - `DB_CRON_USER=campusconnect_cron_login` and `DB_CRON_PASSWORD`: cleanup
   login created by the migration.
 - `DB_BACKUP_USER=campusconnect_backup_login` and `DB_BACKUP_PASSWORD`:
-  read-only backup login created by the migration.
+  read-only backup login created by the migration. It has `SELECT` access to
+  `auth.account_access` so suspension state is included in backups; it cannot
+  modify that table or execute administrator actions.
 - `DB_ADMIN_ACTIONS_PASSWORD`: password for the dedicated administrator-action
   login created by the account-actions migration. Keep this secret identical in
   the operator environment and the Render web service. The login name is fixed
@@ -83,8 +85,9 @@ Run one operation at a time from the repository root, with Docker available:
 
    This checks role attributes, required grants, denied writes, the allowed
    cleanup operation, and a direct schema-only dump using the read-only backup
-   role. It also checks the `auth.uid()` stub. The stub returns `NULL`; it does
-   not identify a web user.
+   role. It also verifies read-only access to suspension state, denial of
+   administrator actions, and the `auth.uid()` stub. The stub returns `NULL`;
+   it does not identify a web user.
    Server-side application queries must continue to apply their own verified
    user-ID filters. The current database role policies intentionally grant the
    app role broad table access, so they are not a replacement for application
@@ -136,6 +139,11 @@ execution through the group role. It receives no direct table or sequence
 privileges. The shared `campusconnect_app` role can read suspension state but
 cannot update it, update `profiles.role`, or execute the privileged function.
 Existing profile-field update grants are preserved.
+
+The read-only backup role also has `SELECT` on `auth.account_access`, ensuring
+suspension state is present in database backups and available after restore.
+It receives no write privileges on that table and cannot execute the
+administrator-action function.
 
 For an approved production rollout:
 
