@@ -21,11 +21,43 @@ SELECT format(
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'campusconnect_admin_actions_login')
 \gexec
 
-ALTER ROLE campusconnect_admin_actions
-  NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 ALTER ROLE campusconnect_admin_actions_login
-  WITH LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
   PASSWORD :'DB_ADMIN_ACTIONS_PASSWORD';
+
+DO $admin_action_role_attributes$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_roles
+    WHERE rolname = 'campusconnect_admin_actions'
+      AND NOT rolsuper
+      AND NOT rolcanlogin
+      AND NOT rolinherit
+      AND NOT rolcreatedb
+      AND NOT rolcreaterole
+      AND NOT rolreplication
+      AND NOT rolbypassrls
+  ) THEN
+    RAISE EXCEPTION 'campusconnect_admin_actions has unexpected role attributes';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_roles
+    WHERE rolname = 'campusconnect_admin_actions_login'
+      AND NOT rolsuper
+      AND rolcanlogin
+      AND rolinherit
+      AND NOT rolcreatedb
+      AND NOT rolcreaterole
+      AND NOT rolreplication
+      AND NOT rolbypassrls
+  ) THEN
+    RAISE EXCEPTION 'campusconnect_admin_actions_login has unexpected role attributes';
+  END IF;
+END;
+$admin_action_role_attributes$;
+
 GRANT campusconnect_admin_actions TO campusconnect_admin_actions_login;
 SELECT format('GRANT CONNECT ON DATABASE %I TO campusconnect_admin_actions', current_database())
 \gexec
