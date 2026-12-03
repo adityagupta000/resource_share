@@ -2,6 +2,7 @@
 \getenv DB_APP_PASSWORD DB_APP_PASSWORD
 \getenv DB_CRON_PASSWORD DB_CRON_PASSWORD
 \getenv DB_BACKUP_PASSWORD DB_BACKUP_PASSWORD
+\getenv DB_ADMIN_ACTIONS_PASSWORD DB_ADMIN_ACTIONS_PASSWORD
 \getenv DB_OWNER POSTGRES_USER
 
 SELECT length(:'DB_APP_PASSWORD') >= 32 AS app_password_ok \gset
@@ -22,6 +23,12 @@ SELECT length(:'DB_BACKUP_PASSWORD') >= 32 AS backup_password_ok \gset
 \echo DB_BACKUP_PASSWORD must contain at least 32 characters
 \quit 1
 \endif
+SELECT length(:'DB_ADMIN_ACTIONS_PASSWORD') >= 32 AS admin_actions_password_ok \gset
+\if :admin_actions_password_ok
+\else
+\echo DB_ADMIN_ACTIONS_PASSWORD must contain at least 32 characters
+\quit 1
+\endif
 
 SELECT 'CREATE ROLE campusconnect_app NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'campusconnect_app')
@@ -31,6 +38,9 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'campusconnect_cron')
 \gexec
 SELECT 'CREATE ROLE campusconnect_backup NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'campusconnect_backup')
+\gexec
+SELECT 'CREATE ROLE campusconnect_admin_actions NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'campusconnect_admin_actions')
 \gexec
 
 SELECT format('CREATE ROLE campusconnect_app_login LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L', :'DB_APP_PASSWORD')
@@ -42,24 +52,31 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'campusconnect_cron_log
 SELECT format('CREATE ROLE campusconnect_backup_login LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L', :'DB_BACKUP_PASSWORD')
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'campusconnect_backup_login')
 \gexec
+SELECT format('CREATE ROLE campusconnect_admin_actions_login LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L', :'DB_ADMIN_ACTIONS_PASSWORD')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'campusconnect_admin_actions_login')
+\gexec
 
 ALTER ROLE campusconnect_app NOLOGIN NOINHERIT NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 ALTER ROLE campusconnect_cron NOLOGIN NOINHERIT NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 ALTER ROLE campusconnect_backup NOLOGIN NOINHERIT NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+ALTER ROLE campusconnect_admin_actions NOLOGIN NOINHERIT NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 
 ALTER ROLE campusconnect_app_login WITH LOGIN INHERIT NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'DB_APP_PASSWORD';
 ALTER ROLE campusconnect_cron_login WITH LOGIN INHERIT NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'DB_CRON_PASSWORD';
 ALTER ROLE campusconnect_backup_login WITH LOGIN INHERIT NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'DB_BACKUP_PASSWORD';
+ALTER ROLE campusconnect_admin_actions_login WITH LOGIN INHERIT NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'DB_ADMIN_ACTIONS_PASSWORD';
 
 GRANT campusconnect_app TO campusconnect_app_login;
 GRANT campusconnect_cron TO campusconnect_cron_login;
 GRANT campusconnect_backup TO campusconnect_backup_login;
+GRANT campusconnect_admin_actions TO campusconnect_admin_actions_login;
 
-SELECT format('GRANT CONNECT ON DATABASE %I TO campusconnect_app, campusconnect_cron, campusconnect_backup', current_database())
+SELECT format('GRANT CONNECT ON DATABASE %I TO campusconnect_app, campusconnect_cron, campusconnect_backup, campusconnect_admin_actions', current_database())
 \gexec
 GRANT USAGE ON SCHEMA public, auth TO campusconnect_app, campusconnect_backup;
 GRANT USAGE ON SCHEMA public TO campusconnect_cron;
 GRANT USAGE ON SCHEMA auth TO campusconnect_cron;
+GRANT USAGE ON SCHEMA auth TO campusconnect_admin_actions;
 REVOKE CREATE ON SCHEMA public, auth FROM PUBLIC;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public, auth TO campusconnect_app;
@@ -76,6 +93,20 @@ REVOKE ALL ON FUNCTION auth.cleanup_expired_sessions() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION auth.cleanup_expired_sessions() TO campusconnect_cron;
 REVOKE ALL ON FUNCTION public.cleanup_old_audit_logs() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.cleanup_old_audit_logs() TO campusconnect_cron;
+
+DO $admin_action_grants$
+BEGIN
+  IF to_regclass('auth.account_access') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON TABLE auth.account_access FROM PUBLIC, campusconnect_app, campusconnect_cron, campusconnect_backup, campusconnect_admin_actions, campusconnect_app_login, campusconnect_cron_login, campusconnect_backup_login, campusconnect_admin_actions_login';
+    EXECUTE 'GRANT SELECT ON TABLE auth.account_access TO campusconnect_app, campusconnect_backup';
+  END IF;
+
+  IF to_regprocedure('auth.admin_manage_user(uuid,uuid,text,text,text)') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION auth.admin_manage_user(UUID, UUID, TEXT, TEXT, TEXT) FROM PUBLIC, campusconnect_app, campusconnect_cron, campusconnect_backup, campusconnect_app_login, campusconnect_cron_login, campusconnect_backup_login, campusconnect_admin_actions_login';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION auth.admin_manage_user(UUID, UUID, TEXT, TEXT, TEXT) TO campusconnect_admin_actions';
+  END IF;
+END
+$admin_action_grants$;
 
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public, auth TO campusconnect_app;
 GRANT SELECT ON ALL SEQUENCES IN SCHEMA public, auth TO campusconnect_backup;

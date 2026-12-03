@@ -83,6 +83,13 @@ export class AuthenticationDatabaseError extends Error {
   }
 }
 
+export class AccountSuspendedError extends Error {
+  constructor() {
+    super("Account access is suspended");
+    this.name = "AccountSuspendedError";
+  }
+}
+
 export async function hashPassword(password: string): Promise<string> {
   return await argon2.hash(password, ARGON2_OPTIONS);
 }
@@ -175,14 +182,35 @@ export async function createUserSession(
 ): Promise<{ token: string; session: Session }> {
   const token = await generateJWT(userId, email);
   const expiresAt = getJWTExpirationDate(token);
-  const result = await query<Session>(
-    `INSERT INTO auth.sessions (user_id, token, expires_at, ip_address, user_agent)
-     VALUES ($1, $2, $3, $4, $5)
-     RETURNING *`,
-    [userId, token, expiresAt, normalizeSessionIpAddress(ipAddress), userAgent || null],
-  );
+  const session = await transaction(async (client) => {
+    await client.query(
+      "SELECT id FROM auth.users WHERE id = $1 FOR UPDATE",
+      [userId],
+    );
+    const accessResult = await client.query<{ suspended_at: Date | null }>(
+      "SELECT suspended_at FROM auth.account_access WHERE user_id = $1",
+      [userId],
+    );
+    if (accessResult.rows[0]?.suspended_at) {
+      throw new AccountSuspendedError();
+    }
 
-  return { token, session: result.rows[0] };
+    const result = await client.query<Session>(
+      `INSERT INTO auth.sessions (user_id, token, expires_at, ip_address, user_agent)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING *`,
+      [
+        userId,
+        token,
+        expiresAt,
+        normalizeSessionIpAddress(ipAddress),
+        userAgent || null,
+      ],
+    );
+    return result.rows[0];
+  });
+
+  return { token, session };
 }
 
 /**
@@ -325,12 +353,29 @@ export async function signIn(
     throw new EmailNotConfirmedError();
   }
 
-  const { token, session } = await createUserSession(
-    user.id,
-    user.email,
-    ipAddress,
-    userAgent,
+  const accessResult = await query<{ suspended_at: Date | null }>(
+    "SELECT suspended_at FROM auth.account_access WHERE user_id = $1",
+    [user.id],
   );
+  if (accessResult.rows[0]?.suspended_at) {
+    throw new InvalidCredentialsError();
+  }
+
+  let token: string;
+  let session: Session;
+  try {
+    ({ token, session } = await createUserSession(
+      user.id,
+      user.email,
+      ipAddress,
+      userAgent,
+    ));
+  } catch (error) {
+    if (error instanceof AccountSuspendedError) {
+      throw new InvalidCredentialsError();
+    }
+    throw error;
+  }
 
   // Update last sign in timestamp
   await query(
@@ -375,7 +420,9 @@ export async function getUserFromToken(token: string): Promise<User | null> {
             u.last_sign_in_at, u.raw_user_meta_data
      FROM auth.sessions s
      JOIN auth.users u ON u.id = s.user_id
-     WHERE s.token = $1 AND s.user_id = $2 AND s.expires_at > NOW()`,
+     LEFT JOIN auth.account_access a ON a.user_id = u.id
+     WHERE s.token = $1 AND s.user_id = $2 AND s.expires_at > NOW()
+       AND a.suspended_at IS NULL`,
     [token, payload.sub]
   );
 

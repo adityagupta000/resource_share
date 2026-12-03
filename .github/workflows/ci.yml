@@ -64,6 +64,7 @@ jobs:
           DB_APP_PASSWORD: ci-only-app-password-at-least-32-characters
           DB_CRON_PASSWORD: ci-only-cron-password-at-least-32-characters
           DB_BACKUP_PASSWORD: ci-only-backup-password-at-least-32-characters
+          DB_ADMIN_ACTIONS_PASSWORD: ci-only-admin-actions-password-at-least-32-characters
         run: |
           docker compose --env-file .env.template -p campusconnect-ci -f compose.yaml -f .compose.integration.yaml up -d --wait --wait-timeout 180 db
           upload_parent="$(mktemp -d -p "$RUNNER_TEMP" campus-private-integration-parent-XXXXXX)"
@@ -78,6 +79,7 @@ jobs:
           export DB_CRON_PASSWORD="$DB_CRON_PASSWORD"
           export DB_BACKUP_USER=campusconnect_backup_login
           export DB_BACKUP_PASSWORD="$DB_BACKUP_PASSWORD"
+          export DB_ADMIN_ACTIONS_PASSWORD="$DB_ADMIN_ACTIONS_PASSWORD"
           export PHASE01_INTEGRATION_DB=true
           export PHASE03_ROLE_INTEGRATION_DB=true
           export PHASE07_INTEGRATION_DB=true
@@ -87,6 +89,7 @@ jobs:
             tests/integration/auth-session-revocation.integration.test.ts \
             tests/integration/auth-token-lifecycle.integration.test.ts \
             tests/integration/phase03-database-roles.integration.test.ts \
+            tests/integration/admin-account-actions.integration.test.ts \
             tests/integration/phase07-conversations-postgres.integration.test.ts \
             tests/integration/private-uploads-postgres.integration.test.ts
 
@@ -96,6 +99,7 @@ jobs:
           DB_APP_PASSWORD: ci-app-password
           DB_CRON_PASSWORD: ci-cron-password
           DB_BACKUP_PASSWORD: ci-backup-password
+          DB_ADMIN_ACTIONS_PASSWORD: ci-admin-actions-password-at-least-32-characters
         run: docker compose --env-file .env.template -f compose.yaml config --quiet
 
       - name: Report PostgreSQL readiness diagnostics
@@ -105,6 +109,7 @@ jobs:
           DB_APP_PASSWORD: ci-only-app-password-at-least-32-characters
           DB_CRON_PASSWORD: ci-only-cron-password-at-least-32-characters
           DB_BACKUP_PASSWORD: ci-only-backup-password-at-least-32-characters
+          DB_ADMIN_ACTIONS_PASSWORD: ci-only-admin-actions-password-at-least-32-characters
         run: |
           docker compose --env-file .env.template -p campusconnect-ci -f compose.yaml -f .compose.integration.yaml ps --all
           container_id="$(docker compose --env-file .env.template -p campusconnect-ci -f compose.yaml -f .compose.integration.yaml ps -q db)"
@@ -121,6 +126,7 @@ jobs:
           DB_APP_PASSWORD: ci-only-app-password-at-least-32-characters
           DB_CRON_PASSWORD: ci-only-cron-password-at-least-32-characters
           DB_BACKUP_PASSWORD: ci-only-backup-password-at-least-32-characters
+          DB_ADMIN_ACTIONS_PASSWORD: ci-only-admin-actions-password-at-least-32-characters
         run: docker compose --env-file .env.template -p campusconnect-ci -f compose.yaml -f .compose.integration.yaml down --volumes --remove-orphans
 
       - name: Upload Jest reports

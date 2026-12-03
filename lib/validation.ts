@@ -189,6 +189,27 @@ export const updateProfileSchema = z.object({
   profile_picture_asset_id: uuidSchema.optional(),
 });
 
+const adminActionReasonSchema = z
+  .string()
+  .trim()
+  .min(1, "A reason is required")
+  .max(500, "Reason cannot exceed 500 characters");
+
+export const adminUserActionSchema = z.union([
+  z
+    .object({
+      role: z.enum(["student", "moderator", "admin"]),
+      reason: adminActionReasonSchema,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.enum(["suspend", "restore"]),
+      reason: adminActionReasonSchema,
+    })
+    .strict(),
+]);
+
 // ============================================
 // AUTH SCHEMAS
 // ============================================

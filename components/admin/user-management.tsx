@@ -1,24 +1,125 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { Profile } from "@/lib/types";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Search, Crown, Shield } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { fetchWithCSRF } from "@/lib/csrf";
 
-interface UserManagementProps {
-  users: Profile[];
+interface AdminUser {
+  id: string;
+  name: string;
+  email?: string;
+  roll_number?: string | null;
+  semester: number | null;
+  branch: string | null;
+  role: "student" | "admin" | "moderator" | null;
+  is_suspended?: boolean;
 }
 
-export function UserManagement({ users }: UserManagementProps) {
+type Role = AdminUser["role"];
+type RoleSelection = Exclude<Role, null> | "unassigned";
+
+interface UserManagementProps {
+  users: AdminUser[];
+  canEditRoles: boolean;
+  currentAdminId?: string;
+}
+
+export function UserManagement({
+  users,
+  canEditRoles,
+  currentAdminId,
+}: UserManagementProps) {
+  const router = useRouter();
   const [search, setSearch] = useState("");
+  const [selectedRoles, setSelectedRoles] = useState<
+    Record<string, RoleSelection>
+  >({});
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [busyUserId, setBusyUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const roles: Record<string, RoleSelection> = {};
+    for (const user of users) {
+      roles[user.id] = user.role ?? "unassigned";
+    }
+    setSelectedRoles(roles);
+  }, [users]);
 
   const filteredUsers = users.filter(
     (user) =>
       user.name.toLowerCase().includes(search.toLowerCase()) ||
-      user.email.toLowerCase().includes(search.toLowerCase()) ||
+      user.email?.toLowerCase().includes(search.toLowerCase()) ||
       user.roll_number?.toLowerCase().includes(search.toLowerCase()),
   );
+
+  const submitAction = async (
+    user: AdminUser,
+    action: { role: RoleSelection } | { action: "suspend" | "restore" },
+  ) => {
+    const reason = reasons[user.id]?.trim() ?? "";
+    if (!reason) return;
+    if (
+      user.id === currentAdminId &&
+      ("action" in action
+        ? action.action === "suspend"
+        : action.role !== "admin")
+    ) {
+      return;
+    }
+
+    const body =
+      "role" in action
+        ? action.role === "unassigned" || action.role === user.role
+          ? null
+          : { role: action.role, reason }
+        : { action: action.action, reason };
+    if (!body) return;
+
+    setBusyUserId(user.id);
+    try {
+      const response = await fetchWithCSRF(
+        `/api/admin/users/${encodeURIComponent(user.id)}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        toast.error(result?.error || "Failed to update user access");
+        return;
+      }
+
+      toast.success(
+        "role" in action
+          ? `Role updated to ${action.role}`
+          : action.action === "suspend"
+            ? "Account access suspended"
+            : "Account access restored",
+      );
+      setReasons((current) => ({ ...current, [user.id]: "" }));
+      router.refresh();
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to update user access",
+      );
+    } finally {
+      setBusyUserId(null);
+    }
+  };
 
   const getRoleBadgeColor = (role: string) => {
     const colors: Record<
@@ -43,6 +144,12 @@ export function UserManagement({ users }: UserManagementProps) {
         border: "border-blue-500/20",
         icon: null,
       },
+      unassigned: {
+        bg: "bg-muted",
+        text: "text-muted-foreground",
+        border: "border-border",
+        icon: null,
+      },
     };
     return colors[role] || colors.student;
   };
@@ -60,7 +167,12 @@ export function UserManagement({ users }: UserManagementProps) {
 
       <div className="grid gap-3">
         {filteredUsers.map((user) => {
-          const roleColor = getRoleBadgeColor(user.role);
+          const roleColor = getRoleBadgeColor(user.role ?? "unassigned");
+          const reason = reasons[user.id] ?? "";
+          const selectedRole =
+            selectedRoles[user.id] ?? user.role ?? "unassigned";
+          const isSelf = user.id === currentAdminId;
+          const isBusy = busyUserId === user.id;
           return (
             <Card
               key={user.id}
@@ -74,13 +186,20 @@ export function UserManagement({ users }: UserManagementProps) {
                       className={`px-2 py-1 rounded-lg ${roleColor.bg} ${roleColor.text} ${roleColor.border} border text-xs font-semibold flex items-center gap-1 uppercase tracking-wide`}
                     >
                       {roleColor.icon}
-                      {user.role}
+                      {user.role ?? "unassigned"}
                     </div>
+                    {user.is_suspended && (
+                      <span className="rounded border border-destructive/30 bg-destructive/10 px-2 py-1 text-xs font-semibold text-destructive">
+                        Suspended
+                      </span>
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-4 text-sm text-muted-foreground font-mono">
-                    <span className="inline-flex items-center gap-1">
-                      {user.email}
-                    </span>
+                    {user.email && (
+                      <span className="inline-flex items-center gap-1">
+                        {user.email}
+                      </span>
+                    )}
                     {user.roll_number && (
                       <span className="inline-flex items-center gap-1">
                         {user.roll_number}
@@ -93,6 +212,92 @@ export function UserManagement({ users }: UserManagementProps) {
                     )}
                   </div>
                 </div>
+                {canEditRoles && (
+                  <div className="flex flex-col items-stretch gap-2 sm:items-end">
+                    <Input
+                      aria-label={`Reason for actions on ${user.name}`}
+                      placeholder="Reason required"
+                      maxLength={500}
+                      value={reason}
+                      onChange={(event) =>
+                        setReasons((current) => ({
+                          ...current,
+                          [user.id]: event.target.value,
+                        }))
+                      }
+                      disabled={isBusy}
+                    />
+                    <div className="flex flex-wrap items-end gap-2">
+                      <div className="space-y-1">
+                        <label
+                          htmlFor={`user-role-${user.id}`}
+                          className="text-xs text-muted-foreground"
+                        >
+                          Change role
+                        </label>
+                        <Select
+                          value={selectedRole}
+                          onValueChange={(role) => {
+                            if (
+                              role === "unassigned" ||
+                              role === "student" ||
+                              role === "moderator" ||
+                              role === "admin"
+                            ) {
+                              setSelectedRoles((current) => ({
+                                ...current,
+                                [user.id]: role,
+                              }));
+                            }
+                          }}
+                          disabled={isBusy}
+                        >
+                          <SelectTrigger
+                            id={`user-role-${user.id}`}
+                            aria-label={`Role for ${user.name}`}
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="unassigned" disabled>
+                              Unassigned
+                            </SelectItem>
+                            <SelectItem value="student">Student</SelectItem>
+                            <SelectItem value="moderator">Moderator</SelectItem>
+                            <SelectItem value="admin">Admin</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <Button
+                        type="button"
+                        onClick={() =>
+                          submitAction(user, { role: selectedRole })
+                        }
+                        disabled={
+                          isBusy ||
+                          !reason.trim() ||
+                          selectedRole === "unassigned" ||
+                          selectedRole === user.role ||
+                          (isSelf && selectedRole !== "admin")
+                        }
+                      >
+                        {isBusy ? "Saving..." : "Save role"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={user.is_suspended ? "default" : "outline"}
+                        onClick={() =>
+                          submitAction(user, {
+                            action: user.is_suspended ? "restore" : "suspend",
+                          })
+                        }
+                        disabled={isBusy || !reason.trim() || isSelf}
+                      >
+                        {user.is_suspended ? "Restore access" : "Suspend"}
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
             </Card>
           );

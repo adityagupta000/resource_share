@@ -51,6 +51,36 @@ Cookie properties:
 
 ---
 
+## Administrator account actions
+
+Role changes, suspension, and restoration are exposed only through
+`PUT /api/admin/users/{id}`. The route requires an authenticated administrator,
+CSRF validation, rate limiting, and a required reason. The database function
+revalidates the actor inside its transaction; it serializes account actions,
+blocks self-demotion/self-suspension, and preserves at least one other usable
+administrator.
+
+The function runs as the database owner. The web application invokes it through
+a separate two-connection pool using the fixed login
+`campusconnect_admin_actions_login`, configured with
+`DB_ADMIN_ACTIONS_PASSWORD`. That login inherits only `EXECUTE` on the guarded
+function; it cannot directly write `profiles.role`, `auth.account_access`,
+`auth.sessions`, or `security_audit_log`. The shared application login can read
+suspension state for authorization checks but cannot directly update that state
+or execute the function.
+
+Suspension state and its audit record commit atomically with deletion of all
+active target sessions. New session creation locks the auth-user row and checks
+suspension in the same transaction, and token validation rejects suspended
+accounts. Restoration clears suspension metadata but leaves revoked sessions
+revoked.
+
+The permission changes and required Render environment setting are described
+in [NEON_DATABASE.md](./NEON_DATABASE.md). Do not roll the application back to
+a release without suspension enforcement while any suspended accounts remain.
+
+---
+
 ## CSRF Protection
 
 Double-submit cookie pattern (all POST/PUT/PATCH/DELETE):

@@ -8,6 +8,28 @@ import { Pool, PoolClient, PoolConfig, QueryResult, QueryResultRow } from 'pg';
 
 // Singleton pool instance
 let pool: Pool | null = null;
+let adminActionsPool: Pool | null = null;
+
+export type AdminUserAction =
+  | {
+      action: "change_role";
+      role: "student" | "moderator" | "admin";
+      reason: string;
+    }
+  | { action: "suspend" | "restore"; reason: string };
+
+export type AdminUserActionResult = QueryResultRow & {
+  result_code:
+    | "updated"
+    | "unchanged"
+    | "forbidden"
+    | "not_found"
+    | "self_action"
+    | "last_admin"
+    | "invalid_request";
+  account_role: "student" | "moderator" | "admin" | null;
+  is_suspended: boolean;
+};
 
 /**
  * Database configuration from environment variables
@@ -147,6 +169,52 @@ export function getPool(): Pool {
   return pool;
 }
 
+function getAdminActionsPool(): Pool {
+  if (!adminActionsPool) {
+    const password = process.env.DB_ADMIN_ACTIONS_PASSWORD;
+    if (!password) {
+      throw new Error(
+        "DB_ADMIN_ACTIONS_PASSWORD is required for administrator actions",
+      );
+    }
+
+    const config = validateDatabaseConfig(getDatabaseConfig());
+    adminActionsPool = new Pool({
+      ...config,
+      user: "campusconnect_admin_actions_login",
+      password,
+      max: 2,
+    });
+    adminActionsPool.on("error", () => {
+      console.error("Unexpected error on idle administrator-action database client");
+    });
+  }
+  return adminActionsPool;
+}
+
+export async function executeAdminUserAction(
+  actorId: string,
+  targetId: string,
+  action: AdminUserAction,
+): Promise<AdminUserActionResult> {
+  const result = await getAdminActionsPool().query<AdminUserActionResult>(
+    `SELECT result_code, account_role, is_suspended
+     FROM auth.admin_manage_user($1, $2, $3, $4, $5)`,
+    [
+      actorId,
+      targetId,
+      action.action,
+      action.action === "change_role" ? action.role : null,
+      action.reason,
+    ],
+  );
+  const outcome = result.rows[0];
+  if (!outcome) {
+    throw new Error("Admin account action returned no result");
+  }
+  return outcome;
+}
+
 /**
  * Execute a SQL query
  *
@@ -232,10 +300,13 @@ export async function transaction<T>(
  * Close the database pool (for graceful shutdown)
  */
 export async function closePool(): Promise<void> {
-  if (pool) {
-    await pool.end();
+  const openPools = [pool, adminActionsPool].filter(
+    (currentPool): currentPool is Pool => currentPool !== null,
+  );
+  if (openPools.length > 0) {
+    await Promise.all(openPools.map((currentPool) => currentPool.end()));
     pool = null;
-    pool = null;
+    adminActionsPool = null;
     console.log('✅ Database pool closed');
   }
 }
