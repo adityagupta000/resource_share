@@ -40,7 +40,17 @@ BEGIN
          current_user,
          'auth.admin_manage_user(uuid,uuid,text,text,text)',
          'EXECUTE'
-       ) IS DISTINCT FROM FALSE THEN
+       ) IS DISTINCT FROM FALSE
+       OR has_function_privilege(
+         current_user,
+         'auth.cleanup_expired_sessions()',
+         'EXECUTE'
+       )
+       OR has_function_privilege(
+         current_user,
+         'public.cleanup_old_audit_logs()',
+         'EXECUTE'
+       ) THEN
       RAISE EXCEPTION 'Application profile privileges are incorrect';
     END IF;
 
@@ -81,10 +91,20 @@ BEGIN
        OR NOT has_table_privilege(current_user, 'public.file_assets', 'DELETE')
        OR has_table_privilege(current_user, 'public.resources', 'UPDATE')
        OR has_table_privilege(current_user, 'public.profiles', 'SELECT')
-       OR has_schema_privilege(current_user, 'auth', 'USAGE')
+       OR NOT has_schema_privilege(current_user, 'auth', 'USAGE')
        OR NOT has_function_privilege(
          current_user,
          'public.cleanup_expired_items()',
+         'EXECUTE'
+       )
+       OR NOT has_function_privilege(
+         current_user,
+         'auth.cleanup_expired_sessions()',
+         'EXECUTE'
+       )
+       OR NOT has_function_privilege(
+         current_user,
+         'public.cleanup_old_audit_logs()',
          'EXECUTE'
        ) THEN
       RAISE EXCEPTION 'Cleanup role privileges are incorrect';
@@ -104,8 +124,6 @@ BEGIN
       NULL;
     END;
 
-    PERFORM public.cleanup_expired_items();
-
   ELSIF current_user = 'campusconnect_backup_login' THEN
     SELECT auth.uid() IS NULL INTO stub_returns_null;
     IF stub_returns_null IS DISTINCT FROM TRUE THEN
@@ -118,6 +136,16 @@ BEGIN
        OR has_function_privilege(
          current_user,
          'public.cleanup_expired_items()',
+         'EXECUTE'
+       )
+       OR has_function_privilege(
+         current_user,
+         'auth.cleanup_expired_sessions()',
+         'EXECUTE'
+       )
+       OR has_function_privilege(
+         current_user,
+         'public.cleanup_old_audit_logs()',
          'EXECUTE'
        ) THEN
       RAISE EXCEPTION 'Backup role privileges are incorrect';
@@ -139,7 +167,22 @@ BEGIN
        OR has_table_privilege(current_user, 'auth.account_access', 'UPDATE')
        OR has_table_privilege(current_user, 'auth.sessions', 'DELETE')
        OR has_column_privilege(current_user, 'public.profiles', 'role', 'UPDATE')
-       OR has_table_privilege(current_user, 'public.security_audit_log', 'INSERT') THEN
+       OR has_table_privilege(current_user, 'public.security_audit_log', 'INSERT')
+       OR has_function_privilege(
+         current_user,
+         'public.cleanup_expired_items()',
+         'EXECUTE'
+       )
+       OR has_function_privilege(
+         current_user,
+         'auth.cleanup_expired_sessions()',
+         'EXECUTE'
+       )
+       OR has_function_privilege(
+         current_user,
+         'public.cleanup_old_audit_logs()',
+         'EXECUTE'
+       ) THEN
       RAISE EXCEPTION 'Administrator-action role has unexpected direct privileges';
     END IF;
 
@@ -162,6 +205,6 @@ $verify$;
 
 SELECT CASE
   WHEN current_user = 'campusconnect_cron_login'
-    THEN format('PASS role %s: restricted grants and auth schema access denied', current_user)
+    THEN format('PASS role %s: restricted grants and Phase 10 function privileges verified', current_user)
   ELSE format('PASS role %s: restricted grants and auth.uid() NULL stub', current_user)
 END;
