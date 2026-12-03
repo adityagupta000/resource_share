@@ -133,6 +133,13 @@ actor's confirmed, usable administrator status inside the transaction and
 prevents self-demotion/self-suspension and removal of the last other usable
 administrator.
 
+The forward migration
+`database/migrations/20261203_admin_account_actions_backup_read.sql` grants
+the existing `campusconnect_backup` role read-only access to
+`auth.account_access`. This supports databases where the original
+admin-actions migration was already recorded before backup access was added;
+`npm run db:migrate:neon` applies it without replaying the recorded migration.
+
 The migration provisions the fixed `campusconnect_admin_actions` NOLOGIN role
 and `campusconnect_admin_actions_login` login. The login inherits only function
 execution through the group role. It receives no direct table or sequence
