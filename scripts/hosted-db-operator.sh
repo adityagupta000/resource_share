@@ -174,7 +174,7 @@ SQL
     ;;
 
   verify)
-    for role in app cron backup; do
+    for role in app cron backup admin_actions; do
       case "$role" in
         app)
           db_user=${DB_APP_USER:-campusconnect_app_login}
@@ -187,6 +187,10 @@ SQL
         backup)
           db_user=${DB_BACKUP_USER:-campusconnect_backup_login}
           db_password=${DB_BACKUP_PASSWORD:?DB_BACKUP_PASSWORD must be set}
+          ;;
+        admin_actions)
+          db_user=campusconnect_admin_actions_login
+          db_password=${DB_ADMIN_ACTIONS_PASSWORD:?DB_ADMIN_ACTIONS_PASSWORD must be set}
           ;;
       esac
       echo "Verifying $db_user"

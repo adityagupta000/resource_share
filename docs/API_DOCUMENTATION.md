@@ -96,6 +96,41 @@ Returns current session user. Does not refresh the session.
 
 ---
 
+## User Management
+
+### PUT /api/admin/users/{id}
+
+Change a user's role or suspend/restore account access. Admin-only, authenticated,
+CSRF-protected, and rate limited. Moderators and students cannot use this
+endpoint. Every action requires a 1–500 character reason and is recorded in
+`security_audit_log`.
+
+Change a role:
+
+```json
+{
+  "role": "moderator",
+  "reason": "Assigning moderation duties"
+}
+```
+
+Suspend or restore access:
+
+```json
+{
+  "action": "suspend",
+  "reason": "Temporary access review"
+}
+```
+
+Supported roles are `student`, `moderator`, and `admin`; supported actions are
+`suspend` and `restore`. Self-suspension and self-demotion are rejected. A
+suspension revokes the target's active sessions; restoration does not revive
+them, so the user must sign in again. The database rechecks that the acting
+administrator remains usable when applying the operation.
+
+---
+
 ### POST /api/auth/reset-password
 
 Request a password reset email. Rate limited: 3 per hour per IP.

@@ -133,6 +133,7 @@ export PGPASSWORD="$db_password"
   -e DB_APP_PASSWORD="${DB_APP_PASSWORD:?DB_APP_PASSWORD must be set}" \
   -e DB_CRON_PASSWORD="${DB_CRON_PASSWORD:?DB_CRON_PASSWORD must be set}" \
   -e DB_BACKUP_PASSWORD="${DB_BACKUP_PASSWORD:?DB_BACKUP_PASSWORD must be set}" \
+  -e DB_ADMIN_ACTIONS_PASSWORD="${DB_ADMIN_ACTIONS_PASSWORD:?DB_ADMIN_ACTIONS_PASSWORD must be set}" \
   -e DB_OWNER="$db_owner" \
   db psql -v ON_ERROR_STOP=1 -U "$db_owner" -d "$db_name" \
   < "$repo_root/database/init/09_runtime_roles.sql"

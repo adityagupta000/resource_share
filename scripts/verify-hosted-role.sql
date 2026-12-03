@@ -8,7 +8,8 @@ BEGIN
   IF current_user NOT IN (
     'campusconnect_app_login',
     'campusconnect_cron_login',
-    'campusconnect_backup_login'
+    'campusconnect_backup_login',
+    'campusconnect_admin_actions_login'
   ) THEN
     RAISE EXCEPTION 'Unexpected connected role: %', current_user;
   END IF;
@@ -33,13 +34,35 @@ BEGIN
     END IF;
 
     IF NOT has_table_privilege(current_user, 'public.profiles', 'SELECT')
-       OR has_column_privilege(current_user, 'public.profiles', 'role', 'UPDATE') THEN
+       OR has_column_privilege(current_user, 'public.profiles', 'role', 'UPDATE')
+       OR NOT has_table_privilege(current_user, 'auth.account_access', 'SELECT')
+       OR has_function_privilege(
+         current_user,
+         'auth.admin_manage_user(uuid,uuid,text,text,text)',
+         'EXECUTE'
+       ) IS DISTINCT FROM FALSE THEN
       RAISE EXCEPTION 'Application profile privileges are incorrect';
     END IF;
 
     BEGIN
       UPDATE public.profiles SET role = 'admin' WHERE FALSE;
       RAISE EXCEPTION 'Application role unexpectedly updated profiles.role';
+    EXCEPTION WHEN insufficient_privilege THEN
+      NULL;
+    END;
+
+    BEGIN
+      UPDATE auth.account_access SET suspended_at = NOW() WHERE FALSE;
+      RAISE EXCEPTION 'Application role unexpectedly updated account access';
+    EXCEPTION WHEN insufficient_privilege THEN
+      NULL;
+    END;
+
+    BEGIN
+      PERFORM auth.admin_manage_user(
+        gen_random_uuid(), gen_random_uuid(), 'suspend', NULL, 'role verification'
+      );
+      RAISE EXCEPTION 'Application role unexpectedly executed administrator actions';
     EXCEPTION WHEN insufficient_privilege THEN
       NULL;
     END;
@@ -103,6 +126,33 @@ BEGIN
     BEGIN
       UPDATE public.profiles SET name = name WHERE FALSE;
       RAISE EXCEPTION 'Backup role unexpectedly updated profiles';
+    EXCEPTION WHEN insufficient_privilege THEN
+      NULL;
+    END;
+
+  ELSIF current_user = 'campusconnect_admin_actions_login' THEN
+    IF NOT has_function_privilege(
+         current_user,
+         'auth.admin_manage_user(uuid,uuid,text,text,text)',
+         'EXECUTE'
+       )
+       OR has_table_privilege(current_user, 'auth.account_access', 'UPDATE')
+       OR has_table_privilege(current_user, 'auth.sessions', 'DELETE')
+       OR has_column_privilege(current_user, 'public.profiles', 'role', 'UPDATE')
+       OR has_table_privilege(current_user, 'public.security_audit_log', 'INSERT') THEN
+      RAISE EXCEPTION 'Administrator-action role has unexpected direct privileges';
+    END IF;
+
+    IF (SELECT result_code
+        FROM auth.admin_manage_user(
+          gen_random_uuid(), gen_random_uuid(), 'suspend', NULL, 'role verification'
+        )) IS DISTINCT FROM 'forbidden' THEN
+      RAISE EXCEPTION 'Administrator-action function rejected its authorization guard';
+    END IF;
+
+    BEGIN
+      UPDATE auth.account_access SET suspended_at = NOW() WHERE FALSE;
+      RAISE EXCEPTION 'Administrator-action role unexpectedly updated account access directly';
     EXCEPTION WHEN insufficient_privilege THEN
       NULL;
     END;

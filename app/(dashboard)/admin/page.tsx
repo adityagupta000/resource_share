@@ -35,6 +35,7 @@ async function AdminContent() {
   if (!profile || (profile.role !== "admin" && profile.role !== "moderator")) {
     redirect("/dashboard");
   }
+  const isAdmin = profile.role === "admin";
 
   // Fetch all admin data in parallel
   const [
@@ -46,8 +47,16 @@ async function AdminContent() {
     auditLogsResult,
     archivedItemsResult,
   ] = await Promise.all([
-    query(`
-      SELECT * FROM profiles
+    query(isAdmin ? `
+      SELECT p.id, p.name, p.email, p.roll_number, p.semester, p.branch, p.role,
+             COALESCE(a.suspended_at IS NOT NULL, FALSE) AS is_suspended
+      FROM public.profiles AS p
+      LEFT JOIN auth.account_access AS a ON a.user_id = p.id
+      ORDER BY p.created_at DESC
+      LIMIT 50
+    ` : `
+      SELECT id, name, semester, branch, role
+      FROM public.profiles
       ORDER BY created_at DESC
       LIMIT 50
     `),
@@ -166,7 +175,11 @@ async function AdminContent() {
               User Management
             </h3>
           </div>
-          <UserManagement users={users || []} />
+          <UserManagement
+            users={users || []}
+            canEditRoles={isAdmin}
+            currentAdminId={isAdmin ? user.id : undefined}
+          />
         </TabsContent>
 
         <TabsContent value="resources" className="space-y-4">
