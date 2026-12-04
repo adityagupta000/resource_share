@@ -5,7 +5,21 @@ import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { signUp } from "@/lib/auth/self-hosted";
 import { getDatabaseConfig } from "@/lib/database/client";
+import { assertRequiredPostgresIntegration } from "./required-postgres-env";
 
+assertRequiredPostgresIntegration("PHASE03_ROLE_INTEGRATION_DB", [
+  "DB_HOST",
+  "DB_PORT",
+  "DB_NAME",
+  "DB_USER",
+  "DB_PASSWORD",
+  "DB_APP_USER",
+  "DB_APP_PASSWORD",
+  "DB_CRON_USER",
+  "DB_CRON_PASSWORD",
+  "DB_BACKUP_USER",
+  "DB_BACKUP_PASSWORD",
+]);
 const rolesEnabled = process.env.PHASE03_ROLE_INTEGRATION_DB === "true";
 const tlsEnabled = process.env.PHASE03_TLS_INTEGRATION_DB === "true";
 const describeRoles = rolesEnabled ? describe : describe.skip;
