@@ -62,9 +62,11 @@ No Supabase Auth. All authentication is self-hosted using [lib/auth/self-hosted.
 | Technology                | Role                                                        |
 | ------------------------- | ----------------------------------------------------------- |
 | **Private filesystem**    | New uploads; mounted storage volume in Compose              |
-| **@supabase/supabase-js** | Legacy Supabase file cleanup compatibility                  |
 
-Supabase is not used for new uploads, authentication, sessions, or the database.
+The Supabase SDK is not a runtime dependency. The legacy
+[`lib/supabase/client.ts`](../lib/supabase/client.ts) path remains as a
+compatibility adapter that delegates to self-hosted auth; Supabase services
+are not used for uploads, authentication, sessions, or the database.
 
 ---
 
