@@ -16,7 +16,15 @@ import { POST as createLostItem } from "@/app/api/lost-items/route";
 import { GET as getMessages, POST as postMessage } from "@/app/api/lost-items/messages/route";
 import { POST as createClaim } from "@/app/api/claims/route";
 import { PATCH as decideClaim } from "@/app/api/claims/[id]/route";
+import { assertRequiredPostgresIntegration } from "./required-postgres-env";
 
+assertRequiredPostgresIntegration("PHASE07_INTEGRATION_DB", [
+  "DB_HOST",
+  "DB_PORT",
+  "DB_NAME",
+  "DB_USER",
+  "DB_PASSWORD",
+]);
 const enabled = process.env.PHASE07_INTEGRATION_DB === "true";
 const describeIfEnabled = enabled ? describe : describe.skip;
 
