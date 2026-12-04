@@ -15,18 +15,14 @@ import { Search, Archive } from "lucide-react";
 
 export interface ArchivedItem {
   id: string;
-  user_id: string;
+  account_ref: string | null;
   title: string;
   description: string;
   category: string;
   location: string;
-  item_image_url: string | null;
   status: string;
-  date_lost: string | null;
-  reward_offered: string | null;
   created_at: string;
   claimed_at: string | null;
-  expires_at: string | null;
   archived_at: string;
   archive_reason: string | null;
   user_name?: string | null;
@@ -35,6 +31,7 @@ export interface ArchivedItem {
 
 interface ArchivedItemsProps {
   items: ArchivedItem[];
+  showSensitiveDetails: boolean;
 }
 
 const REASON_LABELS: Record<string, string> = {
@@ -49,7 +46,10 @@ const STATUS_COLORS: Record<string, string> = {
   claimed: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
 };
 
-export function ArchivedItems({ items }: ArchivedItemsProps) {
+export function ArchivedItems({
+  items,
+  showSensitiveDetails,
+}: ArchivedItemsProps) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [reasonFilter, setReasonFilter] = useState("all");
@@ -62,7 +62,9 @@ export function ArchivedItems({ items }: ArchivedItemsProps) {
       item.category.toLowerCase().includes(search.toLowerCase()) ||
       item.location.toLowerCase().includes(search.toLowerCase()) ||
       item.user_name?.toLowerCase().includes(search.toLowerCase()) ||
-      item.user_email?.toLowerCase().includes(search.toLowerCase());
+      item.account_ref?.toLowerCase().includes(search.toLowerCase()) ||
+      (showSensitiveDetails &&
+        item.user_email?.toLowerCase().includes(search.toLowerCase()));
 
     const matchesStatus =
       statusFilter === "all" || item.status === statusFilter;
@@ -80,7 +82,11 @@ export function ArchivedItems({ items }: ArchivedItemsProps) {
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search by title, category, location, or user..."
+            placeholder={
+              showSensitiveDetails
+                ? "Search by title, category, location, or user..."
+                : "Search by title, category, location, or account reference..."
+            }
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
@@ -146,8 +152,13 @@ export function ArchivedItems({ items }: ArchivedItemsProps) {
                   {item.user_name && (
                     <span>
                       Posted by: {item.user_name}
-                      {item.user_email && ` (${item.user_email})`}
+                      {showSensitiveDetails &&
+                        item.user_email &&
+                        ` (${item.user_email})`}
                     </span>
+                  )}
+                  {!showSensitiveDetails && item.account_ref && (
+                    <span>Account ref: {item.account_ref}</span>
                   )}
                   {item.archive_reason && (
                     <span>

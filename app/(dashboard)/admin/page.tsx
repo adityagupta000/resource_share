@@ -1,5 +1,6 @@
 import { getDashboardProfile, getUser } from "@/lib/auth/server";
 import { query } from "@/lib/database/client";
+import { createHash } from "node:crypto";
 import { redirect } from "next/navigation";
 import {
   ShieldAlert,
@@ -19,6 +20,11 @@ import { SecurityAuditLog } from "@/components/admin/security-audit-log";
 import { ArchivedItems } from "@/components/admin/archived-items";
 import { AdminSkeleton } from "@/components/skeletons/admin-skeleton";
 import { Suspense } from "react";
+
+function accountReference(userId: string): string {
+  const digest = createHash("sha256").update(userId).digest("hex");
+  return `acct-${digest.slice(0, 24)}`;
+}
 
 async function AdminContent() {
   // Get authenticated user
@@ -82,25 +88,39 @@ async function AdminContent() {
       ORDER BY li.created_at DESC
       LIMIT 50
     `),
-    query(`
-      SELECT
-        sal.*,
-        p.name  AS user_name,
-        u.email AS user_email
+    query(isAdmin ? `
+      SELECT sal.id, sal.event_type, sal.severity, sal.user_id,
+             sal.ip_address, sal.message, sal.created_at,
+             p.name AS user_name, u.email AS user_email
       FROM security_audit_log sal
-      LEFT JOIN auth.users u  ON u.id  = sal.user_id
-      LEFT JOIN profiles    p ON p.id  = sal.user_id
+      LEFT JOIN auth.users u ON u.id = sal.user_id
+      LEFT JOIN profiles p ON p.id = sal.user_id
+      ORDER BY sal.created_at DESC
+      LIMIT 200
+    ` : `
+      SELECT sal.id, sal.event_type, sal.severity, sal.user_id,
+             sal.created_at, p.name AS user_name
+      FROM security_audit_log sal
+      LEFT JOIN profiles p ON p.id = sal.user_id
       ORDER BY sal.created_at DESC
       LIMIT 200
     `),
-    query(`
-      SELECT
-        lia.*,
-        p.name  AS user_name,
-        u.email AS user_email
+    query(isAdmin ? `
+      SELECT lia.id, lia.user_id, lia.title, lia.description, lia.category,
+             lia.location, lia.status, lia.created_at, lia.claimed_at,
+             lia.archived_at, lia.archive_reason, p.name AS user_name,
+             u.email AS user_email
       FROM lost_items_archive lia
-      LEFT JOIN auth.users u  ON u.id  = lia.user_id
-      LEFT JOIN profiles    p ON p.id  = lia.user_id
+      LEFT JOIN auth.users u ON u.id = lia.user_id
+      LEFT JOIN profiles p ON p.id = lia.user_id
+      ORDER BY lia.archived_at DESC
+      LIMIT 100
+    ` : `
+      SELECT lia.id, lia.user_id, lia.title, lia.description, lia.category,
+             lia.location, lia.status, lia.created_at, lia.claimed_at,
+             lia.archived_at, lia.archive_reason, p.name AS user_name
+      FROM lost_items_archive lia
+      LEFT JOIN profiles p ON p.id = lia.user_id
       ORDER BY lia.archived_at DESC
       LIMIT 100
     `),
@@ -126,8 +146,38 @@ async function AdminContent() {
   const feedback = feedbackResult.rows;
   const assignmentsCount = parseInt(assignmentsResult.rows[0]?.count || "0");
   const lostItems = lostItemsResult.rows;
-  const auditLogs = auditLogsResult.rows;
-  const archivedItems = archivedItemsResult.rows;
+  const auditLogs = auditLogsResult.rows.map((log) => ({
+    id: log.id,
+    event_type: log.event_type,
+    severity: log.severity,
+    created_at: log.created_at,
+    user_name: log.user_name,
+    ...(isAdmin
+      ? {
+          user_id: log.user_id,
+          ip_address: log.ip_address,
+          message: log.message,
+          user_email: log.user_email,
+        }
+      : {
+          actor_ref: log.user_id ? accountReference(log.user_id) : null,
+        }),
+  }));
+  const archivedItems = archivedItemsResult.rows.map((item) => ({
+    id: item.id,
+    title: item.title,
+    description: item.description,
+    category: item.category,
+    location: item.location,
+    status: item.status,
+    created_at: item.created_at,
+    claimed_at: item.claimed_at,
+    archived_at: item.archived_at,
+    archive_reason: item.archive_reason,
+    user_name: item.user_name,
+    account_ref: item.user_id ? accountReference(item.user_id) : null,
+    ...(isAdmin ? { user_email: item.user_email } : {}),
+  }));
 
   const stats = {
     totalUsers: parseInt(usersCountResult.rows[0]?.count || "0"),
@@ -219,7 +269,10 @@ async function AdminContent() {
               Security Audit Log
             </h3>
           </div>
-          <SecurityAuditLog logs={auditLogs || []} />
+          <SecurityAuditLog
+            logs={auditLogs || []}
+            showSensitiveDetails={isAdmin}
+          />
         </TabsContent>
 
         <TabsContent value="archive" className="space-y-4">
@@ -229,7 +282,10 @@ async function AdminContent() {
               Archived Items
             </h3>
           </div>
-          <ArchivedItems items={archivedItems || []} />
+          <ArchivedItems
+            items={archivedItems || []}
+            showSensitiveDetails={isAdmin}
+          />
         </TabsContent>
       </Tabs>
     </div>
