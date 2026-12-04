@@ -14,6 +14,7 @@ export function FeedbackFilters() {
     } else {
       params.set(key, value)
     }
+    params.delete("page")
     router.push(`/feedback?${params.toString()}`)
   }
 
