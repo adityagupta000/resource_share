@@ -15,6 +15,7 @@ import {
   MessageSquare,
   Search,
   ChevronRight,
+  History,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useState, useEffect } from "react";
@@ -58,6 +59,7 @@ export function Sidebar({ profile }: SidebarProps) {
   };
 
   const isAdmin = profile?.role === "admin" || profile?.role === "moderator";
+  const isAdminUser = profile?.role === "admin";
 
   // ✅ FIX: Prevent rendering until mounted to avoid hydration issues
   if (!mounted) {
@@ -148,6 +150,26 @@ export function Sidebar({ profile }: SidebarProps) {
                 </Link>
               );
             })}
+            {isAdminUser && (
+              <Link
+                href="/admin/maintenance"
+                prefetch={false}
+                onClick={() => setMobileOpen(false)}
+                className={cn(
+                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                  pathname === "/admin/maintenance"
+                    ? "bg-sidebar-accent text-sidebar-primary"
+                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                  collapsed && "justify-center",
+                )}
+                title={collapsed ? "Maintenance History" : undefined}
+              >
+                <History className="h-5 w-5 shrink-0" />
+                {!collapsed && (
+                  <span className="truncate">Maintenance History</span>
+                )}
+              </Link>
+            )}
           </>
         )}
       </nav>
