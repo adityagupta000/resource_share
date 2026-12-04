@@ -181,6 +181,39 @@ export async function withAuthenticatedRateLimit(
     };
   }
 }
+
+export async function withAccountRateLimit(
+  userId: string,
+  operation: string,
+  limit: number,
+): Promise<
+  | { success: true }
+  | { success: false; response: NextResponse }
+> {
+  const result = await apiLimiter.check(
+    `operation:${operation}:user:${userId}`,
+    limit,
+  );
+  if (result.success) {
+    return { success: true };
+  }
+
+  logger.securityEvent("Rate limit exceeded", { operation, limit });
+  return {
+    success: false,
+    response: NextResponse.json(
+      { error: "Too many requests. Please try again later." },
+      {
+        status: 429,
+        headers: {
+          "X-RateLimit-Limit": limit.toString(),
+          "X-RateLimit-Remaining": "0",
+          "Retry-After": "60",
+        },
+      },
+    ),
+  };
+}
 /**
  * Admin authentication wrapper with logging
  */
