@@ -80,6 +80,7 @@ jobs:
           export DB_BACKUP_USER=campusconnect_backup_login
           export DB_BACKUP_PASSWORD="$DB_BACKUP_PASSWORD"
           export DB_ADMIN_ACTIONS_PASSWORD="$DB_ADMIN_ACTIONS_PASSWORD"
+          export CAMPUSCONNECT_REQUIRE_POSTGRES_INTEGRATION=true
           export PHASE01_INTEGRATION_DB=true
           export PHASE03_ROLE_INTEGRATION_DB=true
           export PHASE07_INTEGRATION_DB=true

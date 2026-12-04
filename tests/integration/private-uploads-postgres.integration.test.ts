@@ -27,8 +27,28 @@ import {
 import { POST as createResource } from "@/app/api/resources/route";
 import { POST as createLostItem } from "@/app/api/lost-items/route";
 import { DELETE as deleteLostItem } from "@/app/api/lost-items/[id]/route";
+import { assertRequiredPostgresIntegration } from "./required-postgres-env";
 
 const storageRoot = process.env.UPLOAD_STORAGE_DIR;
+assertRequiredPostgresIntegration("PRIVATE_UPLOADS_DATABASE_TEST", [
+  "DB_HOST",
+  "DB_PORT",
+  "DB_NAME",
+  "DB_USER",
+  "DB_PASSWORD",
+  "DB_CRON_PASSWORD",
+  "UPLOAD_STORAGE_DIR",
+]);
+if (
+  process.env.CAMPUSCONNECT_REQUIRE_POSTGRES_INTEGRATION === "true" &&
+  !path
+    .basename(storageRoot || "")
+    .startsWith("campus-private-integration-")
+) {
+  throw new Error(
+    "UPLOAD_STORAGE_DIR must use the disposable campus-private-integration- prefix.",
+  );
+}
 const integrationEnabled =
   process.env.PRIVATE_UPLOADS_DATABASE_TEST === "true" &&
   Boolean(storageRoot) &&
