@@ -9,6 +9,7 @@ import {
   requestPasswordReset,
   resendConfirmation,
   resetPassword,
+  signUp,
 } from "@/lib/auth/self-hosted";
 import { getPool, query } from "@/lib/database/client";
 import { assertRequiredPostgresIntegration } from "./required-postgres-env";
@@ -99,6 +100,9 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
     expect(stored.rows[0].confirmation_token).not.toBe(
       resend!.confirmation_token,
     );
+    await expect(
+      confirmEmail(stored.rows[0].confirmation_token),
+    ).resolves.toBeNull();
 
     await expect(confirmEmail(resend!.confirmation_token)).resolves.toMatchObject({
       id: user.id,
@@ -106,20 +110,52 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
     await expect(confirmEmail(resend!.confirmation_token)).resolves.toBeNull();
   });
 
-  it("accepts only unexpired legacy raw confirmation links during transition", async () => {
+  it("stores signup confirmation tokens as digests", async () => {
+    const email = `${randomUUID()}@example.test`;
+    const signup = await signUp(email, "Strong-Test-Pass-123!", {
+      name: "Synthetic Token User",
+    });
+    fixtureUserIds.push(signup.user.id);
+
+    const stored = await query<{ confirmation_token: string }>(
+      "SELECT confirmation_token FROM auth.users WHERE id = $1",
+      [signup.user.id],
+    );
+    expect(stored.rows[0].confirmation_token).toBe(
+      digestAuthToken(signup.confirmation_token),
+    );
+    expect(stored.rows[0].confirmation_token).not.toBe(
+      signup.confirmation_token,
+    );
+    await expect(
+      confirmEmail(signup.confirmation_token),
+    ).resolves.toMatchObject({ id: signup.user.id });
+  });
+
+  it("rejects legacy raw confirmation links and allows resend", async () => {
     const legacyToken = randomBytes(32).toString("hex");
-    const validUser = await createFixtureUser({
+    const user = await createFixtureUser({
       confirmationToken: legacyToken,
     });
+
+    await expect(confirmEmail(legacyToken)).resolves.toBeNull();
+
+    const resend = await resendConfirmation(user.email);
+    expect(resend).not.toBeNull();
+    await expect(confirmEmail(legacyToken)).resolves.toBeNull();
+    await expect(confirmEmail(resend!.confirmation_token)).resolves.toMatchObject({
+      id: user.id,
+    });
+    await expect(confirmEmail(resend!.confirmation_token)).resolves.toBeNull();
+  });
+
+  it("rejects expired confirmation tokens", async () => {
     const expiredToken = randomBytes(32).toString("hex");
     const expiredUser = await createFixtureUser({
-      confirmationToken: expiredToken,
+      confirmationToken: digestAuthToken(expiredToken),
       confirmationSentAt: "NOW() - INTERVAL '25 hours'",
     });
 
-    await expect(confirmEmail(legacyToken)).resolves.toMatchObject({
-      id: validUser.id,
-    });
     await expect(confirmEmail(expiredToken)).resolves.toBeNull();
     const expired = await query<{ email_confirmed_at: Date | null }>(
       "SELECT email_confirmed_at FROM auth.users WHERE id = $1",
@@ -141,6 +177,12 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
       digestAuthToken(resetRequest!.token),
     );
     expect(recovery.rows[0].recovery_token).not.toBe(resetRequest!.token);
+    await expect(
+      resetPassword(
+        recovery.rows[0].recovery_token,
+        "Different-Strong-Pass-456!",
+      ),
+    ).resolves.toBeNull();
 
     const firstSession = await generateJWT(user.id, user.email);
     const secondSession = await generateJWT(user.id, user.email);
@@ -169,6 +211,66 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
     ).resolves.toBeNull();
   });
 
+  it("rolls back password and token updates if session revocation fails", async () => {
+    const user = await createFixtureUser({ emailConfirmed: true });
+    const resetRequest = await requestPasswordReset(user.email);
+    expect(resetRequest).not.toBeNull();
+    const sessionToken = await generateJWT(user.id, user.email);
+    await query(
+      `INSERT INTO auth.sessions (user_id, token, expires_at)
+       VALUES ($1, $2, $3)`,
+      [user.id, sessionToken, getJWTExpirationDate(sessionToken)],
+    );
+
+    const suffix = user.id.replace(/-/g, "_");
+    const functionName = `auth.test_reset_rollback_${suffix}`;
+    const triggerName = `test_reset_rollback_${suffix}`;
+
+    try {
+      await query(`
+        CREATE FUNCTION ${functionName}()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        AS $$
+        BEGIN
+          IF OLD.user_id = '${user.id}'::uuid THEN
+            RAISE EXCEPTION 'Synthetic session revocation failure';
+          END IF;
+          RETURN OLD;
+        END;
+        $$;
+      `);
+      await query(`
+        CREATE TRIGGER ${triggerName}
+        BEFORE DELETE ON auth.sessions
+        FOR EACH ROW EXECUTE FUNCTION ${functionName}()
+      `);
+
+      await expect(
+        resetPassword(resetRequest!.token, "New-Strong-Pass-123!"),
+      ).rejects.toThrow("Synthetic session revocation failure");
+
+      const state = await query<{
+        encrypted_password: string;
+        recovery_token: string | null;
+        session_count: number;
+      }>(
+        `SELECT u.encrypted_password, u.recovery_token,
+                (SELECT count(*)::integer FROM auth.sessions s WHERE s.user_id = u.id) AS session_count
+         FROM auth.users u WHERE u.id = $1`,
+        [user.id],
+      );
+      expect(state.rows[0]).toMatchObject({
+        encrypted_password: "synthetic-password-hash",
+        recovery_token: digestAuthToken(resetRequest!.token),
+        session_count: 1,
+      });
+    } finally {
+      await query(`DROP TRIGGER IF EXISTS ${triggerName} ON auth.sessions`);
+      await query(`DROP FUNCTION IF EXISTS ${functionName}()`);
+    }
+  });
+
   it("rejects expired recovery tokens without changing the user", async () => {
     const expiredToken = randomBytes(32).toString("hex");
     const user = await createFixtureUser({
@@ -186,5 +288,59 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
       [user.id],
     );
     expect(stored.rows[0].recovery_token).toBe(digestAuthToken(expiredToken));
+  });
+
+  it("rejects legacy raw recovery links and allows a new reset request", async () => {
+    const legacyToken = randomBytes(32).toString("hex");
+    const user = await createFixtureUser({
+      emailConfirmed: true,
+      recoveryToken: legacyToken,
+    });
+
+    await expect(
+      resetPassword(legacyToken, "New-Strong-Pass-123!"),
+    ).resolves.toBeNull();
+
+    const resetRequest = await requestPasswordReset(user.email);
+    expect(resetRequest).not.toBeNull();
+    const stored = await query<{ recovery_token: string }>(
+      "SELECT recovery_token FROM auth.users WHERE id = $1",
+      [user.id],
+    );
+    expect(stored.rows[0].recovery_token).toBe(
+      digestAuthToken(resetRequest!.token),
+    );
+
+    await expect(
+      resetPassword(legacyToken, "New-Strong-Pass-123!"),
+    ).resolves.toBeNull();
+    await expect(
+      resetPassword(resetRequest!.token, "New-Strong-Pass-123!"),
+    ).resolves.toMatchObject({ id: user.id });
+    await expect(
+      resetPassword(resetRequest!.token, "New-Strong-Pass-123!"),
+    ).resolves.toBeNull();
+  });
+
+  it("allows only one simultaneous consumption of each token type", async () => {
+    const confirmationUser = await createFixtureUser();
+    const confirmation = await resendConfirmation(confirmationUser.email);
+    expect(confirmation).not.toBeNull();
+
+    const confirmationAttempts = await Promise.all([
+      confirmEmail(confirmation!.confirmation_token),
+      confirmEmail(confirmation!.confirmation_token),
+    ]);
+    expect(confirmationAttempts.filter(Boolean)).toHaveLength(1);
+
+    const recoveryUser = await createFixtureUser({ emailConfirmed: true });
+    const recovery = await requestPasswordReset(recoveryUser.email);
+    expect(recovery).not.toBeNull();
+
+    const resetAttempts = await Promise.all([
+      resetPassword(recovery!.token, "New-Strong-Pass-123!"),
+      resetPassword(recovery!.token, "Different-Strong-Pass-456!"),
+    ]);
+    expect(resetAttempts.filter(Boolean)).toHaveLength(1);
   });
 });

@@ -301,9 +301,9 @@ export async function confirmEmail(token: string): Promise<User | null> {
      SET email_confirmed_at = NOW(), confirmation_token = NULL
      WHERE email_confirmed_at IS NULL
        AND confirmation_sent_at > NOW() - INTERVAL '24 hours'
-       AND (confirmation_token = $1 OR confirmation_token = $2)
+       AND confirmation_token = $1
      RETURNING *`,
-    [digest, token]
+    [digest]
   );
 
   return result.rows[0] || null;
@@ -491,16 +491,14 @@ export async function resetPassword(token: string, newPassword: string): Promise
 
   // Update password and clear recovery token
   const digest = digestAuthToken(token);
-  // Legacy raw-token rows remain valid only within the existing one-hour expiry.
-  const legacyToken = token;
   return await transaction(async (client) => {
     const result = await client.query<User>(
       `UPDATE auth.users
        SET encrypted_password = $1, recovery_token = NULL, recovery_sent_at = NULL, updated_at = NOW()
-         WHERE (recovery_token = $2 OR recovery_token = $3)
+         WHERE recovery_token = $2
          AND recovery_sent_at > NOW() - INTERVAL '1 hour'
        RETURNING id, email, email_confirmed_at, created_at, updated_at, last_sign_in_at, raw_user_meta_data`,
-      [encrypted_password, digest, legacyToken],
+      [encrypted_password, digest],
     );
     const user = result.rows[0] || null;
     if (user) {
