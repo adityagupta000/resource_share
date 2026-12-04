@@ -363,7 +363,14 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
         <TabsContent value="reviews" className="space-y-6">
 
           {/* Rating Section */}
-          {userId && (
+        {userId && resource.uploaded_by === userId ? (
+          <p
+            role="status"
+            className="text-center text-sm text-muted-foreground"
+          >
+            You cannot review your own resource.
+          </p>
+        ) : userId ? (
             <Card className="rounded-xl border-border/50 bg-card/50">
               <CardHeader>
                 <CardTitle className="text-lg">Rate this Resource</CardTitle>
@@ -412,7 +419,7 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
                 </Button>
               </CardContent>
             </Card>
-          )}
+          ) : null}
 
           {/* Reviews List */}
           <Card className="rounded-xl border-border/50 bg-card/50">

@@ -218,7 +218,7 @@ Submit or update a star rating.
 
 **Request:** `{ "rating": 4, "comment": "Very helpful!" }`
 
-**Notes:** UNIQUE constraint prevents duplicates; `PATCH` updates an existing rating.
+**Notes:** Ratings are peer reviews: the resource uploader receives `403` when creating or editing a rating on their own resource. A `NULL` `uploaded_by` (for a resource whose uploader was deleted) does not block ratings from current users. The unique constraint prevents duplicate ratings; `PATCH` updates only the caller's existing rating.
 
 ---
 

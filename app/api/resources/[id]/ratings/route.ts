@@ -1,11 +1,41 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { query } from "@/lib/database/client";
-import { withAuth } from "@/lib/api-utils";
+import { withAccountRateLimit, withAuth } from "@/lib/api-utils";
 import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
 import { validateUUID } from "@/lib/authorization";
 import { createRatingSchema, updateRatingSchema } from "@/lib/validation";
+import { logSafeError } from "@/lib/logger";
+
+type RatingResourceAccessError = {
+  status: 403 | 404;
+  error: string;
+};
+
+async function getRatingResourceAccessError(
+  resourceId: string,
+  userId: string,
+): Promise<RatingResourceAccessError | null> {
+  const result = await query<{ uploaded_by: string | null }>(
+    "SELECT uploaded_by FROM public.resources WHERE id = $1",
+    [resourceId],
+  );
+  const resource = result.rows[0];
+
+  if (!resource) {
+    return { status: 404, error: "Resource not found" };
+  }
+  if (resource.uploaded_by === userId) {
+    return { status: 403, error: "You cannot review your own resource" };
+  }
+
+  return null;
+}
+
+function accessErrorResponse(error: RatingResourceAccessError) {
+  return NextResponse.json({ error: error.error }, { status: error.status });
+}
 
 // POST /api/resources/:id/ratings - Create rating (CSRF Protected)
 const handlePOST = withCSRFProtection(
@@ -31,22 +61,26 @@ const handlePOST = withCSRFProtection(
         }
         const { rating, comment } = parsed.data;
 
-        // Check if resource exists
-        const resourceCheck = await query(
-          "SELECT id FROM resources WHERE id = $1",
-          [resourceId]
+        const rateLimit = await withAccountRateLimit(
+          userId,
+          "resource-rating",
+          10,
         );
+        if (!rateLimit.success) {
+          return rateLimit.response;
+        }
 
-        if (resourceCheck.rows.length === 0) {
-          return NextResponse.json(
-            { error: "Resource not found" },
-            { status: 404 }
-          );
+        const accessError = await getRatingResourceAccessError(
+          resourceId,
+          userId,
+        );
+        if (accessError) {
+          return accessErrorResponse(accessError);
         }
 
         // Check if user already rated
         const existingRating = await query(
-          "SELECT id FROM ratings WHERE resource_id = $1 AND user_id = $2",
+          "SELECT id FROM public.ratings WHERE resource_id = $1 AND user_id = $2",
           [resourceId, userId]
         );
 
@@ -59,14 +93,28 @@ const handlePOST = withCSRFProtection(
 
         // Insert rating
         const result = await query(
-          `INSERT INTO ratings (resource_id, user_id, rating, comment, created_at)
-           VALUES ($1, $2, $3, $4, NOW())
+          `INSERT INTO public.ratings (resource_id, user_id, rating, comment, created_at)
+           SELECT resource.id, $2, $3, $4, NOW()
+           FROM public.resources AS resource
+           WHERE resource.id = $1
+             AND resource.uploaded_by IS DISTINCT FROM $2
            RETURNING *`,
           [resourceId, userId, rating, comment || null]
         );
 
+        if (result.rows.length === 0) {
+          const currentAccessError = await getRatingResourceAccessError(
+            resourceId,
+            userId,
+          );
+          if (currentAccessError) {
+            return accessErrorResponse(currentAccessError);
+          }
+          throw new Error("Rating insert was rejected by the resource check");
+        }
+
         const avgResult = await query(
-          "SELECT average_rating FROM resources WHERE id = $1",
+          "SELECT average_rating FROM public.resources WHERE id = $1",
           [resourceId],
         );
 
@@ -79,7 +127,10 @@ const handlePOST = withCSRFProtection(
           average_rating: avgResult.rows[0]?.average_rating,
         });
       } catch (error) {
-        console.error("[API] Rating create error:", error);
+        logSafeError("resource.rating_create.failed", error, {
+          operation: "create_rating",
+          stage: "request_handler",
+        });
         if (
           typeof error === "object" &&
           error !== null &&
@@ -139,16 +190,45 @@ const handlePATCH = withCSRFProtection(
           );
         }
 
+        const rateLimit = await withAccountRateLimit(
+          userId,
+          "resource-rating",
+          10,
+        );
+        if (!rateLimit.success) {
+          return rateLimit.response;
+        }
+
+        const accessError = await getRatingResourceAccessError(
+          resourceId,
+          userId,
+        );
+        if (accessError) {
+          return accessErrorResponse(accessError);
+        }
+
         // Update rating
         const result = await query(
-          `UPDATE ratings
+          `UPDATE public.ratings AS current_rating
            SET rating = $1, comment = $2
-           WHERE id = $3 AND user_id = $4 AND resource_id = $5
-           RETURNING *`,
+           FROM public.resources AS resource
+           WHERE current_rating.id = $3
+             AND current_rating.user_id = $4
+             AND current_rating.resource_id = $5
+             AND resource.id = current_rating.resource_id
+             AND resource.uploaded_by IS DISTINCT FROM $4
+           RETURNING current_rating.*`,
           [rating, comment || null, ratingId, userId, resourceId]
         );
 
         if (result.rows.length === 0) {
+          const currentAccessError = await getRatingResourceAccessError(
+            resourceId,
+            userId,
+          );
+          if (currentAccessError) {
+            return accessErrorResponse(currentAccessError);
+          }
           return NextResponse.json(
             { error: "Rating not found or access denied" },
             { status: 404 }
@@ -156,7 +236,7 @@ const handlePATCH = withCSRFProtection(
         }
 
         const avgResult = await query(
-          "SELECT average_rating FROM resources WHERE id = $1",
+          "SELECT average_rating FROM public.resources WHERE id = $1",
           [resourceId],
         );
 
@@ -169,7 +249,10 @@ const handlePATCH = withCSRFProtection(
           average_rating: avgResult.rows[0]?.average_rating,
         });
       } catch (error) {
-        console.error("[API] Rating update error:", error);
+        logSafeError("resource.rating_update.failed", error, {
+          operation: "update_rating",
+          stage: "request_handler",
+        });
         return NextResponse.json(
           { error: "Failed to update rating" },
           { status: 500 }

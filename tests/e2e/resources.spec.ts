@@ -27,6 +27,7 @@ test.describe("Phase 08 resources and admin actions", () => {
   let uploaderContext: BrowserContext;
   let adminContext: BrowserContext;
   let ratedResourceId = "";
+  let pastUploaderResourceId = "";
   let adminResourceId = "";
   let lostItemId = "";
   let adminResourceTitle = "";
@@ -41,7 +42,10 @@ test.describe("Phase 08 resources and admin actions", () => {
     uploaderContext = await createUserContext(browser, uploader);
     adminContext = await createUserContext(browser, admin);
 
-    const resource = async (title: string) => {
+    const resource = async (
+      title: string,
+      uploadedBy: string | null = uploader.id,
+    ) => {
       const result = await pool.query(
         `INSERT INTO public.resources
          (title, description, category, subject, file_url, file_name,
@@ -49,13 +53,17 @@ test.describe("Phase 08 resources and admin actions", () => {
          VALUES ($1, $2, 'notes', 'Phase 08', 'https://example.test/demo.txt',
                  'demo.txt', 10, 'text/plain', $3, false)
          RETURNING id`,
-        [title, "Synthetic resource for Phase 08 browser coverage.", uploader.id],
+        [title, "Synthetic resource for Phase 08 browser coverage.", uploadedBy],
       );
       return result.rows[0].id as string;
     };
 
     ratedResourceTitle = `Phase 08 rate ${randomUUID()}`;
     ratedResourceId = await resource(ratedResourceTitle);
+    pastUploaderResourceId = await resource(
+      `Phase 08 past uploader ${randomUUID()}`,
+      null,
+    );
     adminResourceTitle = `Phase 08 admin resource ${randomUUID()}`;
     adminResourceId = await resource(adminResourceTitle);
     adminLostItemTitle = `Phase 08 admin lost item ${randomUUID()}`;
@@ -108,6 +116,22 @@ test.describe("Phase 08 resources and admin actions", () => {
       const ratingId = created.rows[0].id as string;
       const createdAt = created.rows[0].created_at as Date;
 
+      const studentCookies = await studentContext.cookies();
+      const studentCsrfToken = studentCookies.find(
+        (cookie) => cookie.name === "csrf_token",
+      )?.value;
+      if (!studentCsrfToken) {
+        throw new Error("Phase 08 student context has no CSRF cookie.");
+      }
+      const duplicate = await studentContext.request.post(
+        `${appBaseURL}/api/resources/${ratedResourceId}/ratings`,
+        {
+          headers: { "x-csrf-token": studentCsrfToken },
+          data: { rating: 3, comment: "Duplicate review" },
+        },
+      );
+      expect(duplicate.status()).toBe(409);
+
       await page.getByRole("button", { name: "5 stars" }).click();
       await page
         .getByPlaceholder("Write a review (optional)...")
@@ -142,7 +166,7 @@ test.describe("Phase 08 resources and admin actions", () => {
           },
         },
       );
-      expect(deniedUpdate.status()).toBe(404);
+      expect(deniedUpdate.status()).toBe(403);
       const unchanged = await pool.query(
         "SELECT rating, comment FROM public.ratings WHERE id = $1",
         [ratingId],
@@ -157,6 +181,118 @@ test.describe("Phase 08 resources and admin actions", () => {
         [ratedResourceId],
       );
       expect(Number(aggregate.rows[0].average_rating)).toBe(5);
+      expect(aggregate.rows[0].rating_count).toBe(1);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test("prevents uploaders from creating or editing self-ratings", async () => {
+    const page = await uploaderContext.newPage();
+    try {
+      await page.goto(`${appBaseURL}/resources/${adminResourceId}`);
+      await page.getByRole("tab", { name: /Reviews/ }).click();
+      await expect(page.getByRole("status")).toHaveText(
+        "You cannot review your own resource.",
+      );
+      await expect(
+        page.getByRole("button", { name: "Submit Review" }),
+      ).toHaveCount(0);
+
+      const uploaderCookies = await uploaderContext.cookies();
+      const csrfToken = uploaderCookies.find(
+        (cookie) => cookie.name === "csrf_token",
+      )?.value;
+      if (!csrfToken) {
+        throw new Error("Phase 08 uploader context has no CSRF cookie.");
+      }
+
+      const createResponse = await uploaderContext.request.post(
+        `${appBaseURL}/api/resources/${adminResourceId}/ratings`,
+        {
+          headers: { "x-csrf-token": csrfToken },
+          data: { rating: 5, comment: "Attempted self-rating" },
+        },
+      );
+      expect(createResponse.status()).toBe(403);
+      const afterCreateAttempt = await pool.query(
+        "SELECT id FROM public.ratings WHERE resource_id = $1 AND user_id = $2",
+        [adminResourceId, uploader.id],
+      );
+      expect(afterCreateAttempt.rowCount).toBe(0);
+
+      const historicalRating = await pool.query(
+        `INSERT INTO public.ratings (resource_id, user_id, rating, comment)
+         VALUES ($1, $2, 2, 'Synthetic historical self-rating')
+         RETURNING id`,
+        [adminResourceId, uploader.id],
+      );
+      const ratingId = historicalRating.rows[0].id as string;
+      const aggregateBefore = await pool.query(
+        "SELECT average_rating, rating_count FROM public.resources WHERE id = $1",
+        [adminResourceId],
+      );
+
+      const updateResponse = await uploaderContext.request.patch(
+        `${appBaseURL}/api/resources/${adminResourceId}/ratings`,
+        {
+          headers: { "x-csrf-token": csrfToken },
+          data: {
+            rating: 5,
+            comment: "Attempted self-rating edit",
+            ratingId,
+          },
+        },
+      );
+      expect(updateResponse.status()).toBe(403);
+
+      const preservedRating = await pool.query(
+        "SELECT rating, comment FROM public.ratings WHERE id = $1",
+        [ratingId],
+      );
+      expect(preservedRating.rows[0]).toEqual({
+        rating: 2,
+        comment: "Synthetic historical self-rating",
+      });
+      const aggregateAfter = await pool.query(
+        "SELECT average_rating, rating_count FROM public.resources WHERE id = $1",
+        [adminResourceId],
+      );
+      expect(aggregateAfter.rows[0]).toEqual(aggregateBefore.rows[0]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test("allows peer ratings on resources with an anonymized uploader", async () => {
+    const page = await studentContext.newPage();
+    const comment = `Phase 08 past uploader review ${randomUUID()}`;
+    try {
+      await page.goto(`${appBaseURL}/resources/${pastUploaderResourceId}`);
+      await expect(
+        page.getByText("Past user", { exact: true }).first(),
+      ).toBeVisible();
+      await page.getByRole("tab", { name: /Reviews/ }).click();
+      await page.getByRole("button", { name: "4 stars" }).click();
+      await page.getByPlaceholder("Write a review (optional)...").fill(comment);
+      await page.getByRole("button", { name: "Submit Review" }).click();
+      await expect(
+        page.getByRole("button", { name: "Update Review" }),
+      ).toBeVisible();
+
+      const savedRating = await pool.query(
+        `SELECT rating, comment
+         FROM public.ratings
+         WHERE resource_id = $1 AND user_id = $2`,
+        [pastUploaderResourceId, student.id],
+      );
+      expect(savedRating.rows).toEqual([{ rating: 4, comment }]);
+
+      const aggregate = await pool.query(
+        "SELECT average_rating, rating_count FROM public.resources WHERE id = $1",
+        [pastUploaderResourceId],
+      );
+      expect(Number(aggregate.rows[0].average_rating)).toBe(4);
       expect(aggregate.rows[0].rating_count).toBe(1);
     } finally {
       await page.close();

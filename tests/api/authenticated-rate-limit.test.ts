@@ -1,7 +1,10 @@
 /** @jest-environment node */
 
 import { NextRequest } from "next/server";
-import { withAuthenticatedRateLimit } from "@/lib/api-utils";
+import {
+  withAccountRateLimit,
+  withAuthenticatedRateLimit,
+} from "@/lib/api-utils";
 import { apiLimiter } from "@/lib/rate-limit";
 
 jest.mock("@/lib/auth/middleware", () => ({
@@ -18,6 +21,8 @@ describe("authenticated operation quotas", () => {
   beforeEach(() => {
     apiLimiter.reset("operation:claims:user:user-a");
     apiLimiter.reset("operation:claims:user:user-b");
+    apiLimiter.reset("operation:resource-rating:user:user-a");
+    apiLimiter.reset("operation:resource-rating:user:user-b");
   });
 
   function request(userId: string) {
@@ -53,5 +58,26 @@ describe("authenticated operation quotas", () => {
     await expect(
       withAuthenticatedRateLimit(request("user-a"), "download", 20),
     ).resolves.toMatchObject({ success: true, userId: "user-a" });
+  });
+
+  it("applies a shared operation quota to an authenticated account", async () => {
+    await expect(
+      withAccountRateLimit("user-a", "resource-rating", 1),
+    ).resolves.toMatchObject({ success: true });
+
+    const limited = await withAccountRateLimit(
+      "user-a",
+      "resource-rating",
+      1,
+    );
+    expect(limited.success).toBe(false);
+    if (!limited.success) {
+      expect(limited.response.status).toBe(429);
+      expect(limited.response.headers.get("Retry-After")).toBe("60");
+    }
+
+    await expect(
+      withAccountRateLimit("user-b", "resource-rating", 1),
+    ).resolves.toMatchObject({ success: true });
   });
 });
