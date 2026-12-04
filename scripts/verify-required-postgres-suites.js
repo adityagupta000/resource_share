@@ -27,14 +27,23 @@ function getRequiredSuiteResultErrors(report) {
       continue;
     }
 
-    if (suite.status !== "passed") {
+    // Jest 29.7 reports "focused" when a suite has pending tests but no failures.
+    if (suite.status !== "passed" && suite.status !== "focused") {
       errors.push(`${expectedPath} did not pass (status: ${suite.status}).`);
       continue;
     }
 
-    const passedTests = Array.isArray(suite.assertionResults)
-      ? suite.assertionResults.filter((test) => test.status === "passed").length
-      : 0;
+    const assertionResults = Array.isArray(suite.assertionResults)
+      ? suite.assertionResults
+      : [];
+    if (assertionResults.some((test) => test.status === "failed")) {
+      errors.push(`${expectedPath} contains failing tests.`);
+      continue;
+    }
+
+    const passedTests = assertionResults.filter(
+      (test) => test.status === "passed",
+    ).length;
     if (passedTests === 0) {
       errors.push(`${expectedPath} ran no passing tests; it may be fully skipped.`);
     }

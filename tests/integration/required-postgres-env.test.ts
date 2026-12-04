@@ -79,25 +79,28 @@ describe("required PostgreSQL integration environment guard", () => {
     ).toBe(true);
   });
 
-  it("fails when an expected suite has no passing tests", () => {
-    const report = {
-      testResults: REQUIRED_POSTGRES_SUITES.map((name) => ({
-        name: `/workspace/${name}`,
-        status: "passed",
-        assertionResults: [{ status: "pending" }],
-      })),
-    };
-
-    expect(getRequiredSuiteResultErrors(report)).toHaveLength(
-      REQUIRED_POSTGRES_SUITES.length,
-    );
-  });
-
-  it("allows an optional skipped test when the suite itself ran", () => {
+  it("fails when an expected suite is wholly skipped", () => {
     const report = {
       testResults: REQUIRED_POSTGRES_SUITES.map((name, index) => ({
         name: `/workspace/${name}`,
-        status: "passed",
+        status: index === 2 ? "skipped" : "passed",
+        assertionResults:
+          index === 2
+            ? [{ status: "pending" }]
+            : [{ status: "passed" }],
+      })),
+    };
+
+    expect(getRequiredSuiteResultErrors(report)).toEqual([
+      expect.stringContaining("did not pass (status: skipped)"),
+    ]);
+  });
+
+  it("accepts Jest's focused status for a passing suite with a pending test", () => {
+    const report = {
+      testResults: REQUIRED_POSTGRES_SUITES.map((name, index) => ({
+        name: `/workspace/${name}`,
+        status: index === 2 ? "focused" : "passed",
         assertionResults:
           index === 2
             ? [{ status: "passed" }, { status: "pending" }]
@@ -106,5 +109,22 @@ describe("required PostgreSQL integration environment guard", () => {
     };
 
     expect(getRequiredSuiteResultErrors(report)).toEqual([]);
+  });
+
+  it("fails when an expected suite has a failing test", () => {
+    const report = {
+      testResults: REQUIRED_POSTGRES_SUITES.map((name, index) => ({
+        name: `/workspace/${name}`,
+        status: index === 2 ? "failed" : "passed",
+        assertionResults:
+          index === 2
+            ? [{ status: "passed" }, { status: "failed" }]
+            : [{ status: "passed" }],
+      })),
+    };
+
+    expect(getRequiredSuiteResultErrors(report)).toEqual([
+      expect.stringContaining("did not pass (status: failed)"),
+    ]);
   });
 });
