@@ -81,13 +81,20 @@ async function fetchWorkflowHistory(
   url.searchParams.set("branch", "main");
   url.searchParams.set("per_page", "10");
 
+  const headers: Record<string, string> = {
+    Accept: "application/vnd.github+json",
+    "User-Agent": "CampusConnect-Maintenance-History",
+    "X-GitHub-Api-Version": "2022-11-28",
+  };
+  const token = process.env.GITHUB_MAINTENANCE_READ_TOKEN;
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
   try {
     const response = await fetch(url, {
-      headers: {
-        Accept: "application/vnd.github+json",
-        "User-Agent": "CampusConnect-Maintenance-History",
-        "X-GitHub-Api-Version": "2022-11-28",
-      },
+      headers,
+      cache: "force-cache",
       next: { revalidate: 900 },
       signal: AbortSignal.timeout(5_000),
     });
@@ -95,6 +102,15 @@ async function fetchWorkflowHistory(
     if (!response.ok) {
       console.error(
         `GitHub maintenance history request failed for ${workflow}: HTTP ${response.status}`,
+        {
+          rateLimit: {
+            limit: response.headers.get("x-ratelimit-limit"),
+            remaining: response.headers.get("x-ratelimit-remaining"),
+            reset: response.headers.get("x-ratelimit-reset"),
+            resource: response.headers.get("x-ratelimit-resource"),
+            retryAfter: response.headers.get("retry-after"),
+          },
+        },
       );
       return unavailableHistory();
     }
