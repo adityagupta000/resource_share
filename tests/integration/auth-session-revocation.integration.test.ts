@@ -3,7 +3,15 @@
 import { randomUUID } from "crypto";
 import { generateJWT, getUserFromToken, signOut } from "@/lib/auth/self-hosted";
 import { getPool, query } from "@/lib/database/client";
+import { assertRequiredPostgresIntegration } from "./required-postgres-env";
 
+assertRequiredPostgresIntegration("PHASE01_INTEGRATION_DB", [
+  "DB_HOST",
+  "DB_PORT",
+  "DB_NAME",
+  "DB_USER",
+  "DB_PASSWORD",
+]);
 const enabled = process.env.PHASE01_INTEGRATION_DB === "true";
 const describeIfEnabled = enabled ? describe : describe.skip;
 

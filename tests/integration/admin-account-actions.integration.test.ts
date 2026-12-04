@@ -8,7 +8,18 @@ import {
   getUserFromToken,
 } from "@/lib/auth/self-hosted";
 import { closePool, getDatabaseConfig } from "@/lib/database/client";
+import { assertRequiredPostgresIntegration } from "./required-postgres-env";
 
+assertRequiredPostgresIntegration("PHASE03_ROLE_INTEGRATION_DB", [
+  "DB_HOST",
+  "DB_PORT",
+  "DB_NAME",
+  "DB_USER",
+  "DB_PASSWORD",
+  "DB_APP_USER",
+  "DB_APP_PASSWORD",
+  "DB_ADMIN_ACTIONS_PASSWORD",
+]);
 const enabled = process.env.PHASE03_ROLE_INTEGRATION_DB === "true";
 const describeDatabase = enabled ? describe : describe.skip;
 
