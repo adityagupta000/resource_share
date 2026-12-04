@@ -51,6 +51,48 @@ Cookie properties:
 
 ---
 
+## Email confirmation and password reset links
+
+New confirmation and reset links contain a random token; the database stores
+only its SHA-256 digest. The server hashes the submitted link token before
+matching it. Confirmation links expire after 24 hours, reset links after one
+hour, and each link can be consumed only once. Opening a confirmation link
+does not consume it; the user must explicitly confirm on the page.
+
+If a confirmation link is expired or was issued by an older release, request a
+fresh one from the resend form at
+`/auth/sign-up-success?retry=<URL-encoded-email>`. The form submits the email
+to `POST /api/auth/resend-confirmation`. For a reset link, use
+`/auth/forgot-password`; the page submits the email to
+`POST /api/auth/reset-password` and displays a generic response.
+
+Older releases accepted raw tokens stored by legacy rows. After this fix is
+deployed, those raw-token links are rejected; users must request a fresh link.
+Existing digest-backed links remain valid until expiry or use. No database
+migration or bulk token update is required: legacy values may remain stored,
+but the new verifier never compares a submitted token directly with a stored
+value. Resending or requesting a reset replaces the stored value with a new
+digest.
+
+For the Render rollout:
+
+1. Deploy the reviewed commit to the web service and wait for Render to report
+   the deployment as live.
+2. Record and verify the deployed commit SHA using the procedure in
+   [NEON_DATABASE.md](./NEON_DATABASE.md).
+3. If the service runs multiple instances, wait for the old deployment's
+   instances to drain; do not treat the change as fully enforced while an old
+   instance can still receive requests. Only after the old revision has
+   stopped serving should operators tell users that legacy raw-token links
+   must be resent.
+
+During a rolling deployment, an older instance may continue accepting raw
+tokens. Rolling back to a release with the raw-token fallback restores that
+behavior; after rollback, the fix is not effective again until the hardened
+revision is redeployed and older instances have drained.
+
+---
+
 ## Administrator account actions
 
 Role changes, suspension, and restoration are exposed only through
