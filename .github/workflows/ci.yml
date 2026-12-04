@@ -87,12 +87,15 @@ jobs:
           export PRIVATE_UPLOADS_DATABASE_TEST=true
           export UPLOAD_STORAGE_DIR="$upload_parent/campus-private-integration-files"
           npx jest --runInBand \
+            --json \
+            --outputFile=test-reports/postgres-integration-results.json \
             tests/integration/auth-session-revocation.integration.test.ts \
             tests/integration/auth-token-lifecycle.integration.test.ts \
             tests/integration/phase03-database-roles.integration.test.ts \
             tests/integration/admin-account-actions.integration.test.ts \
             tests/integration/phase07-conversations-postgres.integration.test.ts \
             tests/integration/private-uploads-postgres.integration.test.ts
+          node scripts/verify-required-postgres-suites.js test-reports/postgres-integration-results.json
 
       - name: Validate Compose configuration
         env:

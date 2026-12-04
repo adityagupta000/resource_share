@@ -1,5 +1,13 @@
 import { assertRequiredPostgresIntegration } from "./required-postgres-env";
 
+const {
+  REQUIRED_POSTGRES_SUITES,
+  getRequiredSuiteResultErrors,
+}: {
+  REQUIRED_POSTGRES_SUITES: readonly string[];
+  getRequiredSuiteResultErrors: (report: unknown) => string[];
+} = require("../../scripts/verify-required-postgres-suites.js");
+
 const requiredFlag = "TEST_POSTGRES_INTEGRATION";
 const requiredVariable = "TEST_POSTGRES_DATABASE";
 const enforcementVariable = "CAMPUSCONNECT_REQUIRE_POSTGRES_INTEGRATION";
@@ -51,5 +59,52 @@ describe("required PostgreSQL integration environment guard", () => {
     expect(() =>
       assertRequiredPostgresIntegration(requiredFlag, [requiredVariable]),
     ).toThrow(requiredVariable);
+  });
+
+  it("requires every expected PostgreSQL suite to appear with passing tests", () => {
+    const report = {
+      testResults: REQUIRED_POSTGRES_SUITES.map((name) => ({
+        name: `C:\\workspace\\${name.replace(/\//g, "\\")}`,
+        status: "passed",
+        assertionResults: [{ status: "passed" }],
+      })),
+    };
+
+    expect(getRequiredSuiteResultErrors(report)).toEqual([]);
+    report.testResults.pop();
+    expect(
+      getRequiredSuiteResultErrors(report).some((error) =>
+        error.includes("did not appear in the Jest results"),
+      ),
+    ).toBe(true);
+  });
+
+  it("fails when an expected suite has no passing tests", () => {
+    const report = {
+      testResults: REQUIRED_POSTGRES_SUITES.map((name) => ({
+        name: `/workspace/${name}`,
+        status: "passed",
+        assertionResults: [{ status: "pending" }],
+      })),
+    };
+
+    expect(getRequiredSuiteResultErrors(report)).toHaveLength(
+      REQUIRED_POSTGRES_SUITES.length,
+    );
+  });
+
+  it("allows an optional skipped test when the suite itself ran", () => {
+    const report = {
+      testResults: REQUIRED_POSTGRES_SUITES.map((name, index) => ({
+        name: `/workspace/${name}`,
+        status: "passed",
+        assertionResults:
+          index === 2
+            ? [{ status: "passed" }, { status: "pending" }]
+            : [{ status: "passed" }],
+      })),
+    };
+
+    expect(getRequiredSuiteResultErrors(report)).toEqual([]);
   });
 });
