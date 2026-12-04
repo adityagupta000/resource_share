@@ -98,7 +98,7 @@ describe("admin maintenance history page data", () => {
       "/hosted-backup.yml/runs?branch=main&per_page=10",
     );
     expect(fetchMock.mock.calls[0][1]).toMatchObject({
-      next: { revalidate: 60 },
+      next: { revalidate: 900 },
     });
     expect(page.props.backup.runs).toHaveLength(1);
     expect(page.props.cleanup.runs[0].id).toBe(202);

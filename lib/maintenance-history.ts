@@ -88,7 +88,7 @@ async function fetchWorkflowHistory(
         "User-Agent": "CampusConnect-Maintenance-History",
         "X-GitHub-Api-Version": "2022-11-28",
       },
-      next: { revalidate: 60 },
+      next: { revalidate: 900 },
       signal: AbortSignal.timeout(5_000),
     });
 
