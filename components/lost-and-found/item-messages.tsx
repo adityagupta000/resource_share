@@ -13,15 +13,30 @@ import type { ItemMessage } from "@/lib/types";
 import { format } from "date-fns";
 import { useFormDraft } from "@/hooks/use-form-draft";
 
+type ItemMessageWithProfile = ItemMessage & {
+  profiles?: { name: string; profile_picture: string | null };
+};
+
 interface ItemMessagesProps {
   itemId: string;
   itemOwnerId: string;
   itemOwnerName: string;
-  messages: (ItemMessage & {
-    profiles?: { name: string; profile_picture: string | null };
-  })[];
+  messages: ItemMessageWithProfile[];
   userId?: string;
   claimStatus?: "pending" | "approved" | "rejected";
+}
+
+interface ItemMessageComposerProps {
+  itemId: string;
+  userId: string;
+  otherPartyId: string;
+  itemOwnerName: string;
+  otherPartyName?: string;
+  isOwner: boolean;
+  canSendMore: boolean;
+  remainingMessages: number;
+  onMessageSent: (message: ItemMessageWithProfile) => void;
+  onSent: () => void;
 }
 
 export function ItemMessages({
@@ -33,7 +48,6 @@ export function ItemMessages({
   claimStatus,
 }: ItemMessagesProps) {
   const router = useRouter();
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedParticipantId, setSelectedParticipantId] = useState<string | null>(null);
   // Optimistic local copy so a sent message shows immediately,
   // instead of waiting on router.refresh() with zero feedback.
@@ -84,71 +98,10 @@ export function ItemMessages({
   const canSendMore = isOwner || remainingMessages > 0;
 
   const otherPartyId = isOwner ? activeParticipantId : itemOwnerId;
-  const { formData, setFormData, clearDraft, resetDraft } = useFormDraft(
-    `lost-item-message:${itemId}:${otherPartyId || "none"}`,
-    { messageText: "" },
-    { userId },
-  );
-  const messageText = formData.messageText;
 
   const otherPartyName = isOwner
     ? participants.find(({ id }) => id === activeParticipantId)?.name
     : undefined;
-
-  const canReply = Boolean(userId && otherPartyId);
-
-  const handleSendMessage = async () => {
-    if (!userId || !otherPartyId || !messageText.trim()) return;
-
-    if (!isOwner && remainingMessages <= 0) {
-      toast.error("Message limit reached. You can only send 2 messages per conversation.");
-      return;
-    }
-
-    setIsSubmitting(true);
-
-    const text = messageText.trim();
-
-    try {
-      const response = await fetchWithCSRF("/api/lost-items/messages", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          itemId,
-          receiverId: otherPartyId,
-          messageText: text,
-        }),
-      });
-
-      if (!response.ok) {
-        const result = await response.json();
-        throw new Error(result.error || "Failed to send message");
-      }
-
-      const { message: data } = await response.json();
-
-      // Show it in the thread immediately — this is the fix for
-      // "I sent a message and nothing happened": previously there
-      // was no toast and no optimistic update, so a successful send
-      // looked identical to a failed one until router.refresh()
-      // finished (or silently didn't, if the route was stale).
-      if (data) {
-        setLocalMessages((prev) => [...prev, data as any]);
-      }
-
-      setFormData({ messageText: "" });
-      clearDraft();
-      toast.success("Message sent successfully");
-
-      router.refresh();
-    } catch (err) {
-      console.error("[v0] Error sending message:", err);
-      const msg = err instanceof Error ? err.message : "Failed to send message";
-      toast.error(msg);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
 
   return (
     <Card className="rounded-xl border-border/50 bg-card/50">
@@ -215,68 +168,22 @@ export function ItemMessages({
           <div className="pt-4 border-t border-border/50 bg-muted/20 p-3 rounded-lg text-sm text-muted-foreground text-center">
             This claim was not accepted. The conversation is read-only.
           </div>
-        ) : canReply ? (
-          <div className="space-y-3 pt-4 border-t border-border/50">
-            <div className="flex items-center justify-between">
-              {isOwner && otherPartyName ? (
-                <p className="text-xs text-muted-foreground">
-                  Replying to <span className="font-medium">{otherPartyName}</span>
-                </p>
-              ) : !isOwner && itemOwnerName ? (
-                <p className="text-xs text-muted-foreground">
-                  Messaging <span className="font-medium">{itemOwnerName}</span>
-                </p>
-              ) : null}
-              {!isOwner && (
-                <p className="text-xs font-medium text-muted-foreground">
-                  {remainingMessages} message{remainingMessages !== 1 ? "s" : ""} remaining
-                </p>
-              )}
-            </div>
-            {canSendMore ? (
-              <>
-                <Textarea
-                  placeholder={
-                    isOwner
-                      ? "Reply to this claimer..."
-                      : "Send a message to the item owner..."
-                  }
-                  value={messageText}
-                  maxLength={2000}
-                  onChange={(e) => setFormData({ messageText: e.target.value })}
-                  rows={3}
-                  className="rounded-lg bg-background"
-                  disabled={isSubmitting}
-                />
-                <Button type="button" variant="outline" onClick={resetDraft} className="w-full">
-                  Clear draft
-                </Button>
-                <Button
-                  onClick={handleSendMessage}
-                  disabled={isSubmitting || !messageText.trim()}
-                  className="w-full rounded-lg gap-2"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Sending...
-                    </>
-                  ) : (
-                    <>
-                      <Send className="h-4 w-4" />
-                      Send Message
-                    </>
-                  )}
-                </Button>
-              </>
-            ) : (
-              <div className="p-4 rounded-lg bg-muted/20 border border-border/50 text-center">
-                <p className="text-sm text-muted-foreground">
-                  You've reached the message limit (2 messages max per person).
-                </p>
-              </div>
-            )}
-          </div>
+        ) : userId && otherPartyId ? (
+          <ItemMessageComposer
+            key={JSON.stringify([userId, itemId, otherPartyId])}
+            itemId={itemId}
+            userId={userId}
+            otherPartyId={otherPartyId}
+            itemOwnerName={itemOwnerName}
+            otherPartyName={otherPartyName}
+            isOwner={isOwner}
+            canSendMore={canSendMore}
+            remainingMessages={remainingMessages}
+            onMessageSent={(message) =>
+              setLocalMessages((previous) => [...previous, message])
+            }
+            onSent={() => router.refresh()}
+          />
         ) : isOwner ? (
           <div className="pt-4 border-t border-border/50 bg-muted/20 p-3 rounded-lg text-sm text-muted-foreground text-center">
             No one has messaged you about this item yet.
@@ -295,5 +202,140 @@ export function ItemMessages({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function ItemMessageComposer({
+  itemId,
+  userId,
+  otherPartyId,
+  itemOwnerName,
+  otherPartyName,
+  isOwner,
+  canSendMore,
+  remainingMessages,
+  onMessageSent,
+  onSent,
+}: ItemMessageComposerProps) {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { formData, setFormData, clearDraft, resetDraft } = useFormDraft(
+    `lost-item-message:${itemId}:${otherPartyId}`,
+    { messageText: "" },
+    { userId },
+  );
+  const messageText = formData.messageText;
+
+  const handleSendMessage = async () => {
+    if (!messageText.trim()) return;
+
+    if (!isOwner && remainingMessages <= 0) {
+      toast.error("Message limit reached. You can only send 2 messages per conversation.");
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    const text = messageText.trim();
+
+    try {
+      const response = await fetchWithCSRF("/api/lost-items/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          itemId,
+          receiverId: otherPartyId,
+          messageText: text,
+        }),
+      });
+
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error || "Failed to send message");
+      }
+
+      const { message } = (await response.json()) as {
+        message?: ItemMessageWithProfile;
+      };
+
+      // Show it in the thread immediately instead of waiting for router.refresh().
+      if (message) {
+        onMessageSent(message);
+      }
+
+      setFormData({ messageText: "" });
+      clearDraft();
+      toast.success("Message sent successfully");
+      onSent();
+    } catch (err) {
+      console.error("[v0] Error sending message:", err);
+      const msg = err instanceof Error ? err.message : "Failed to send message";
+      toast.error(msg);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3 pt-4 border-t border-border/50">
+      <div className="flex items-center justify-between">
+        {isOwner && otherPartyName ? (
+          <p className="text-xs text-muted-foreground">
+            Replying to <span className="font-medium">{otherPartyName}</span>
+          </p>
+        ) : !isOwner && itemOwnerName ? (
+          <p className="text-xs text-muted-foreground">
+            Messaging <span className="font-medium">{itemOwnerName}</span>
+          </p>
+        ) : null}
+        {!isOwner && (
+          <p className="text-xs font-medium text-muted-foreground">
+            {remainingMessages} message{remainingMessages !== 1 ? "s" : ""} remaining
+          </p>
+        )}
+      </div>
+      {canSendMore ? (
+        <>
+          <Textarea
+            placeholder={
+              isOwner
+                ? "Reply to this claimer..."
+                : "Send a message to the item owner..."
+            }
+            value={messageText}
+            maxLength={2000}
+            onChange={(event) => setFormData({ messageText: event.target.value })}
+            rows={3}
+            className="rounded-lg bg-background"
+            disabled={isSubmitting}
+          />
+          <Button type="button" variant="outline" onClick={resetDraft} className="w-full">
+            Clear draft
+          </Button>
+          <Button
+            onClick={handleSendMessage}
+            disabled={isSubmitting || !messageText.trim()}
+            className="w-full rounded-lg gap-2"
+          >
+            {isSubmitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Sending...
+              </>
+            ) : (
+              <>
+                <Send className="h-4 w-4" />
+                Send Message
+              </>
+            )}
+          </Button>
+        </>
+      ) : (
+        <div className="p-4 rounded-lg bg-muted/20 border border-border/50 text-center">
+          <p className="text-sm text-muted-foreground">
+            You've reached the message limit (2 messages max per person).
+          </p>
+        </div>
+      )}
+    </div>
   );
 }

@@ -322,6 +322,56 @@ test.describe("Lost & Found conversation privacy", () => {
       await expect(ownerPage.getByText(secondText, { exact: true })).toBeVisible();
       await expect(ownerPage.getByText(firstText, { exact: true })).toHaveCount(0);
 
+      let messageSendRequests = 0;
+      ownerPage.on("request", (request) => {
+        if (
+          request.method() === "POST" &&
+          request.url().endsWith("/api/lost-items/messages")
+        ) {
+          messageSendRequests += 1;
+        }
+      });
+
+      const composer = ownerPage.getByPlaceholder("Reply to this claimer...");
+      await participantSelect.selectOption({ label: names[1] });
+      await composer.fill("Reply for A");
+      await participantSelect.selectOption({ label: names[2] });
+      await expect(composer).toHaveValue("");
+      expect(messageSendRequests).toBe(0);
+
+      await composer.fill("Reply for B");
+      await participantSelect.selectOption({ label: names[1] });
+      await expect(composer).toHaveValue("Reply for A");
+      await participantSelect.selectOption({ label: names[2] });
+      await expect(composer).toHaveValue("Reply for B");
+
+      const sendRequestPromise = ownerPage.waitForRequest(
+        (request) =>
+          request.method() === "POST" &&
+          request.url().endsWith("/api/lost-items/messages"),
+      );
+      const sendResponsePromise = ownerPage.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          response.url().endsWith("/api/lost-items/messages"),
+      );
+      await ownerPage.getByRole("button", { name: "Send Message" }).click();
+      const sendRequest = await sendRequestPromise;
+      expect(sendRequest.postDataJSON()).toEqual({
+        itemId,
+        receiverId: userIds[2],
+        messageText: "Reply for B",
+      });
+      expect((await sendResponsePromise).status()).toBe(201);
+      await expect(composer).toHaveValue("");
+      await expect(ownerPage.getByText("Reply for B", { exact: true })).toBeVisible();
+      expect(messageSendRequests).toBe(1);
+
+      await participantSelect.selectOption({ label: names[1] });
+      await expect(composer).toHaveValue("Reply for A");
+      await participantSelect.selectOption({ label: names[2] });
+      await expect(composer).toHaveValue("");
+
       const firstPage = await firstContext.newPage();
       await firstPage.goto(`/lost-and-found/${itemId}`);
       await expect(firstPage.getByText(firstText, { exact: true })).toBeVisible();
@@ -409,15 +459,25 @@ test.describe("Lost & Found conversation privacy", () => {
 
       const page = await losingContext.newPage();
       await page.goto(`/lost-and-found/${itemId}`);
-      const composer = page.getByPlaceholder(
-        "Send a message to the item owner...",
-      );
-      await expect(composer).toBeVisible();
-      await composer.fill("A message that should be rejected");
-      await page.getByRole("button", { name: "Send Message" }).click();
       await expect(
-        page.getByText("This conversation is closed for new messages"),
+        page.getByText(
+          "This claim was not accepted. The conversation is read-only.",
+        ),
       ).toBeVisible();
+      await expect(
+        page.getByPlaceholder("Send a message to the item owner..."),
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Send Message" }),
+      ).toHaveCount(0);
+
+      const rejectedMessageText = "A message that should be rejected";
+      const rejectedAttempt = await postWithCsrf(
+        losingContext,
+        `${appBaseURL}/api/lost-items/messages`,
+        { itemId, receiverId: userIds[0], messageText: rejectedMessageText },
+      );
+      expect(rejectedAttempt.status()).toBe(409);
 
       const persistedAttempt = await losingContext.request.get(
         `${appBaseURL}/api/lost-items/messages?itemId=${itemId}`,
@@ -426,7 +486,7 @@ test.describe("Lost & Found conversation privacy", () => {
         message_text: string;
       }[];
       expect(afterAttempt.map(({ message_text }) => message_text)).not.toContain(
-        "A message that should be rejected",
+        rejectedMessageText,
       );
     } finally {
       await Promise.all([
