@@ -1,258 +1,169 @@
 # CampusConnect
 
-> A self-hosted college resource management platform built with Next.js 16, React 19, and PostgreSQL 17
+CampusConnect is a self-hostable campus portal for sharing study materials, tracking personal assignments, recovering lost items, and sending feedback to staff. Students use one account across these workflows. Moderators review campus content, and administrators manage account access and inspect maintenance history.
 
-[![Next.js](https://img.shields.io/badge/Next.js-16-black)](https://nextjs.org/)
-[![React](https://img.shields.io/badge/React-19-blue)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue)](https://www.typescriptlang.org/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-blue)](https://www.postgresql.org/)
-[![Node.js](https://img.shields.io/badge/Node.js-22.13%2B-green)](https://nodejs.org/)
-[![Docker](https://img.shields.io/badge/Docker-Ready-blue)](https://www.docker.com/)
-[![CI](https://github.com/adityagupta000/resource_share/actions/workflows/ci.yml/badge.svg)](https://github.com/adityagupta000/resource_share/actions/workflows/ci.yml)
+[Product](#what-people-can-do) · [Architecture](#how-the-application-is-built) · [Access controls](#who-can-see-or-change-data) · [Quick start](#run-it-locally) · [Operations](#backup-cleanup-and-recovery) · [Testing](#how-to-verify-a-change)
 
-CampusConnect is a on-premises platform for educational institutions to manage study materials, assignments, lost & found items, and student feedback. Fully self-hosted with no cloud auth dependencies.
+## What people can do
 
----
+| Area | What the user does | How it behaves |
+| --- | --- | --- |
+| Study resources | Upload notes, past papers, assignments, or books. Search by text and narrow by subject, semester, or branch. | Students can preview PDFs, download files, and rate materials from 1–5. A database constraint prevents duplicate ratings, and a trigger recalculates the average when a rating changes. |
+| Assignment tracker | Create a personal task with a subject, due date, and priority. | Track progress from pending through in-progress to completed. Filter by status or sort by due date. |
+| Lost & Found | Post a missing or found item with a location and optional photo. Report a sighting or submit an ownership claim. | The owner reviews claims. Each user can claim an item once, and each participant can send two messages. Expired posts move into an archive. |
+| Feedback | Report a bug, request a feature, or raise an issue. | Students can follow their own submissions. Staff can review the queue and resolve open or in-progress feedback. |
+| Profiles and administration | Maintain a profile and avatar. Staff use a role-specific dashboard. | Moderators get a limited user directory. Admins can change roles, suspend or restore access with a recorded reason, and review backup and cleanup history. |
 
-## Key Features
+[Feature reference](docs/FEATURES.md) · [Lost-item and claim lifecycle](docs/LOST_AND_FOUND.md) · [API reference](docs/API_DOCUMENTATION.md)
 
-- **Resource Sharing** — Upload and browse study materials (notes, past papers, assignments, books)
-- **Assignment Tracker** — Personal task management with priorities and due dates
-- **Lost & Found** — Post lost/found items with claims and messaging thread
-- **Feedback System** — Bug reports, feature requests, general feedback
-- **Profile Management** — User profiles with role-based access (student, moderator, admin)
-- **Resource Ratings** — 1-5 star ratings with duplicate prevention
-- **Self-Hosted Auth** — Argon2id password hashing, JWT sessions, CSRF protection, input sanitization
-- **Dark Mode** — System-aware theme with manual toggle
-- **Search** — PostgreSQL full-text search; reads query PostgreSQL directly
-- **Paired Recovery Backups** — Snapshot-consistent PostgreSQL and private-object archives with checksums and encrypted off-repository retention
+## How the application is built
 
----
+CampusConnect runs the UI, server-rendered pages, and API handlers in one Next.js application. The web process serves interactive requests. Separate workers handle backup and cleanup so those operations have their own credentials and execution history.
 
-## Quick Start
+### System map
 
-### Prerequisites
+The browser enters through Next.js. Read across each branch to see which service handles the request and where its data lives. The dotted connection reads workflow history for the admin dashboard.
 
-- **Docker** and **Docker Compose** (recommended)
-- Or: **Node.js 22.13+**, **npm 10+**, **PostgreSQL 17**
+```mermaid
+flowchart LR
+    Browser["Campus browser"] -->|"Pages and API requests"| App["Next.js App Router"]
 
-### Run with Docker (recommended)
+    App -->|"Dashboard and forms"| Campus["Campus features"]
+    App -->|"Sign-in and account management"| Identity["Auth and admin handlers"]
+    App -->|"Upload and download"| Files["Private file handlers"]
+    App -->|"Admin dashboard"| History["Maintenance History"]
 
-```bash
-git clone <repo-url>
-cd resource_share
-bash setup.sh
-# Set ADMIN_EMAIL and ADMIN_PASSWORD in the generated .env before provisioning.
-docker compose -f compose.yaml run --rm admin-provisioner
+    Campus -->|"User-scoped SQL"| DB[("PostgreSQL")]
+    Identity -->|"Sessions and audited admin actions"| DB
+    Files -->|"Owner, state and checksum"| DB
+    Files -->|"Write or stream bytes"| Objects[("Private file storage")]
+    Identity -->|"Confirmation and reset links"| Mail["SMTP service"]
+    History -.->|"Read workflow runs"| GitHub["GitHub Actions API"]
 ```
 
-If `.env` does not exist, setup generates unique database-role passwords and a
-valid JWT secret into it without printing them. Existing `.env` files are never
-overwritten. Keep `.env` private; it is excluded from Git and Docker build
-contexts.
+PostgreSQL runs in Compose locally or on Neon in the hosted setup. Private file storage is a mounted volume or an S3-compatible bucket. Local email goes to Mailpit. The dashboard also links to recorded scheduler rollbacks in the runbook.
 
-The app is available at http://localhost:3000. Mailpit's local inbox is at
-http://localhost:8025. Provision the first administrator before allowing student
-signup. The operator command is safe to repeat and refuses to promote a student.
-On Windows, run `setup.bat` instead of `bash setup.sh`.
+### Inside a protected request
 
-### Release checks
+A resource page and a write request share an identity check, then take different paths. Downloads have one more decision: the server checks access to the file before streaming any bytes to the browser.
 
-```bash
-npm ci
-npm audit --audit-level=low
-npm run lint
-npm run typecheck
-npm run test:ci
-npm run test:auth-runtime
-npm run build
-docker compose -f compose.yaml config --quiet
+```mermaid
+flowchart LR
+    User["Browser request"] --> Proxy["Proxy checks JWT signature and claims"]
+    Proxy --> Page["Page or layout checks live session"]
+    Proxy --> Route["Route applies its configured guards"]
+    Page --> List["Query authorized rows and render page"]
+    Route --> Write["Mutation checks identity, input and permissions"]
+    Route --> File["Download checks session and asset access"]
+    Write --> Commit["Commit database changes"]
+    File --> Stream["Stream private file"]
 ```
 
-Create a paired backup from the project root. The command pauses the running
-app and cleanup worker, writes the direct PostgreSQL snapshot, private-file
-archive, and SHA-256 manifest to the Compose `backups` volume, then resumes
-whichever services were running—even when backup creation fails:
+| Application area | What the server checks or stores |
+| --- | --- |
+| Identity | Password verification uses Argon2id. A protected request checks its session against PostgreSQL so sign-out, password reset, or suspension can revoke access. |
+| Resources and ratings | The resource record refers to an owned file asset. Search uses indexed text; a database trigger maintains average ratings. |
+| Assignments and feedback | Assignment queries use the signed-in owner. Feedback queries distinguish the submitter’s view from the staff review queue. |
+| Lost items, claims, and messages | The item, claimant, and owner determine who can review a claim or read its conversation. Database rules enforce claim and message limits. |
+| Administration | A role change, suspension, or restoration goes through the dedicated account-action function. The database records the reason and audit event. |
 
-```bash
-COMPOSE_PROJECT_NAME=campusconnect bash scripts/manual-backup.sh
+### How maintenance connects
+
+Local Compose and hosted GitHub Actions have separate entry points. The hosted paths below show what each job can do when its trigger and gates permit it to run. A configured schedule alone is insufficient evidence that a job executed.
+
+```mermaid
+flowchart TD
+    subgraph Hosted["Hosted maintenance"]
+        Trigger["GitHub schedule, operator dispatch or Cloudflare Worker"] --> Gate["Workflow conditions and scheduler gates"]
+        Gate --> Backup["Backup · restricted login"]
+        Gate --> Cleanup["Cleanup · restricted login"]
+        Gate --> Fresh["Freshness · inspect backup pair"]
+        Backup -->|"Dump and file inventory at one snapshot"| DB["Neon PostgreSQL"]
+        Backup -->|"Read and verify referenced files"| Objects["Private object storage"]
+        Backup -->|"Publish encrypted archive and checksum"| Drive["Private Google Drive folder"]
+        Fresh -->|"Read pair metadata"| Drive
+        Cleanup -->|"Archive eligible rows"| DB
+        Cleanup -->|"Remove eligible queued files"| Objects
+    end
 ```
 
-The Compose command is a local, on-demand backup. It does not copy files
-off-host. The prepared GitHub Actions workflows provide daily hosted cleanup
-and encrypted backups to a private Google Drive folder; they remain pending
-until configured and published on the repository's default branch. The hosted
-backup uses a PostgreSQL exported snapshot and only the private objects
-referenced by that same snapshot. A concurrent deletion that makes an object
-unavailable causes that backup to fail rather than publish an incomplete pair.
-See [disaster recovery](docs/DISASTER_RECOVERY.md) for retention, encryption,
-and recovery-key handling.
+In local Compose, the `cron` service handles cleanup. The on-demand backup script pauses running writers, pairs the PostgreSQL dump with the upload archive, and saves both in the project’s backup volume. Restoring data uses an isolated target. Rolling back the scheduler restores the Worker configuration.
 
-Restore only into a new, empty Compose project with its own environment file.
-The script refuses a project that already has containers, volumes, or a network:
+| Layer | Technology | Where to look |
+| --- | --- | --- |
+| Interface | React, TypeScript, Tailwind CSS v4, and shadcn/ui | `app/(dashboard)/` contains pages; `components/` contains shared UI. |
+| Application server | Next.js 16 App Router on Node.js 22.13+ | `app/api/` contains HTTP handlers; `lib/` holds authentication, database, storage, and validation logic. |
+| Data and search | PostgreSQL with parameterized SQL through `pg`; indexed full-text search | `database/init/` defines the initial schema and roles. `database/migrations/` carries changes into existing installations. |
+| Operations | Docker Compose, operator scripts, and GitHub Actions | `compose.yaml` describes the local services. `scripts/`, `.github/workflows/`, and `external-scheduler/` cover operator commands, hosted jobs, and the scheduler integration. |
 
-```bash
-scripts/restore-backup.sh \
-  /path/to/backup_<id>.manifest.json \
-  cc-restore-2026-11-27 \
-  /path/to/restore.env
-docker compose --env-file /path/to/restore.env \
-  --project-name cc-restore-2026-11-27 -f compose.yaml up -d app cron
+**Follow one upload.** A student submits a document through the upload route. The handler checks the session, quota, and file, writes its bytes to private storage, and records its owner and checksum in `file_assets`. When the student publishes the resource, a transaction checks the asset’s owner and state. Readers subsequently request the file through `/api/files/{id}`, where the application can enforce access before streaming it. This split is also why recovery needs both the database and the files.
+
+[Architecture and data flows](docs/ARCHITECTURE.md) · [Technology stack](docs/TECHNOLOGY_STACK.md) · [Repository inventory](docs/REPOSITORY_INVENTORY.md) · [Storage configuration](docs/PRIVATE_OBJECT_STORAGE.md)
+
+## Who can see or change data
+
+| Boundary | Enforcement |
+| --- | --- |
+| Identity and sessions | Passwords use Argon2id. The proxy checks JWT signatures and claims; protected handlers check the live PostgreSQL session. Fixed expiry defaults to 30 days. Password reset revokes existing sessions. |
+| Student data | Handlers use the verified user ID in ownership or participant checks for assignments, feedback, files, and claim conversations. The web application shares a restricted database login, so per-student isolation depends on those application checks. |
+| Staff actions | Admin account changes use a dedicated database login that can execute the audited management function. Suspension revokes sessions; restoration allows a fresh sign-in. The last usable admin is protected from demotion. |
+| Request protection | Selected mutations require a double-submit CSRF token. Authentication endpoints have rate limits. Hosted deployments rely on a trusted ingress to supply the verified client IP for anonymous quotas. |
+| Audit visibility | Admins and moderators see different projections of recorded security events. Maintenance History is an admin-only view of operational runs and recorded rollbacks. |
+
+[Security controls and route exceptions](docs/SECURITY.md) · [Security verification procedures](docs/SECURITY_TESTING.md)
+
+## Run it locally
+
+From the repository root with Docker Engine and Compose v2 available:
+
+1. Run `bash setup.sh` on Linux or macOS, or `setup.bat` on Windows. On a fresh checkout, setup generates local database and session secrets.
+2. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the local `.env`. Before opening student signup, provision the first administrator:
+
+   ```bash
+   docker compose -f compose.yaml run --rm admin-provisioner
+   ```
+
+3. Open the [application](http://localhost:3000). Open [Mailpit](http://localhost:8025) to read local confirmation and reset emails.
+
+| Environment | Application and database | Files and mail |
+| --- | --- | --- |
+| Local Compose | Next.js app, bundled PostgreSQL 17, cleanup worker, and on-demand backup service | Shared private upload volume and Mailpit |
+| Hosted Compose | Single app instance behind a trusted HTTPS proxy; bundled PostgreSQL on the private Compose network | Persistent uploads and database volumes; external SMTP |
+| Render with Neon | Render runs the web app. Normal app queries use Neon’s pooled endpoint; migrations, verification, and backup use the direct endpoint with purpose-specific roles. | Private S3-compatible storage and external SMTP; server-side credentials are scoped by function. |
+
+[Docker, native development, and HTTPS setup](docs/DOCKER_GUIDE.md) · [Neon roles and migration procedure](docs/NEON_DATABASE.md)
+
+## Backup, cleanup, and recovery
+
+A hosted backup starts with a single PostgreSQL snapshot. That snapshot determines both the database dump and the list of files the backup must contain.
+
+```mermaid
+flowchart TD
+    Snapshot["Read-only PostgreSQL snapshot"] --> Dump["Dump database at snapshot"]
+    Snapshot --> List["Read file inventory at snapshot"]
+    List --> Verify["Read objects and verify size and SHA-256"]
+    Verify --> Pair["Package dump, files and manifest"]
+    Dump --> Pair
+    Pair --> Store["Encrypt with age and copy archive plus checksum to Drive"]
 ```
 
-The Compose cleanup worker runs item archival and private-file cleanup daily at
-02:00 UTC. The prepared hosted cleanup workflow runs around 02:17 UTC after
-publication and configuration. pg_cron does not schedule a second lost-item
-archival job.
+| Operation | What happens | How to interpret the evidence |
+| --- | --- | --- |
+| Backup | Local Compose pauses writers for a paired backup. Hosted backup verifies the objects referenced by its snapshot before publishing a pair. | On December 2, 2026, a Cloudflare timer was correlated with GitHub backup run `46903356910`. The archive and sidecar checksums matched. |
+| Cleanup | The local Compose worker runs daily at 02:00 UTC, archives expired items, and handles queued private files. Hosted cleanup follows its own eligibility rules and scheduler gates. | A skipped workflow is visible in Maintenance History. It establishes that the job was skipped; it gives no count of records or files cleaned. Audit-log purge has a separate gate. |
+| Scheduler rollback | An operator restores the prior Worker version, cron settings, and scheduler mode after a cutover or test. | The December 2 record identifies the restored Worker and settings. This rollback changed scheduling configuration. |
+| Data restore | An operator restores a backup into an isolated target and checks database state and file access. | The timed restore record identifies the tested archive and the checks performed on the recovered data. |
 
-### Run locally (development)
+[Backup and key handling](docs/DISASTER_RECOVERY.md) · [Restore evidence](docs/RESTORE_EVIDENCE.md) · [Scheduler and rollback records](docs/SCHEDULER_EVIDENCE.md) · [Cleanup policy](docs/CLEANUP_POLICY.md)
 
-```bash
-npm ci
-# Start PostgreSQL 17 and configure .env.local with DB_HOST=localhost and secrets.
-# Apply database/init/ scripts in numeric order to a fresh database.
-npm run dev
-```
+## How to verify a change
 
----
+| Question | Check | What the result covers |
+| --- | --- | --- |
+| Does the change typecheck and build? | `npm run typecheck` · `npm run lint` · `npm run build` | Types, lint rules, and the production-mode build for the checkout |
+| Do the application and auth tests pass? | `npm run test:ci` · `npm run test:auth-runtime` | Jest suites and runtime-specific authentication checks. Read the run summary for executed and skipped suites. |
+| Do SQL grants and transactions behave correctly? | Disposable PostgreSQL integration suites | Real migrations, role permissions, and database behavior for the tested revision |
+| Does a user journey work in a browser? | `npm run test:e2e`; on Windows with Docker Desktop, `npm run test:e2e:disposable` | Chromium against a configured app and database. The disposable runner also provisions private uploads and Mailpit. |
+| Is a release working on the hosted service? | Match the deployed SHA to its CI run, then inspect the production smoke result. | CI, deployment, and a production smoke check each establish a different part of release readiness. |
 
-## Architecture
-
-```
-┌──────────────────────────────────────────────────┐
-│                Docker Compose Stack              │
-│                                                  │
-│  ┌──────────────────┐   ┌──────────────────────┐ │
-│  │  Next.js App     │   │   PostgreSQL 17      │ │
-│  │  (port 3000)     │◄─►│   (internal only)    │ │
-│  └──────────────────┘   └──────────────────────┘ │
-│  ┌──────────────────┐   ┌──────────────────────┐ │
-│  │  Cron Service    │   │   Backup Service     │ │
-│  │  (cleanup tasks) │   │ (on-demand paired)   │ │
-│  └──────────────────┘   └──────────────────────┘ │
-└──────────────────────────────────────────────────┘
-```
-
-- **Frontend**: Next.js 16 App Router, React 19, Tailwind CSS v4, shadcn/ui
-- **Backend**: Next.js API Routes, PostgreSQL 17 via `pg` driver (direct queries, no ORM)
-- **Auth**: Self-hosted JWT sessions + Argon2id password hashing — no Supabase Auth
-- **Storage**: Private local-filesystem or S3-compatible uploads served through authenticated API routes
-- **Database**: PostgreSQL 17 with row-level security, indexes, and full-text search
-
-The Compose stack uses persistent `postgres_data` and `private_uploads` volumes.
-The cleanup worker and app use an `unless-stopped` restart policy; the backup
-worker and first-admin provisioner are one-shot operations.
-
----
-
-## Database Schema
-
-| Table                       | Purpose                                        |
-| --------------------------- | ---------------------------------------------- |
-| `auth.users`                | User credentials and confirmation tokens       |
-| `auth.sessions`             | Revocable sessions with fixed expiry (30-day default) |
-| `public.profiles`           | User profile data and roles                    |
-| `public.resources`          | Study material uploads                         |
-| `public.assignments`        | Personal assignment tracker entries            |
-| `public.lost_items`         | Lost & found posts                             |
-| `public.claims`             | Claims submitted on lost items                 |
-| `public.item_messages`      | Messaging thread per lost item                 |
-| `public.feedback`           | User feedback submissions                      |
-| `public.ratings`            | Resource star ratings                          |
-| `public.security_audit_log` | Auth and CSRF security event log               |
-| `public.lost_items_archive` | Expired item archive (DB-internal)             |
-| `public.file_assets`        | Private upload metadata and access state       |
-
----
-
-## Security
-
-- **Argon2id** password hashing (m=64 MiB, t=3 iterations, p=4 parallelism)
-- **JWT** sessions stored server-side in httpOnly cookies; `JWT_EXPIRY` defaults to 30 days and requests do not extend expiry
-- **CSRF** double-submit cookie protection on all mutating endpoints
-- **Rate limiting** on authentication endpoints (sign-in, sign-up, password reset)
-- **Input sanitization** and Zod schema validation on all API routes
-- **PostgreSQL RLS** policies on all user-data tables
-- **Security audit log** — login success/failure and CSRF violations persisted
-- **Email confirmation** required before first login
-
----
-
-## Docker Services
-
-| Service                | Image                                   | Purpose                 |
-| ---------------------- | --------------------------------------- | ----------------------- |
-| `app`     | `campusconnect:latest` (node:22-alpine) | Next.js web application |
-| `db`      | `postgres:17-alpine`                    | PostgreSQL database     |
-| `cron`    | Multi-stage `Dockerfile` target         | Scheduled cleanup tasks |
-| `backup`  | Multi-stage `Dockerfile` target         | On-demand paired recovery backup |
-| `admin-provisioner` | `campusconnect:latest` | One-shot first-admin provisioning |
-| `mailpit` | `axllent/mailpit`                       | Local development email sink |
-
----
-
-## Environment Variables
-
-Key variables required in `.env`:
-
-```env
-# Database and session secrets
-DB_PASSWORD=<unique-database-password>
-DB_APP_PASSWORD=<unique-app-database-password>
-DB_CRON_PASSWORD=<unique-cron-database-password>
-DB_BACKUP_PASSWORD=<unique-backup-database-password>
-JWT_SECRET=<unique-random-secret>
-
-# One-time operator credentials; used only by admin-provisioner
-ADMIN_EMAIL=<administrator-email>
-ADMIN_PASSWORD=<unique-initial-admin-password>
-```
-
-See [.env.template](.env.template) for local Compose settings. For a hosted
-single-instance deployment, set `APP_URL` to the canonical HTTPS origin,
-`SESSION_COOKIE_SECURE=true`, and `EMAIL_CONFIRMATION_REQUIRED=true`. Configure
-a working SMTP provider (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and
-a verified `SMTP_FROM` sender). Remote SMTP uses STARTTLS except on port 465,
-which uses direct TLS; certificate verification remains enabled. Keep PostgreSQL and uploads on persistent
-storage and back up both together. Configure the trusted reverse proxy to
-set `Host` to the canonical host and `X-Forwarded-Proto` to the verified
-external scheme, and to overwrite/sanitize `X-CampusConnect-Client-IP` with the
-verified client address. Strip client-supplied forwarded headers. Do not expose
-the app directly to untrusted clients.
-
-Run hosted Compose services without starting Mailpit:
-
-```bash
-docker compose -f compose.yaml up -d --build db
-docker compose -f compose.yaml run --rm admin-provisioner
-docker compose -f compose.yaml up -d --build app cron
-```
-
-Mailpit remains available in the default local stack; the web app no longer
-depends on its health or startup. Provision the first administrator before
-starting the app or exposing the proxy to students. This deployment guide
-supports the bundled private-network PostgreSQL service. External TLS database
-deployments are not supported by this Compose configuration because the worker,
-backup, and operator connections do not share a verified TLS configuration.
-
-### Deployment proxy quota identity
-
-Anonymous auth and signup quotas use `x-campusconnect-client-ip`. The edge or
-reverse proxy must overwrite this header with the verified client IP and remove
-any client-supplied copy. Do not use `User-Agent` or an untrusted forwarded chain
-as quota identity.
-
----
-
-## Documentation
-
-| Document                                       | Description                     |
-| ---------------------------------------------- | ------------------------------- |
-| [Getting Started](docs/GETTING_STARTED.md)     | Local development setup         |
-| [Architecture](docs/ARCHITECTURE.md)           | System design and data flow     |
-| [API Documentation](docs/API_DOCUMENTATION.md) | All API endpoints               |
-| [Features](docs/FEATURES.md)                   | Feature descriptions            |
-| [Security](docs/SECURITY.md)                   | Security implementation details |
-| [Docker Guide](docs/DOCKER_GUIDE.md)           | Docker setup and management     |
-| [Docker Setup](docs/DOCKER_SETUP.md)           | Compose setup and configuration |
-| [Testing](docs/TESTING_FRAMEWORK.md)            | Current test commands and scope |
+[Testing commands and prerequisites](docs/TESTING_FRAMEWORK.md) · [Performance targets and measured results](docs/LOAD_TESTING_PERFORMANCE.md)

@@ -1,5 +1,10 @@
 # System Architecture
 
+- [Architecture Overview](#architecture-overview) · [Authentication Architecture](#authentication-architecture) · [Data Flow](#data-flow)
+- [Database schema](#database-schema) · [Directory Structure](#directory-structure) · [Data Reads and Invalidation](#data-reads-and-invalidation)
+- [Application and database boundaries](#application-and-database-boundaries) · [Security Architecture (Layers)](#security-architecture-layers) · [Docker Compose Services](#docker-compose-services)
+- [Related Documentation](#related-documentation)
+
 > Detailed system design, components, data flow, and directory structure
 
 ## Architecture Overview
@@ -8,28 +13,12 @@ CampusConnect is a full-stack monolith running in Docker Compose with clear sepa
 
 ```mermaid
 flowchart TD
-    subgraph Browser["Browser"]
-        UI["React 19 · Next.js 16 · TypeScript<br/>Tailwind CSS v4 · shadcn/ui · Zod"]
-    end
-
-    subgraph AppServer["Next.js Server — Node.js 22"]
-        MW["Proxy<br/>JWT precheck · CSRF tokens · Security Headers"]
-        API["25+ API Route Handlers"]
-        SC["Server Components · SSR Data Fetching"]
-        MW --> API & SC
-    end
-
-    subgraph PG["PostgreSQL 17 — self-hosted Docker"]
-        DB["auth + public schemas<br/>User, application, and private-file data<br/>Indexes, row-level policies, and triggers"]
-    end
-
-    subgraph FileStorage["Private object storage"]
-        FS["Local filesystem or private S3 · authenticated file routes"]
-    end
-
-    Browser -- "HTTP / HTTPS" --> AppServer
-    AppServer -- "Parameterized SQL via pg driver" --> PG
-    AppServer -- "Mounted private upload volume" --> FileStorage
+    UI["Browser · React, Tailwind CSS and shadcn/ui"] --> Proxy["Next.js proxy · JWT precheck and CSRF cookies"]
+    Proxy --> API["API route handlers"]
+    Proxy --> SSR["Server components"]
+    API --> DB["PostgreSQL · auth and public schemas"]
+    SSR --> DB
+    API --> Files["Private storage · filesystem or S3-compatible backend"]
 ```
 
 ---
@@ -45,8 +34,8 @@ flowchart TD
     C --> D["Issue HS256 JWT\njose library"]
     D --> E["Write auth.sessions row\nserver-side revocation support"]
     E --> F["Set httpOnly cookie\ncampusconnect_session"]
-    F --> G["Proxy verifies the JWT cookie"]
-    G --> H["Protected handlers validate the live session\nand current profile role"]
+    F --> G["Proxy checks JWT signature and claims\n(no database lookup)"]
+    G --> H["Protected handlers validate the live session\nand check role where needed"]
     H --> I["User context passed\nto route handlers"]
 ```
 
@@ -64,27 +53,24 @@ use the self-hosted PostgreSQL database.
 
 ```mermaid
 flowchart TD
-    A["GET /api/resources"] --> B["Proxy: verify JWT cookie"]
-    B --> C{"Live session and role check"}
-    C --> D["Query PostgreSQL"]
-    D --> E["Return current rows"]
+    A["GET /resources (server-rendered page)"] --> B["Proxy JWT signature/claims precheck"]
+    B --> C["Dashboard layout: live-session and profile checks"]
+    C --> D["Page: parameterized count and paginated SELECT"]
+    D --> E["Render current page"]
 ```
 
 ### Write Operation
 
 ```mermaid
 flowchart TD
-    A["POST /api/resources"] --> B["Proxy: verify JWT cookie"]
-    B --> C{"CSRF and live-session checks"}
-    C -- "Denied" --> C1["Reject request"]
-    C -- "Authorized" --> D{"Rate limiter"}
-    D -- "Exceeded" --> D1["429 Too Many Requests"]
-    D -- "OK" --> E{"Zod schema validation"}
+    A["POST /api/resources"] --> B["Proxy JWT signature/claims precheck"]
+    B --> C["Route CSRF wrapper"]
+    C --> D["Handler: live-session check + account quota"]
+    D --> E{"Zod schema validation"}
     E -- "Invalid" --> E1["400 Bad Request"]
-    E -- "Valid" --> F{"Ownership / role check\nlib/authorization.ts"}
-    F -- "Unauthorized" --> F1["404 Not Found\nIDOR prevention"]
-    F -- "Authorized" --> G["Parameterized INSERT\nPostgreSQL authorization"]
-    G --> H["revalidateTag() invalidates cache"]
+    E -- "Valid" --> F["Transaction checks file owner and state"]
+    F --> G["Parameterized INSERT"]
+    G --> H["Call revalidateTag for domain tags"]
     H --> I["Return success"]
 ```
 
@@ -92,19 +78,37 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A["POST /api/upload"] --> B["Validate CSRF token + JWT"]
-    B --> C{"Rate limit"}
-    C -- "Exceeded" --> C1["429 Too Many Requests"]
-    C -- "OK" --> D{"Client-side\nfile type / size check"}
-    D -- "Invalid" --> D1["Show error to user"]
-    D -- "Valid" --> E{"Server-side\nMIME magic bytes check"}
-    E -- "Invalid" --> E1["Reject file"]
-    E -- "Valid" --> F["Write file to private upload volume"]
-    F --> G["Insert file_assets metadata"]
+    A["POST /api/upload"] --> B["Proxy JWT signature/claims precheck"]
+    B --> C["Route CSRF wrapper"]
+    C --> D["Handler: live-session check + account quota"]
+    D --> E["Parse and validate file on server"]
+    E --> F["Write file to private storage"]
+    F --> G["Insert owner-scoped file_assets metadata"]
     G --> H["Return authenticated /api/files/{id} reference"]
 ```
 
 ---
+
+## Database schema
+
+The database uses `auth` and `public` schemas.
+
+| Table                       | Purpose                                                                                        |
+| --------------------------- | ---------------------------------------------------------------------------------------------- |
+| `auth.users`                | Credentials and email confirmation tokens                                                      |
+| `auth.sessions`             | Active sessions and revocation state                                                           |
+| `public.profiles`           | User profiles and roles                                                                        |
+| `public.resources`          | Study resource metadata                                                                        |
+| `public.assignments`        | Personal assignment entries                                                                    |
+| `public.lost_items`         | Lost-and-found posts                                                                           |
+| `public.claims`             | Claims on lost items                                                                           |
+| `public.item_messages`      | Lost-item conversation messages                                                                |
+| `public.feedback`           | User feedback                                                                                  |
+| `public.ratings`            | Resource ratings                                                                               |
+| `public.security_audit_log` | Selected sign-in/signup outcomes and staff actions; 90-day purge helper exists but is disabled |
+| `public.lost_items_archive` | Expired item archive                                                                           |
+| `public.file_assets`        | Private-upload metadata and lifecycle state                                                    |
+| `auth.account_access`       | Account suspension state used by admin actions                                                 |
 
 ## Directory Structure
 
@@ -160,7 +164,7 @@ campus-connect/
 │   ├── database/
 │   │   └── client.ts         # pg Pool, query helper
 │   ├── env.ts                # Zod env validation (SUPABASE_URL + ANON_KEY only)
-│   ├── authorization.ts      # verifyOwnership, IDOR prevention
+│   ├── authorization.ts      # Route-specific ownership/role helpers and ID validation
 │   ├── cache.ts
 │   ├── validation.ts
 │   ├── sanitize.ts
@@ -205,28 +209,36 @@ tags, but those tags do not currently back cached query results.
 
 ---
 
+## Application and database boundaries
+
+- Server-side session checks support token revocation.
+- Selected mutating routes use CSRF protection; public auth/link-token operations and Web Vitals have route-specific exceptions.
+- Structured API inputs use route-level validation, with ordering relative to authentication and rate limits varying by handler.
+- Database access uses parameterized PostgreSQL queries and runtime-role grants/RLS. In deployed configurations, student-level ownership is enforced in authenticated application queries; the web app uses a shared database login.
+- Private uploads are served by authenticated routes with private cache headers.
+
 ## Security Architecture (Layers)
 
-| Layer          | Mechanism                                                    |
-| -------------- | ------------------------------------------------------------ |
-| Network        | HTTPS, CORS, CSP headers                                     |
-| Application    | Rate limiting, CSRF double-submit cookie                     |
-| Authentication | Argon2id hashing, JWT + server-side sessions                 |
-| Authorization  | RLS policies, `verifyOwnership()` (IDOR prevention)          |
-| Data           | Zod validation, HTML sanitization, parameterized SQL queries |
+| Layer          | Mechanism                                                                                                                                                      |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Network        | HTTPS, CORS, CSP headers                                                                                                                                       |
+| Application    | Rate limiting, CSRF double-submit cookie                                                                                                                       |
+| Authentication | Argon2id hashing, JWT + server-side sessions                                                                                                                   |
+| Authorization  | Verified session user ID, route/query ownership checks, and role gates; deployed PostgreSQL grants/RLS constrain shared service roles, not individual students |
+| Data           | Zod validation, HTML sanitization, parameterized SQL queries                                                                                                   |
 
 ---
 
 ## Docker Compose Services
 
-| Service | Image | Role |
-| --- | --- | --- |
-| `db` | `postgres:17-alpine` | PostgreSQL database |
-| `app` | `campusconnect:latest` | Next.js web application |
-| `cron` | `Dockerfile` `cron` target | Daily 02:00 UTC database and private-file cleanup |
-| `backup` | `Dockerfile` `backup` target | On-demand paired database and private-upload backup |
-| `admin-provisioner` | `campusconnect:latest` | One-shot first-administrator provisioning |
-| `mailpit` | `axllent/mailpit` | Local SMTP sink |
+| Service             | Image                        | Role                                                |
+| ------------------- | ---------------------------- | --------------------------------------------------- |
+| `db`                | `postgres:17-alpine`         | PostgreSQL database                                 |
+| `app`               | `campusconnect:latest`       | Next.js web application                             |
+| `cron`              | `Dockerfile` `cron` target   | Daily 02:00 UTC database and private-file cleanup   |
+| `backup`            | `Dockerfile` `backup` target | On-demand paired database and private-upload backup |
+| `admin-provisioner` | `campusconnect:latest`       | One-shot first-administrator provisioning           |
+| `mailpit`           | `axllent/mailpit`            | Local SMTP sink                                     |
 
 The `backup` service is in the `operations` profile and is not scheduled.
 `scripts/manual-backup.sh` pauses the running `app` and `cron` services before

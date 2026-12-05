@@ -8,18 +8,19 @@ The Lost & Found system allows users to post, claim, and message about lost or f
 
 ## Lifecycle
 
-```text
-Item posted (lost or found)
-  ↓ 7-day expiry timer starts (set_lost_item_expiry trigger)
-  ↓
-Claim submitted by another user
-  ↓ 24-hour expiry countdown starts after claim
-  ↓
-Owner reviews claim (approve / reject)
-  ↓
-Cron service runs daily cleanup (2 AM)
-  ↓ Expired items moved to lost_items_archive
+```mermaid
+flowchart TD
+    P["Owner posts lost or found item"] --> E["Expiry trigger sets seven-day timer"]
+    E --> C["Another user submits a claim"]
+    C --> T["Claim starts 24-hour expiry countdown"]
+    C --> R["Owner reviews claim"]
+    R --> A["Approve"]
+    R --> J["Reject"]
+    E --> X["Daily Compose cleanup archives expired items"]
+    T --> X
 ```
+
+The database trigger is `set_lost_item_expiry`. The local Compose cleanup schedule is 02:00 UTC.
 
 ---
 
@@ -47,7 +48,7 @@ The claim UI adapts based on item status:
 - One claim per user per item (`check_existing_claim_trigger`)
 - Owners cannot claim their own items
 - Claim status: `pending` / `approved` / `rejected`
-- Claims visible only to item owner and the claimer (RLS policy)
+- Claim visibility is authorized by the application for the item owner and the claimer; the shared app database role does not provide per-user RLS isolation
 
 ### Messaging
 
@@ -72,21 +73,21 @@ The Compose `cron` worker runs daily at 02:00 UTC and:
 
 ### `public.lost_items`
 
-| Column          | Type        | Notes                               |
-| --------------- | ----------- | ----------------------------------- |
-| `id`            | UUID        | Primary key                         |
-| `user_id`       | UUID        | References `auth.users`             |
-| `title`         | TEXT        |                                     |
-| `description`   | TEXT        | GIN full-text indexed with title    |
-| `category`      | TEXT        |                                     |
-| `status`        | TEXT        | `lost` or `found`                   |
-| `location`      | TEXT        |                                     |
-| `reward`        | DECIMAL     | Optional                            |
+| Column           | Type        | Notes                               |
+| ---------------- | ----------- | ----------------------------------- |
+| `id`             | UUID        | Primary key                         |
+| `user_id`        | UUID        | References `auth.users`             |
+| `title`          | TEXT        |                                     |
+| `description`    | TEXT        | GIN full-text indexed with title    |
+| `category`       | TEXT        |                                     |
+| `status`         | TEXT        | `lost` or `found`                   |
+| `location`       | TEXT        |                                     |
+| `reward`         | DECIMAL     | Optional                            |
 | `item_image_url` | TEXT        | Private `/api/files/{id}` reference |
-| `claimed_at`    | TIMESTAMPTZ | Set when first claim approved       |
-| `expires_at`    | TIMESTAMPTZ | Set by trigger on INSERT (+7 days)  |
-| `message_count` | INTEGER     | Denormalized; maintained by trigger |
-| `created_at`    | TIMESTAMPTZ |                                     |
+| `claimed_at`     | TIMESTAMPTZ | Set when first claim approved       |
+| `expires_at`     | TIMESTAMPTZ | Set by trigger on INSERT (+7 days)  |
+| `message_count`  | INTEGER     | Denormalized; maintained by trigger |
+| `created_at`     | TIMESTAMPTZ |                                     |
 
 ### `public.claims`
 
@@ -101,15 +102,15 @@ The Compose `cron` worker runs daily at 02:00 UTC and:
 
 ### `public.item_messages`
 
-| Column        | Type        | Notes                     |
-| ------------- | ----------- | ------------------------- |
-| `id`          | UUID        | Primary key               |
-| `item_id`     | UUID        | References `lost_items`   |
-| `sender_id`   | UUID        |                           |
-| `receiver_id` | UUID        |                           |
-| `message`     | TEXT        |                           |
-| `is_read`     | BOOLEAN     | Receiver can UPDATE (RLS) |
-| `created_at`  | TIMESTAMPTZ |                           |
+| Column        | Type        | Notes                                                                                                                             |
+| ------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | UUID        | Primary key                                                                                                                       |
+| `item_id`     | UUID        | References `lost_items`                                                                                                           |
+| `sender_id`   | UUID        |                                                                                                                                   |
+| `receiver_id` | UUID        |                                                                                                                                   |
+| `message`     | TEXT        |                                                                                                                                   |
+| `is_read`     | BOOLEAN     | Receiver-only updates are an application authorization responsibility; the current message API does not expose a mark-read update |
+| `created_at`  | TIMESTAMPTZ |                                                                                                                                   |
 
 ### `public.lost_items_archive`
 
@@ -124,13 +125,13 @@ Write-only archive of expired items. No UI reads from it currently.
 | `GET`    | `/api/lost-items`          | List active items (paginated, filterable)      |
 | `POST`   | `/api/lost-items`          | Create new item (CSRF protected)               |
 | `GET`    | `/api/lost-items/[id]`     | Get single item                                |
-| `PUT`    | `/api/lost-items/[id]`     | Update item (owner only, CSRF)                 |
+| `PATCH`  | `/api/lost-items/[id]`     | Update item (owner only, CSRF)                 |
 | `DELETE` | `/api/lost-items/[id]`     | Delete item (owner/admin, CSRF)                |
 | `GET`    | `/api/lost-items/messages` | Get messages for an item                       |
 | `POST`   | `/api/lost-items/messages` | Send a message (CSRF, 2-msg limit)             |
 | `GET`    | `/api/claims`              | List claims (owner sees all; claimer sees own) |
 | `POST`   | `/api/claims`              | Submit a claim (CSRF)                          |
-| `PUT`    | `/api/claims/[id]`         | Update claim status (owner only, CSRF)         |
+| `PATCH`  | `/api/claims/[id]`         | Update claim status (owner only, CSRF)         |
 
 ---
 

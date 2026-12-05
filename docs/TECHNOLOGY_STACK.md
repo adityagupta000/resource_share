@@ -8,11 +8,13 @@
 
 ### Core
 
-| Technology     | Version | Role                                                        |
-| -------------- | ------- | ----------------------------------------------------------- |
-| **Next.js**    | 16      | React framework — App Router, API routes, standalone output |
-| **React**      | 18.2.0  | UI library — Server Components + Client Components          |
-| **TypeScript** | 5.x     | Static types, strict mode, path aliases (`@/*`)             |
+| Technology     | Version       | Role                                                        |
+| -------------- | ------------- | ----------------------------------------------------------- |
+| **Next.js**    | 16            | React framework — App Router, API routes, standalone output |
+| **React**      | See lockfile¹ | UI library — Server Components + Client Components          |
+| **TypeScript** | 5.x           | Static types, strict mode, path aliases (`@/*`)             |
+
+¹ The supplied stack table lists React 18.2.0. The supplied README and architecture guide list React 19, and the tracked repository inventory records React 19.3.1 for its snapshot. Use the target revision’s lockfile for the installed version.
 
 ### Styling and UI
 
@@ -59,12 +61,15 @@ No Supabase Auth. All authentication is self-hosted using [lib/auth/self-hosted.
 
 ### File Storage
 
-| Technology                | Role                                                        |
-| ------------------------- | ----------------------------------------------------------- |
-| **Private filesystem**    | New uploads; mounted storage volume in Compose              |
-| **@supabase/supabase-js** | Legacy Supabase file cleanup compatibility                  |
+| Technology             | Role                                           |
+| ---------------------- | ---------------------------------------------- |
+| **Private filesystem** | New uploads; mounted storage volume in Compose |
 
-Supabase is not used for new uploads, authentication, sessions, or the database.
+The Supabase SDK is not a runtime dependency. The legacy
+[`lib/supabase/client.ts`](../lib/supabase/client.ts) import path is a
+compatibility adapter still used by the dashboard sidebar; it delegates to
+the self-hosted auth client. Supabase services are not used for uploads,
+authentication, sessions, or the database.
 
 ---
 
@@ -83,9 +88,9 @@ Supabase is not used for new uploads, authentication, sessions, or the database.
 
 ### Containerization
 
-| Technology         | Role                                          |
-| ------------------ | --------------------------------------------- |
-| **Docker**         | Multi-stage builds, health checks             |
+| Technology         | Role                                                 |
+| ------------------ | ---------------------------------------------------- |
+| **Docker**         | Multi-stage builds, health checks                    |
 | **Docker Compose** | Local orchestration (app, db, cron, backup, Mailpit) |
 
 ### Docker Images
@@ -143,31 +148,19 @@ The supported Node.js runtime is 22.13 or newer, matching the locked
 
 ## Production Stack Summary
 
-```text
-Client (Browser)
-  React 19 + Next.js 16 + TypeScript
-  Tailwind CSS v4 + shadcn/ui
-  Zod validation + Lucide icons
-
-Next.js Server (Node.js 22.13+, Docker)
-  API Routes + Server Components
-  Middleware (JWT + CSRF + rate limit)
-  Argon2id hashing + JWT (HS256)
-
-PostgreSQL 17 (Docker, self-hosted)
-  auth and public schemas
-  Row-level policies, indexes, and full-text search
-
-Private filesystem storage
-  New uploads served by authenticated /api/files routes
-```
+| Layer                 | Responsibilities                                                                                                                                                       |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browser               | React, Next.js 16, TypeScript, Tailwind CSS v4, shadcn/ui, Zod and Lucide                                                                                              |
+| Node.js 22.13+ server | API routes and server components. Proxy JWT precheck, security headers and CSRF cookies. Route-specific session, role, CSRF and quota checks. Argon2id and HS256 JWTs. |
+| PostgreSQL 17         | Auth and public schemas, row-level policies, indexes and full-text search                                                                                              |
+| Private storage       | Authenticated file routes over local filesystem or S3-compatible storage                                                                                               |
 
 ---
 
 ## Key Technology Decisions
 
 **Why Argon2id over bcrypt?**
-Argon2id is memory-hard — it forces high RAM usage per hashing attempt, defeating GPU/ASIC cracking rigs. bcrypt is only compute-hard. OWASP now recommends Argon2id as the primary choice.
+Argon2id is memory-hard — it forces high RAM usage per hashing attempt, increasing the cost of offline guessing. bcrypt is only compute-hard. OWASP now recommends Argon2id as the primary choice.
 
 **Why self-hosted auth over Supabase Auth?**
 Full control over session management, no dependency on an external service for auth, and the ability to revoke sessions server-side by deleting the `auth.sessions` row.
@@ -177,7 +170,7 @@ The locked `pdfjs-dist` release requires Node.js 22.13 or newer. The Dockerfile
 uses the Node.js 22 Alpine image for the Argon2 native addon build and runtime.
 
 **Why PostgreSQL direct queries (no ORM)?**
-The application uses `pg` (node-postgres) with parameterized queries. No ORM overhead, full control over query plans, and RLS policies are applied at the database level.
+The application uses `pg` (node-postgres) with parameterized queries. No ORM overhead, full control over query plans, and role-scoped grants/RLS are applied at the database level. Deployed web requests share the app login; per-student ownership is enforced by authenticated application queries, not by per-user database identities. Bare local Node.js development may fall back to `DB_USER`.
 
 ---
 
@@ -186,4 +179,4 @@ The application uses `pg` (node-postgres) with parameterized queries. No ORM ove
 - [Architecture](ARCHITECTURE.md)
 - [Security](SECURITY.md)
 - [Docker Guide](DOCKER_GUIDE.md)
-- [Getting Started](GETTING_STARTED.md)
+- [Getting Started](DOCKER_GUIDE.md)
