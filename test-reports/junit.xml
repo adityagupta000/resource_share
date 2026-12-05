@@ -1,69 +1,89 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuites name="jest tests" tests="29" failures="0" errors="0" time="5.424">
-  <testsuite name="private upload database failure cleanup" errors="0" failures="0" skipped="0" timestamp="2026-11-30T02:44:29" time="0.906" tests="7">
-    <testcase classname="private upload database failure cleanup" name="removes uploaded bytes when the inventory insert fails" time="0.032">
+<testsuites name="jest tests" tests="38" failures="0" errors="0" time="5.531">
+  <testsuite name="AdminPage authorization boundary" errors="0" failures="0" skipped="0" timestamp="2026-12-04T10:50:46" time="1.147" tests="2">
+    <testcase classname="AdminPage authorization boundary" name="rejects a student before issuing any admin data query" time="0.02">
     </testcase>
-    <testcase classname="private upload database failure cleanup" name="returns an inline file error when an image exceeds the shared limit" time="0.017">
-    </testcase>
-    <testcase classname="private upload database failure cleanup" name="returns the typed private asset reference from the upload API" time="0.002">
-    </testcase>
-    <testcase classname="private upload database failure cleanup" name="stores profile images as temporary profile assets" time="0.002">
-    </testcase>
-    <testcase classname="private upload database failure cleanup" name="logs the object-write stage and provider code without exposing error details" time="0.003">
-    </testcase>
-    <testcase classname="" name="rejects missing file and malformed upload parts" time="0.002">
-    </testcase>
-    <testcase classname="" name="returns 415 for unsupported or mismatched file formats" time="0.001">
+    <testcase classname="AdminPage authorization boundary" name="queries only the requested list and the visible summary totals" time="0.002">
     </testcase>
   </testsuite>
-  <testsuite name="ClaimForm" errors="0" failures="0" skipped="0" timestamp="2026-11-30T02:44:31" time="1.303" tests="15">
-    <testcase classname="ClaimForm › when user is the owner" name="should show &apos;This is Your Item&apos; info box" time="0.146">
+  <testsuite name="getCSRFTokenFromCookie" errors="0" failures="0" skipped="0" timestamp="2026-12-04T10:50:47" time="0.607" tests="18">
+    <testcase classname="getCSRFTokenFromCookie" name="should return null when document is undefined (SSR)" time="0.002">
     </testcase>
-    <testcase classname="ClaimForm › when user is the owner" name="should not show the claim form" time="0.006">
+    <testcase classname="getCSRFTokenFromCookie" name="should return null when no csrf cookie exists" time="0">
     </testcase>
-    <testcase classname="ClaimForm › when user is the owner" name="should show explanation that owner cannot claim" time="0.005">
+    <testcase classname="getCSRFTokenFromCookie" name="should extract csrf_token_value from cookies" time="0.002">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should render the claim form" time="0.013">
+    <testcase classname="getCSRFTokenFromCookie" name="should decode URI-encoded cookie values" time="0.001">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should render textarea for claim description" time="0.005">
+    <testcase classname="fetchWithCSRF" name="should add CSRF token header for POST requests" time="0.005">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should disable submit button when textarea is empty" time="0.034">
+    <testcase classname="fetchWithCSRF" name="should add CSRF token for PUT requests" time="0.001">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should enable submit button when text is entered" time="0.015">
+    <testcase classname="fetchWithCSRF" name="should add CSRF token for DELETE requests" time="0.001">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should still disable submit for whitespace-only input" time="0.013">
+    <testcase classname="fetchWithCSRF" name="should add CSRF token for PATCH requests" time="0.001">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should call fetchWithCSRF on submit" time="0.031">
+    <testcase classname="fetchWithCSRF" name="should NOT add CSRF token for GET requests" time="0.001">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should show success toast on successful submit" time="0.029">
+    <testcase classname="fetchWithCSRF" name="should auto-set Content-Type for JSON body" time="0.001">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should clear textarea after successful submit" time="0.023">
+    <testcase classname="fetchWithCSRF" name="should not override existing Content-Type" time="0.001">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should refresh router after successful submit" time="0.037">
+    <testcase classname="fetchWithCSRF" name="should normalize lowercase mutation methods" time="0.001">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should show error toast on failed submit" time="0.025">
+    <testcase classname="fetchWithCSRF" name="should not set JSON content type for FormData" time="0.003">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should show general request failures in the shared toast" time="0.031">
+    <testcase classname="fetchWithCSRF" name="should reject off-origin mutation URLs" time="0.021">
     </testcase>
-    <testcase classname="ClaimForm › when user is NOT the owner" name="should show loading state during submit" time="0.027">
+    <testcase classname="fetchWithCSRF" name="should throw when CSRF token missing for state-changing request" time="0.002">
+    </testcase>
+    <testcase classname="fetchWithCSRF" name="should always include credentials: same-origin" time="0">
+    </testcase>
+    <testcase classname="CSRF_CONFIG" name="should export correct token cookie name" time="0.001">
+    </testcase>
+    <testcase classname="CSRF_CONFIG" name="should export correct header name" time="0">
     </testcase>
   </testsuite>
-  <testsuite name="useFormDraft" errors="0" failures="0" skipped="0" timestamp="2026-11-30T02:44:32" time="0.331" tests="2">
-    <testcase classname="useFormDraft" name="restores only allowed fields from the user-specific tab draft" time="0.017">
+  <testsuite name="requireAuth" errors="0" failures="0" skipped="0" timestamp="2026-12-04T10:50:47" time="0.55" tests="9">
+    <testcase classname="requireAuth" name="does not accept caller identity headers without a session cookie" time="0.009">
     </testcase>
-    <testcase classname="useFormDraft" name="omits excluded fields when saving and clears drafts on request" time="0.03">
+    <testcase classname="requireAuth" name="uses the validated session identity instead of forged identity headers" time="0.002">
+    </testcase>
+    <testcase classname="requireAuth › setSessionCookie" name="supports local Compose HTTP when its production runtime explicitly opts out" time="0.005">
+    </testcase>
+    <testcase classname="requireAuth › setSessionCookie" name="keeps local HTTP development usable without an override" time="0.002">
+    </testcase>
+    <testcase classname="requireAuth › setSessionCookie" name="sets HTTPS production attributes and expires no later than the JWT" time="0.002">
+    </testcase>
+    <testcase classname="requireAuth › setSessionCookie" name="defaults production cookies to Secure when the deployment flag is absent" time="0.008">
+    </testcase>
+    <testcase classname="requireAuth" name="rejects a token whose session is revoked or invalid" time="0.001">
+    </testcase>
+    <testcase classname="requireAuth" name="uses the database role and ignores forged role identity headers" time="0.002">
+    </testcase>
+    <testcase classname="requireAuth" name="returns an allowed role only after database validation" time="0.002">
     </testcase>
   </testsuite>
-  <testsuite name="private S3-compatible storage" errors="0" failures="0" skipped="0" timestamp="2026-11-30T02:44:33" time="0.289" tests="5">
-    <testcase classname="private S3-compatible storage" name="writes private upload bytes with server-side MIME metadata and a SHA-256 digest" time="0.012">
+  <testsuite name="API authentication middleware" errors="0" failures="0" skipped="0" timestamp="2026-12-04T10:50:48" time="0.596" tests="6">
+    <testcase classname="API authentication middleware" name="allows the public landing page in a fresh browser" time="0.005">
     </testcase>
-    <testcase classname="private S3-compatible storage" name="streams full and ranged private objects and rejects an invalid range without an S3 read" time="0.007">
+    <testcase classname="API authentication middleware" name="returns JSON 401 for unauthenticated API requests" time="0.002">
     </testcase>
-    <testcase classname="private S3-compatible storage" name="deletes through the configured private bucket" time="0.003">
+    <testcase classname="API authentication middleware" name="keeps the Web Vitals endpoint behind the session check" time="0.001">
     </testcase>
-    <testcase classname="private S3-compatible storage" name="uses the same private backend for expired-object cleanup and can retry after a database failure" time="0.018">
+    <testcase classname="API authentication middleware" name="does not accept forged identity headers for API requests" time="0.001">
     </testcase>
-    <testcase classname="private S3-compatible storage" name="keeps local storage as the default and rejects incomplete or insecure S3 settings" time="0.033">
+    <testcase classname="API authentication middleware" name="blocks legacy public upload URLs, including static image paths" time="0.001">
+    </testcase>
+    <testcase classname="API authentication middleware" name="redirects unauthenticated page requests to login with the requested deep link" time="0.003">
+    </testcase>
+  </testsuite>
+  <testsuite name="setSecurityHeaders" errors="0" failures="0" skipped="0" timestamp="2026-12-04T10:50:49" time="0.414" tests="3">
+    <testcase classname="setSecurityHeaders" name="allows only nonce-bearing inline scripts in production" time="0.002">
+    </testcase>
+    <testcase classname="setSecurityHeaders" name="keeps development-only eval and localhost connections" time="0.001">
+    </testcase>
+    <testcase classname="setSecurityHeaders" name="sets the supplied policy on the response" time="0.001">
     </testcase>
   </testsuite>
 </testsuites>
