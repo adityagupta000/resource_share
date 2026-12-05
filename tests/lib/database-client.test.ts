@@ -4,6 +4,21 @@ import {
 } from "@/lib/database/client";
 
 describe("getDatabaseConfig TLS", () => {
+  it("uses explicit app credentials outside production when provided", () => {
+    const config = getDatabaseConfig({
+      NODE_ENV: "test",
+      DB_USER: "local-owner",
+      DB_PASSWORD: "local-owner-password",
+      DB_APP_USER: "campusconnect_app_login",
+      DB_APP_PASSWORD: "synthetic-app-password",
+    });
+
+    expect(config).toMatchObject({
+      user: "campusconnect_app_login",
+      password: "synthetic-app-password",
+    });
+  });
+
   it("uses a credential-free pooled Neon endpoint with the restricted app login", () => {
     const config = getDatabaseConfig({
       DATABASE_URL:
@@ -71,7 +86,6 @@ describe("getDatabaseConfig TLS", () => {
       DB_USER: "database-owner",
       DB_PASSWORD: "owner-only-test-password",
     });
-
     expect(() =>
       validateDatabaseConfig(config, {
         NODE_ENV: "production",
@@ -81,6 +95,23 @@ describe("getDatabaseConfig TLS", () => {
     ).toThrow(
       "DB_APP_USER and DB_APP_PASSWORD are required for production database access",
     );
+  });
+
+  it("rejects incomplete application-role credentials", () => {
+    const config = getDatabaseConfig({
+      DB_USER: "local-owner",
+      DB_PASSWORD: "local-owner-password",
+      DB_APP_USER: "campusconnect_app_login",
+    });
+
+    expect(() =>
+      validateDatabaseConfig(config, {
+        NODE_ENV: "test",
+        DB_USER: "local-owner",
+        DB_PASSWORD: "local-owner-password",
+        DB_APP_USER: "campusconnect_app_login",
+      }),
+    ).toThrow("DB_APP_USER and DB_APP_PASSWORD must be configured together");
   });
 
   it("requires the restricted app credentials for a pooled connection", () => {

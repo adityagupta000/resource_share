@@ -21,6 +21,7 @@ jest.mock("@/lib/database/client", () => {
 import { NextRequest } from "next/server";
 import { requireAuth, UnauthorizedError } from "@/lib/auth/middleware";
 import { query } from "@/lib/database/client";
+import { apiLimiter } from "@/lib/rate-limit";
 import type { QueryResult, QueryResultRow } from "pg";
 
 import {
@@ -76,7 +77,10 @@ function createRequest(
 
 describe("lost-item message access", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.resetAllMocks();
+    apiLimiter.reset(
+      `operation:lost-item-message-send:user:${participantId}`,
+    );
   });
 
   it("returns 401 for a logged-out user", async () => {
@@ -174,7 +178,7 @@ describe("lost-item message access", () => {
       .mockResolvedValueOnce({
         rows: [{ user_id: ownerId, status: "lost", expired: false }],
       })
-      .mockResolvedValueOnce({ rows: [{ "?column?": 1 }] })
+      .mockResolvedValueOnce({ rows: [{ claim_status: "pending" }] })
       .mockResolvedValueOnce({ rows: [{ id: "message-2" }] })
       .mockResolvedValueOnce({
         rows: [{ id: "message-2", sender_id: participantId, name: "Participant" }],
@@ -190,6 +194,71 @@ describe("lost-item message access", () => {
 
     expect(response.status).toBe(201);
     expect(mockClientQuery).toHaveBeenCalledTimes(4);
+  });
+
+  it("does not query or insert a message after the account limit is reached", async () => {
+    mockRequireAuth.mockResolvedValue({
+      id: participantId,
+      email: "participant@example.test",
+    });
+    const key = `operation:lost-item-message-send:user:${participantId}`;
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      expect((await apiLimiter.check(key, 30)).success).toBe(true);
+    }
+
+    const response = await POST(
+      createRequest(
+        "http://localhost/api/lost-items/messages",
+        "POST",
+        { itemId, receiverId: ownerId, messageText: "hello" },
+      ),
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("60");
+    expect(mockClientQuery).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["invalid item ID", { itemId: "not-a-uuid", receiverId: ownerId, messageText: "hello" }],
+    ["missing receiver", { itemId, messageText: "hello" }],
+    ["blank text", { itemId, receiverId: ownerId, messageText: "   " }],
+    ["oversized text", { itemId, receiverId: ownerId, messageText: "x".repeat(2001) }],
+  ])("returns 400 for %s before auth or SQL", async (_label, body) => {
+    const response = await POST(
+      createRequest(
+        "http://localhost/api/lost-items/messages",
+        "POST",
+        body,
+      ),
+    );
+
+    expect(response.status).toBe(400);
+    expect(mockRequireAuth).not.toHaveBeenCalled();
+    expect(mockClientQuery).not.toHaveBeenCalled();
+  });
+
+  it("rejects new messages from a rejected claimant", async () => {
+    mockRequireAuth.mockResolvedValue({
+      id: participantId,
+      email: "participant@example.test",
+    });
+    mockClientQuery
+      .mockResolvedValueOnce({
+        rows: [{ user_id: ownerId, status: "claimed", expired: false }],
+      })
+      .mockResolvedValueOnce({ rows: [{ claim_status: "rejected" }] });
+
+    const response = await POST(
+      createRequest(
+        "http://localhost/api/lost-items/messages",
+        "POST",
+        { itemId, receiverId: ownerId, messageText: "hello" },
+      ),
+    );
+
+    expect(response.status).toBe(409);
+    expect(mockClientQuery).toHaveBeenCalledTimes(2);
   });
 
   it("rejects expired conversations before inserting messages", async () => {

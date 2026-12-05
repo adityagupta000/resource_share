@@ -11,6 +11,7 @@ jest.mock("nodemailer", () => ({
 }));
 
 const environmentKeys = [
+  "APP_URL",
   "SMTP_HOST",
   "SMTP_PORT",
   "SMTP_REQUIRE_TLS",
@@ -28,6 +29,7 @@ describe("SMTP transport security", () => {
     jest.resetModules();
     mockCreateTransport.mockReset();
     mockSendMail.mockReset().mockResolvedValue({ messageId: "synthetic-id" });
+    process.env.APP_URL = "https://campusconnect.example.test";
     process.env.SMTP_HOST = "smtp-relay.brevo.com";
     process.env.SMTP_PORT = "2525";
     process.env.SMTP_REQUIRE_TLS = "true";
@@ -70,6 +72,88 @@ describe("SMTP transport security", () => {
       expect.objectContaining({
         from: "CampusConnect <sender@example.test>",
         to: "student@example.test",
+      }),
+    );
+  });
+
+  it("does not log recipients or provider message IDs on success", async () => {
+    const recipient = "synthetic-recipient-marker@example.test";
+    const logSpies = [
+      jest.spyOn(console, "info").mockImplementation(() => {}),
+      jest.spyOn(console, "warn").mockImplementation(() => {}),
+      jest.spyOn(console, "error").mockImplementation(() => {}),
+    ];
+    const { sendEmail } = require("@/lib/email/service") as typeof import("@/lib/email/service");
+
+    try {
+      await sendEmail(recipient, "Synthetic subject", "Synthetic body");
+
+      const output = JSON.stringify(logSpies.map((spy) => spy.mock.calls));
+      expect(output).toContain("email.send.succeeded");
+      expect(output).not.toContain(recipient);
+      expect(output).not.toContain("synthetic-id");
+    } finally {
+      logSpies.forEach((spy) => spy.mockRestore());
+    }
+  });
+
+  it("redacts message contents, SMTP configuration, and provider details on failure", async () => {
+    const marker = "synthetic-sensitive-mail-marker";
+    process.env.SMTP_HOST = `${marker}.example.test`;
+    process.env.SMTP_USER = `${marker}@example.test`;
+    process.env.SMTP_PASS = `${marker}-smtp-password`;
+    mockSendMail.mockRejectedValueOnce(
+      Object.assign(
+        new Error(
+          `Provider rejected recipient; reset token ${marker}; signed URL https://objects.example.test/?signature=${marker}`,
+        ),
+        {
+          code: "EAUTH",
+          response: `550 recipient ${marker}`,
+        },
+      ),
+    );
+    const logSpies = [
+      jest.spyOn(console, "info").mockImplementation(() => {}),
+      jest.spyOn(console, "warn").mockImplementation(() => {}),
+      jest.spyOn(console, "error").mockImplementation(() => {}),
+    ];
+    const { sendEmail } = require("@/lib/email/service") as typeof import("@/lib/email/service");
+
+    try {
+      await expect(
+        sendEmail(
+          `${marker}@example.test`,
+          "Synthetic subject",
+          `Body with private marker ${marker}`,
+        ),
+      ).rejects.toThrow("Failed to send email");
+
+      const output = JSON.stringify(logSpies.map((spy) => spy.mock.calls));
+      expect(output).toContain("email.send.failed");
+      expect(output).toContain("EAUTH");
+      expect(output).toContain("requestId");
+      expect(output).not.toContain(marker);
+      expect(output).not.toContain("Provider rejected recipient");
+      expect(output).not.toContain("550 recipient");
+      expect(output).not.toContain("signature=");
+    } finally {
+      logSpies.forEach((spy) => spy.mockRestore());
+    }
+  });
+
+  it("escapes user-controlled welcome names in HTML but preserves readable text", async () => {
+    const { sendWelcomeEmail } = require("@/lib/email/service") as typeof import("@/lib/email/service");
+    const name = "O'Neil <Campus> & Friends";
+
+    await sendWelcomeEmail("student@example.test", name);
+
+    expect(mockSendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: expect.stringContaining(`Hi ${name},`),
+        html: expect.stringContaining(
+          "Hi O&#39;Neil &lt;Campus&gt; &amp; Friends,",
+        ),
       }),
     );
   });

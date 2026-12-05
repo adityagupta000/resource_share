@@ -10,6 +10,7 @@ jest.mock("@/lib/security/csrf-tokens", () => ({
 }));
 
 jest.mock("@/lib/security/headers", () => ({
+  createContentSecurityPolicy: jest.fn(() => "default-src 'self'"),
   setSecurityHeaders: jest.fn(),
 }));
 

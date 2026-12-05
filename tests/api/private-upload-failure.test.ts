@@ -122,6 +122,7 @@ describe("private upload database failure cleanup", () => {
         expect.any(Error),
         expect.objectContaining({
           stage: "database_record",
+          errorCategory: "23503",
           errorCode: "23503",
           databaseConstraint: "file_assets_owner_id_fkey",
         }),
@@ -257,8 +258,6 @@ describe("private upload database failure cleanup", () => {
         expect.objectContaining({
           stage: "object_write",
           backend: "local",
-          endpointHost: "objects.example.test",
-          bucket: "campusconnect-files",
           appCredentialPairConfigured: true,
           providerErrorCode: "AccessDenied",
           providerHttpStatus: 403,
@@ -268,6 +267,11 @@ describe("private upload database failure cleanup", () => {
       expect(serializedLog).not.toContain("secret-value");
       expect(serializedLog).not.toContain("signed-value");
       expect(serializedLog).not.toContain("app-secret-value");
+      expect(serializedLog).not.toContain("objects.example.test");
+      expect(serializedLog).not.toContain("campusconnect-files");
+      expect(serializedLog).not.toContain(
+        "00000000-0000-4000-8000-000000000001",
+      );
     } finally {
       logError.mockRestore();
       if (originalEndpoint === undefined) delete process.env.S3_ENDPOINT;

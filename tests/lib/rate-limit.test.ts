@@ -162,34 +162,57 @@ describe("getRequestIdentifier", () => {
     expect(result).toBe("user:user-123");
   });
 
-  it("should fallback to x-forwarded-for IP", () => {
+  it("should use the trusted client IP header", () => {
     const request = new NextRequest("http://localhost:3000/api/test", {
-      headers: { "x-forwarded-for": "1.2.3.4" },
+      headers: {
+        "x-campusconnect-client-ip": "1.2.3.4",
+        "x-forwarded-for": "9.9.9.9",
+      },
     });
     const result = getRequestIdentifier(request);
     expect(result).toBe("ip:1.2.3.4");
   });
 
-  it("should take first IP from comma-separated x-forwarded-for", () => {
+  it("should not trust a forwarded chain without the trusted ingress header", () => {
     const request = new NextRequest("http://localhost:3000/api/test", {
       headers: { "x-forwarded-for": "1.2.3.4, 5.6.7.8" },
     });
     const result = getRequestIdentifier(request);
-    expect(result).toBe("ip:1.2.3.4");
+    expect(result).toBe("ip:local-development");
   });
 
-  it("should fallback to x-real-ip", () => {
+  it("should not trust x-real-ip without the trusted ingress header", () => {
     const request = new NextRequest("http://localhost:3000/api/test", {
       headers: { "x-real-ip": "9.8.7.6" },
     });
     const result = getRequestIdentifier(request);
-    expect(result).toBe("ip:9.8.7.6");
+    expect(result).toBe("ip:local-development");
   });
 
-  it("should return 'unknown' when no IP available", () => {
+  it("should use the development-only fixed identity when no IP is available", () => {
     const request = new NextRequest("http://localhost:3000/api/test");
     const result = getRequestIdentifier(request);
-    expect(result).toBe("ip:unknown");
+    expect(result).toBe("ip:local-development");
+  });
+
+  it("should report missing identity in production instead of using a forwarded fallback", () => {
+    const originalNodeEnv = process.env.NODE_ENV;
+    Reflect.set(process.env, "NODE_ENV", "production");
+    try {
+      const request = new NextRequest("http://localhost:3000/api/test", {
+        headers: {
+          "x-forwarded-for": "1.2.3.4",
+          "x-real-ip": "1.2.3.4",
+        },
+      });
+      expect(getRequestIdentifier(request)).toBeNull();
+    } finally {
+      if (originalNodeEnv === undefined) {
+        Reflect.deleteProperty(process.env, "NODE_ENV");
+      } else {
+        Reflect.set(process.env, "NODE_ENV", originalNodeEnv);
+      }
+    }
   });
 });
 
@@ -228,6 +251,22 @@ describe("Rate limiter security scenarios", () => {
     const longId = "a".repeat(10000);
     const result = await limiter.check(longId, 10);
     expect(result.success).toBe(true);
+    expect(limiter.getStatus(longId)?.count).toBe(1);
+  });
+
+  it("should enforce the configured key bound and admit new keys after expiry", async () => {
+    const boundedLimiter = new RateLimiter({
+      interval: 50,
+      uniqueTokenPerInterval: 2,
+    });
+
+    expect((await boundedLimiter.check("first", 10)).success).toBe(true);
+    expect((await boundedLimiter.check("second", 10)).success).toBe(true);
+    expect((await boundedLimiter.check("third", 10)).success).toBe(false);
+
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect((await boundedLimiter.check("third", 10)).success).toBe(true);
+    boundedLimiter.destroy();
   });
 
   it("should count consistently under high load", async () => {

@@ -43,7 +43,7 @@ function request(body: unknown): NextRequest {
 }
 
 function decisionRequest(action: "approve" | "reject"): NextRequest {
-  return new NextRequest("http://localhost/api/claims/claim-1", {
+  return new NextRequest("http://localhost/api/claims/00000000-0000-4000-8000-000000000004", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action }),
@@ -68,6 +68,34 @@ describe("transactional claims API", () => {
     const { POST } = await import("@/app/api/claims/route");
     const response = await POST(request({ item_id: "item-1" }));
     expect(response.status).toBe(400);
+    expect(mockTransaction).not.toHaveBeenCalled();
+    expect(mockWithAuthenticatedRateLimit).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed IDs, short descriptions, and oversized claims before rate limiting or SQL", async () => {
+    const { POST } = await import("@/app/api/claims/route");
+    const malformedId = await POST(
+      request({
+        item_id: "not-a-uuid",
+        claim_description: "A valid enough description",
+      }),
+    );
+    const shortDescription = await POST(
+      request({
+        item_id: "00000000-0000-4000-8000-000000000002",
+        claim_description: "too short",
+      }),
+    );
+    const oversizedDescription = await POST(
+      request({
+        item_id: "00000000-0000-4000-8000-000000000002",
+        claim_description: "x".repeat(1001),
+      }),
+    );
+
+    expect([malformedId.status, shortDescription.status, oversizedDescription.status])
+      .toEqual([400, 400, 400]);
+    expect(mockWithAuthenticatedRateLimit).not.toHaveBeenCalled();
     expect(mockTransaction).not.toHaveBeenCalled();
   });
 
@@ -200,12 +228,31 @@ describe("transactional claims API", () => {
 
     const { PATCH } = await import("@/app/api/claims/[id]/route");
     const response = await PATCH(decisionRequest("approve"), {
-      params: Promise.resolve({ id: "claim-1" }),
+      params: Promise.resolve({ id: "00000000-0000-4000-8000-000000000004" }),
     });
 
     expect(response.status).toBe(200);
     expect(clientQuery).toHaveBeenCalledTimes(3);
     await expect(response.json()).resolves.toMatchObject(approvedClaim);
+  });
+
+  it("rejects invalid decision bodies and claim IDs before authentication or SQL", async () => {
+    const { PATCH } = await import("@/app/api/claims/[id]/route");
+    const invalidBody = await PATCH(
+      new NextRequest("http://localhost/api/claims/00000000-0000-4000-8000-000000000004", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "approved" }),
+      }),
+      { params: Promise.resolve({ id: "00000000-0000-4000-8000-000000000004" }) },
+    );
+    const invalidId = await PATCH(decisionRequest("approve"), {
+      params: Promise.resolve({ id: "not-a-uuid" }),
+    });
+
+    expect([invalidBody.status, invalidId.status]).toEqual([400, 400]);
+    expect(mockRequireAuth).not.toHaveBeenCalled();
+    expect(mockTransaction).not.toHaveBeenCalled();
   });
 
   it("does not change an expired item's pending claim", async () => {
@@ -229,7 +276,7 @@ describe("transactional claims API", () => {
 
     const { PATCH } = await import("@/app/api/claims/[id]/route");
     const response = await PATCH(decisionRequest("reject"), {
-      params: Promise.resolve({ id: "claim-1" }),
+      params: Promise.resolve({ id: "00000000-0000-4000-8000-000000000004" }),
     });
 
     expect(response.status).toBe(409);

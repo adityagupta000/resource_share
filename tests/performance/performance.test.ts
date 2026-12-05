@@ -126,7 +126,7 @@ describe("Performance: Zod Schema Validation", () => {
           title: `Resource ${i}`,
           category: "notes",
           subject: "Mathematics",
-          file_url: `https://bucket.supabase.co/file_${i}.pdf`,
+          file_url: `/api/files/00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
           file_name: `file_${i}.pdf`,
           file_size: 1024 * (i + 1),
           file_type: "application/pdf",

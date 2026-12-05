@@ -8,7 +8,9 @@ import {
   verifyFileSignature,
   scanForMaliciousContent,
   generateSafeFilePath,
+  validateUploadedFile,
 } from "@/lib/file-validation";
+import { logger } from "@/lib/logger";
 
 // ============================================
 // validateFileType
@@ -148,6 +150,39 @@ describe("validateFileSize", () => {
   it("should accept files within size limit", () => {
     expect(validateFileSize(1024).valid).toBe(true); // 1KB
     expect(validateFileSize(10 * 1024 * 1024).valid).toBe(true); // 10MB
+  });
+
+  describe("uploaded text scan logging", () => {
+    it("does not log private file contents when the text reader fails", async () => {
+      const marker = "synthetic-private-file-content";
+      const file = new File(["synthetic content"], "private.txt", {
+        type: "text/plain",
+      });
+      Object.defineProperty(file, "text", {
+        configurable: true,
+        value: jest.fn().mockRejectedValue(new Error(`Could not read ${marker}`)),
+      });
+      const logError = jest.spyOn(logger, "error").mockImplementation(() => {});
+
+      try {
+        await expect(
+          validateUploadedFile(file, { verifySignature: false }),
+        ).resolves.toEqual({ valid: true });
+
+        expect(logError).toHaveBeenCalledWith(
+          "file_validation.text_scan_failed",
+          expect.any(Error),
+          expect.objectContaining({
+            operation: "scan_uploaded_text",
+            stage: "read_content",
+            errorCategory: "Error",
+          }),
+        );
+        expect(JSON.stringify(logError.mock.calls)).not.toContain(marker);
+      } finally {
+        logError.mockRestore();
+      }
+    });
   });
 
   it("should accept files at exactly max size", () => {

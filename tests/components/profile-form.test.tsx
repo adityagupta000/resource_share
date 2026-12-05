@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ProfileForm } from "@/components/profile/profile-form";
+import type { Profile } from "@/lib/types";
 
 const mockFetchWithCSRF = jest.fn();
 const mockRefresh = jest.fn();
@@ -29,12 +30,71 @@ const mockToast = jest.requireMock("sonner").toast as {
   success: jest.Mock;
 };
 
+const privatePicture = "/api/files/00000000-0000-4000-8000-000000000003";
+const profile: Profile = {
+  id: "00000000-0000-4000-8000-000000000002",
+  name: "Alex Student",
+  email: "alex@example.test",
+  roll_number: null,
+  semester: null,
+  branch: null,
+  role: "student",
+  profile_picture: privatePicture,
+  reputation_score: 0,
+  created_at: "2026-01-01T00:00:00.000Z",
+  last_login: "2026-01-01T00:00:00.000Z",
+};
+
 describe("ProfileForm profile picture save flow", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     window.sessionStorage.clear();
     URL.createObjectURL = jest.fn(() => "blob:profile-picture");
     URL.revokeObjectURL = jest.fn();
+  });
+
+  it("renders a current private profile picture reference", () => {
+    render(
+      <ProfileForm
+        profile={profile}
+        email={profile.email}
+        userId={profile.id}
+      />,
+    );
+
+    expect(
+      screen.getByAltText("Alex Student profile picture"),
+    ).toHaveAttribute("src", privatePicture);
+  });
+
+  it("falls back to the profile initial for an unsupported remote picture", () => {
+    render(
+      <ProfileForm
+        profile={{
+          ...profile,
+          profile_picture: "https://unrelated.example/avatar.png",
+        }}
+        email={profile.email}
+        userId={profile.id}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("img", { name: "Alex Student profile picture" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("A")).toBeInTheDocument();
+  });
+
+  it("falls back to the profile initial when no picture is stored", () => {
+    render(
+      <ProfileForm
+        profile={{ ...profile, profile_picture: null }}
+        email={profile.email}
+        userId={profile.id}
+      />,
+    );
+
+    expect(screen.getByText("A")).toBeInTheDocument();
   });
 
   it("waits for the picture upload and includes its asset when saving", async () => {

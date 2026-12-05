@@ -36,13 +36,22 @@ describeRoles("Phase 03 PostgreSQL runtime role boundaries", () => {
     process.env.DB_BACKUP_USER || "campusconnect_backup_login",
     process.env.DB_BACKUP_PASSWORD || "",
   );
+  const adminActionsPool = createRolePool(
+    process.env.DB_ADMIN_ACTIONS_USER || "campusconnect_admin_actions_login",
+    process.env.DB_ADMIN_ACTIONS_PASSWORD || "",
+  );
 
   afterAll(async () => {
-    await Promise.all([appPool.end(), cronPool.end(), backupPool.end()]);
+    await Promise.all([
+      appPool.end(),
+      cronPool.end(),
+      backupPool.end(),
+      adminActionsPool.end(),
+    ]);
   });
 
   it("uses non-superuser roles without database or RLS bypass privileges", async () => {
-    for (const pool of [appPool, cronPool, backupPool]) {
+    for (const pool of [appPool, cronPool, backupPool, adminActionsPool]) {
       const { rows } = await pool.query(
         `SELECT r.rolsuper, r.rolbypassrls, r.rolcreatedb, r.rolcreaterole
          FROM pg_roles r WHERE r.rolname = current_user`,
@@ -57,6 +66,18 @@ describeRoles("Phase 03 PostgreSQL runtime role boundaries", () => {
         },
       ]);
     }
+  });
+
+  it("allows the app role to read migration readiness but denies the cron role", async () => {
+    const readinessQuery =
+      "SELECT ready FROM public.campusconnect_migration_state WHERE id = TRUE";
+
+    await expect(appPool.query(readinessQuery)).resolves.toMatchObject({
+      rows: [{ ready: expect.any(Boolean) }],
+    });
+    await expect(cronPool.query(readinessQuery)).rejects.toThrow(
+      /permission denied/,
+    );
   });
 
   it("keeps app profile role mutation and role creation unavailable", async () => {
@@ -74,11 +95,69 @@ describeRoles("Phase 03 PostgreSQL runtime role boundaries", () => {
       can_insert_profile: false,
       can_change_role: false,
     });
+    const accessPrivileges = await appPool.query(
+      `SELECT has_table_privilege(current_user, 'auth.account_access', 'SELECT') AS can_read_access,
+              has_table_privilege(current_user, 'auth.account_access', 'INSERT') AS can_insert_access,
+              has_table_privilege(current_user, 'auth.account_access', 'UPDATE') AS can_update_access,
+              has_table_privilege(current_user, 'auth.account_access', 'DELETE') AS can_delete_access,
+              has_function_privilege(current_user, 'auth.admin_manage_user(uuid,uuid,text,text,text)', 'EXECUTE') AS can_manage_users`,
+    );
+    expect(accessPrivileges.rows[0]).toEqual({
+      can_read_access: true,
+      can_insert_access: false,
+      can_update_access: false,
+      can_delete_access: false,
+      can_manage_users: false,
+    });
     await expect(
       appPool.query("UPDATE public.profiles SET role = 'admin' WHERE false"),
     ).rejects.toThrow(/permission denied/);
+    await expect(
+      appPool.query(
+        "SELECT * FROM auth.admin_manage_user($1, $2, 'suspend', NULL, 'verification')",
+        [randomUUID(), randomUUID()],
+      ),
+    ).rejects.toThrow(/permission denied/);
     await expect(appPool.query("CREATE ROLE phase03_forbidden_role"))
       .rejects.toThrow(/permission denied/);
+  });
+
+  it("limits the dedicated admin-action login to the privileged function", async () => {
+    const privileges = await adminActionsPool.query(
+      `SELECT has_function_privilege(current_user, 'auth.admin_manage_user(uuid,uuid,text,text,text)', 'EXECUTE') AS can_execute,
+              has_table_privilege(current_user, 'public.profiles', 'UPDATE') AS can_update_profiles,
+              has_column_privilege(current_user, 'public.profiles', 'role', 'UPDATE') AS can_change_role,
+              has_table_privilege(current_user, 'auth.account_access', 'SELECT') AS can_read_access,
+              has_table_privilege(current_user, 'auth.account_access', 'UPDATE') AS can_update_access,
+              has_table_privilege(current_user, 'public.security_audit_log', 'INSERT') AS can_insert_audit,
+              has_table_privilege(current_user, 'auth.sessions', 'DELETE') AS can_delete_sessions`,
+    );
+    expect(privileges.rows[0]).toEqual({
+      can_execute: true,
+      can_update_profiles: false,
+      can_change_role: false,
+      can_read_access: false,
+      can_update_access: false,
+      can_insert_audit: false,
+      can_delete_sessions: false,
+    });
+
+    await expect(
+      adminActionsPool.query(
+        "SELECT result_code FROM auth.admin_manage_user($1, $2, 'suspend', NULL, 'verification')",
+        [randomUUID(), randomUUID()],
+      ),
+    ).resolves.toMatchObject({ rows: [{ result_code: "forbidden" }] });
+    await expect(
+      adminActionsPool.query(
+        "UPDATE auth.account_access SET suspended_at = NOW() WHERE false",
+      ),
+    ).rejects.toThrow(/permission denied/);
+    await expect(
+      adminActionsPool.query(
+        "UPDATE public.profiles SET role = 'admin' WHERE false",
+      ),
+    ).rejects.toThrow(/permission denied/);
   });
 
   it("creates a profile through the auth trigger without app profile INSERT privilege", async () => {
@@ -153,12 +232,18 @@ describeRoles("Phase 03 PostgreSQL runtime role boundaries", () => {
     const cronPrivileges = await cronPool.query(
       `SELECT has_table_privilege(current_user, 'public.file_assets', 'UPDATE') AS can_update_assets,
               has_table_privilege(current_user, 'public.resources', 'UPDATE') AS can_update_resources,
-              has_table_privilege(current_user, 'public.profiles', 'SELECT') AS can_read_profiles`,
+              has_table_privilege(current_user, 'public.profiles', 'SELECT') AS can_read_profiles,
+              has_table_privilege(current_user, 'auth.sessions', 'SELECT') AS can_read_sessions,
+              has_table_privilege(current_user, 'auth.sessions', 'DELETE') AS can_delete_sessions,
+              has_function_privilege(current_user, 'auth.cleanup_expired_sessions()', 'EXECUTE') AS can_cleanup_sessions`,
     );
     expect(cronPrivileges.rows[0]).toEqual({
       can_update_assets: true,
       can_update_resources: false,
       can_read_profiles: false,
+      can_read_sessions: false,
+      can_delete_sessions: false,
+      can_cleanup_sessions: true,
     });
     await expect(
       cronPool.query("SELECT public.cleanup_expired_items()"),

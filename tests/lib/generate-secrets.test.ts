@@ -45,6 +45,7 @@ describe("local environment secret generation", () => {
       values.DB_APP_PASSWORD,
       values.DB_CRON_PASSWORD,
       values.DB_BACKUP_PASSWORD,
+      values.DB_ADMIN_ACTIONS_PASSWORD,
     ];
 
     expect(output).not.toContain("JWT_SECRET=");
@@ -83,5 +84,7 @@ describe("local environment secret generation", () => {
     expect(result.status).toBe(1);
     expect(readFileSync(envFile, "utf8")).toBe("KEEP_EXISTING=1\n");
     expect(result.stderr).not.toContain("KEEP_EXISTING=1");
+    expect(result.stderr).toContain('"code":"OUTPUT_FILE_EXISTS"');
+    expect(result.stderr).not.toContain(envFile);
   });
 });

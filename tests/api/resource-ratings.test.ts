@@ -1,6 +1,6 @@
 /** @jest-environment node */
 
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 const mockQuery = jest.fn();
 const mockWithAuth = jest.fn(
@@ -18,6 +18,7 @@ jest.mock("@/lib/api-utils", () => ({
     (userId: string, request: NextRequest) => Promise<Response>,
     NextRequest,
   ])),
+  withAccountRateLimit: jest.fn(async () => ({ success: true })),
 }));
 jest.mock("@/lib/csrf.server", () => ({
   withCSRFProtection: (handler: unknown) => handler,
@@ -31,6 +32,7 @@ import {
   PATCH as updateRating,
   POST as createRating,
 } from "@/app/api/resources/[id]/ratings/route";
+import { withAccountRateLimit } from "@/lib/api-utils";
 
 const resourceId = "00000000-0000-4000-8000-000000000002";
 const ratingId = "00000000-0000-4000-8000-000000000003";
@@ -54,6 +56,25 @@ describe("resource rating APIs", () => {
     });
 
     expect(response.status).toBe(400);
+    expect(mockQuery).not.toHaveBeenCalled();
+  });
+
+  it("does not query or write when the shared rating limit is reached", async () => {
+    jest.mocked(withAccountRateLimit).mockResolvedValueOnce({
+      success: false,
+      response: NextResponse.json(
+        { error: "Too many requests. Please try again later." },
+        { status: 429, headers: { "Retry-After": "60" } },
+      ),
+    });
+
+    const response = await createRating(
+      request("POST", { rating: 4, comment: "Good notes" }),
+      { params: Promise.resolve({ id: resourceId }) },
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("60");
     expect(mockQuery).not.toHaveBeenCalled();
   });
 

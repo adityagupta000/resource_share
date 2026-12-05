@@ -1,13 +1,38 @@
 import { randomUUID } from "node:crypto";
 import { hash } from "argon2";
 import { Pool } from "pg";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
 const databaseFixtureEnabled =
   process.env.PHASE08_DATABASE_E2E === "true";
 const testEmail = `browser-auth-${randomUUID()}@example.test`;
 const testPassword = "Interview-Pass-123!";
 let fixturePool: Pool | undefined;
+
+async function signIn(page: Page, clientIp: string) {
+  await page.route("**/api/auth/signin", (route) =>
+    route.continue({
+      headers: {
+        ...route.request().headers(),
+        "x-campusconnect-client-ip": clientIp,
+      },
+    }),
+  );
+  await page.locator('input[type="email"]').fill(testEmail);
+  await page.locator('input[type="password"]').fill(testPassword);
+  await page.getByRole("button", { name: /sign in/i }).click();
+}
+
+function getLocalTestOrigin(baseURL: string | undefined): string {
+  if (!baseURL) {
+    throw new Error("The redirect regression requires a local test origin.");
+  }
+  const origin = new URL(baseURL);
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname)) {
+    throw new Error("The redirect regression requires a local test origin.");
+  }
+  return origin.origin;
+}
 
 test.describe("Authentication Flow", () => {
   test.beforeAll(async () => {
@@ -73,6 +98,60 @@ test.describe("Authentication Flow", () => {
     await expect(page).toHaveURL(/\/auth\/sign-up$/);
   });
 
+  test("login form hydrates with a nonce-based script policy", async ({
+    page,
+  }) => {
+    const cspViolations: string[] = [];
+    page.on("console", (message) => {
+      if (
+        message.type() === "error" &&
+        /content security policy|refused to execute/i.test(message.text())
+      ) {
+        cspViolations.push(message.text());
+      }
+    });
+    const response = await page.goto("/auth/login");
+    expect(response?.status()).toBe(200);
+    const csp = response?.headers()["content-security-policy"] || "";
+    const scriptSource = csp
+      .split("; ")
+      .find((directive) => directive.startsWith("script-src"));
+    expect(scriptSource).toMatch(/'self' 'nonce-[^']+'/);
+    expect(scriptSource).not.toContain("'unsafe-inline'");
+    if (process.env.PLAYWRIGHT_EXPECT_PRODUCTION_CSP === "true") {
+      expect(scriptSource).not.toContain("'unsafe-eval'");
+      expect(csp).not.toContain("localhost");
+    } else {
+      expect(csp).toContain("'unsafe-eval'");
+    }
+
+    const nonce = csp.match(/script-src[^;]*'nonce-([^']+)'/)?.[1];
+    expect(nonce).toBeTruthy();
+    const inlineScriptNonces = await page
+      .locator("script:not([src])")
+      .evaluateAll((scripts) =>
+        scripts
+          .filter((script) => script.textContent?.trim())
+          .map((script) => script.nonce),
+      );
+    expect(inlineScriptNonces.length).toBeGreaterThan(0);
+    expect(inlineScriptNonces.every((scriptNonce) => scriptNonce === nonce)).toBe(
+      true,
+    );
+    await page.route("**/api/auth/signin", (route) =>
+      route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "Synthetic login rejection" }),
+      }),
+    );
+    await page.locator('input[type="email"]').fill("synthetic@example.test");
+    await page.locator('input[type="password"]').fill("Synthetic-Password-123!");
+    await page.getByRole("button", { name: /sign in/i }).click();
+    await expect(page.getByText("Synthetic login rejection")).toBeVisible();
+    expect(cspViolations).toEqual([]);
+  });
+
   test("user can login", async ({ page }) => {
     test.skip(
       !databaseFixtureEnabled,
@@ -84,6 +163,48 @@ test.describe("Authentication Flow", () => {
     await page.locator('input[type="password"]').fill(testPassword);
     await page.getByRole("button", { name: /sign in/i }).click();
     await expect(page).toHaveURL(/\/dashboard(?:\/|$)/);
+  });
+
+  test("login preserves a same-origin redirectTo deep link", async ({
+    page,
+    baseURL,
+  }) => {
+    test.skip(
+      !databaseFixtureEnabled,
+      "requires the isolated PostgreSQL browser fixture",
+    );
+    const origin = getLocalTestOrigin(baseURL);
+    const requestedUrl = "/resources?category=notes&search=lecture#results";
+    const redirectTo = "/resources?category=notes&search=lecture";
+
+    await page.goto(requestedUrl);
+    const loginUrl = new URL(page.url());
+    expect(loginUrl.pathname).toBe("/auth/login");
+    expect(loginUrl.searchParams.get("redirectTo")).toBe(redirectTo);
+    expect(loginUrl.hash).toBe("#results");
+    await signIn(page, "198.51.100.31");
+
+    await expect(page).toHaveURL(new URL(requestedUrl, origin).href);
+  });
+
+  test("login sends a cross-origin redirectTo to the dashboard fallback", async ({
+    page,
+    baseURL,
+  }) => {
+    test.skip(
+      !databaseFixtureEnabled,
+      "requires the isolated PostgreSQL browser fixture",
+    );
+    const origin = getLocalTestOrigin(baseURL);
+
+    await page.goto(
+      `/auth/login?${new URLSearchParams({
+        redirectTo: "https://attacker.example/landing",
+      }).toString()}`,
+    );
+    await signIn(page, "198.51.100.32");
+
+    await expect(page).toHaveURL(new URL("/dashboard", origin).href);
   });
 
   test("user sees an error on invalid credentials", async ({ page }) => {

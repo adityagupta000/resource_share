@@ -13,6 +13,7 @@ jest.mock("@/lib/api-utils", () => ({
     handler: (userId: string, request: unknown) => Promise<Response>,
     request: unknown,
   ) => handler("user-b", request),
+  withAccountRateLimit: jest.fn(async () => ({ success: true })),
 }));
 jest.mock("@/lib/csrf.server", () => ({
   withCSRFProtection: (handler: unknown) => handler,
@@ -25,8 +26,9 @@ jest.mock("@/lib/cache", () => ({
   CACHE_TAGS: { PROFILES: "profiles" },
 }));
 
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { PATCH } from "@/app/api/profile/route";
+import { withAccountRateLimit } from "@/lib/api-utils";
 
 const userId = "00000000-0000-4000-8000-000000000002";
 const profilePictureId = "00000000-0000-4000-8000-000000000003";
@@ -93,5 +95,24 @@ describe("PATCH /api/profile profile picture ownership", () => {
       expect.stringContaining("owner_id = $2"),
       [profilePictureId, "user-b"],
     );
+  });
+
+  it("does not update profile or attach an asset after the account limit is reached", async () => {
+    jest.mocked(withAccountRateLimit).mockResolvedValueOnce({
+      success: false,
+      response: NextResponse.json(
+        { error: "Too many requests. Please try again later." },
+        { status: 429, headers: { "Retry-After": "60" } },
+      ),
+    });
+
+    const response = await PATCH(
+      patchRequest({ profile_picture_asset_id: profilePictureId }),
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("60");
+    expect(mockTransaction).not.toHaveBeenCalled();
+    expect(mockQuery).not.toHaveBeenCalled();
   });
 });

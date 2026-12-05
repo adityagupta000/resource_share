@@ -8,6 +8,7 @@ jest.mock("@/lib/auth/middleware", () => ({
 }));
 jest.mock("@/lib/database/client", () => ({
   query: jest.fn(),
+  transaction: jest.fn(),
 }));
 jest.mock("@/lib/storage/local", () => ({
   deletePrivateFile: jest.fn(),
@@ -23,12 +24,17 @@ jest.mock("@/lib/csrf.server", () => ({
 }));
 
 import { NextRequest } from "next/server";
-import { query } from "@/lib/database/client";
+import { query, transaction } from "@/lib/database/client";
+import { deletePrivateFile } from "@/lib/storage/local";
+import { apiLimiter } from "@/lib/rate-limit";
 import { DELETE } from "@/app/api/upload/route";
 
 describe("temporary private-file deletion input", () => {
+  const userId = "00000000-0000-4000-8000-000000000001";
+
   beforeEach(() => {
     jest.clearAllMocks();
+    apiLimiter.reset(`operation:upload-delete:user:${userId}`);
   });
 
   it.each([
@@ -59,5 +65,25 @@ describe("temporary private-file deletion input", () => {
 
     expect(response.status).toBe(400);
     expect(query).not.toHaveBeenCalled();
+  });
+
+  it("does not query or delete storage after the account limit is reached", async () => {
+    const key = `operation:upload-delete:user:${userId}`;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      expect((await apiLimiter.check(key, 20)).success).toBe(true);
+    }
+
+    const response = await DELETE(
+      new NextRequest(
+        "http://localhost/api/upload?fileId=00000000-0000-4000-8000-000000000004",
+        { method: "DELETE" },
+      ),
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("60");
+    expect(transaction).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+    expect(deletePrivateFile).not.toHaveBeenCalled();
   });
 });

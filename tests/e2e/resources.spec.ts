@@ -304,9 +304,47 @@ test.describe("Phase 08 resources and admin actions", () => {
         page.getByRole("button", { name: "Manage" }),
       ).toHaveCount(0);
       await page.getByRole("tab", { name: "Users" }).click();
-      await expect(
-        page.getByRole("button", { name: /delete user|promote|demote/i }),
-      ).toHaveCount(0);
+      const roleSelect = page.getByRole("combobox", {
+        name: `Role for ${student.name}`,
+      });
+      const roleChangeReason = page.getByRole("textbox", {
+        name: `Reason for actions on ${student.name}`,
+      });
+      await roleChangeReason.fill("Synthetic Phase 08 moderator assignment");
+      await roleSelect.click();
+      await page.getByRole("option", { name: "Moderator" }).click();
+      const promoteResponse = page.waitForResponse(
+        (response) =>
+          response.url().endsWith(`/api/admin/users/${student.id}`) &&
+          response.request().method() === "PUT",
+      );
+      await page
+        .getByRole("button", { name: `Save role for ${student.name}` })
+        .click();
+      expect((await promoteResponse).status()).toBe(200);
+      let updatedRole = await pool.query(
+        "SELECT role FROM public.profiles WHERE id = $1",
+        [student.id],
+      );
+      expect(updatedRole.rows[0].role).toBe("moderator");
+
+      await roleChangeReason.fill("Synthetic Phase 08 moderator removal");
+      await roleSelect.click();
+      await page.getByRole("option", { name: "Student" }).click();
+      const demoteResponse = page.waitForResponse(
+        (response) =>
+          response.url().endsWith(`/api/admin/users/${student.id}`) &&
+          response.request().method() === "PUT",
+      );
+      await page
+        .getByRole("button", { name: `Save role for ${student.name}` })
+        .click();
+      expect((await demoteResponse).status()).toBe(200);
+      updatedRole = await pool.query(
+        "SELECT role FROM public.profiles WHERE id = $1",
+        [student.id],
+      );
+      expect(updatedRole.rows[0].role).toBe("student");
     } finally {
       await page.close();
     }

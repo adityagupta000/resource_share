@@ -70,6 +70,7 @@ describe("requireAuth", () => {
   describe("setSessionCookie", () => {
     const previousNodeEnv = process.env.NODE_ENV;
     const previousSecureSetting = process.env.SESSION_COOKIE_SECURE;
+    const previousSameSiteSetting = process.env.SESSION_COOKIE_SAMESITE;
 
     afterEach(() => {
       if (previousNodeEnv === undefined) {
@@ -82,26 +83,93 @@ describe("requireAuth", () => {
       } else {
         Reflect.set(process.env, "SESSION_COOKIE_SECURE", previousSecureSetting);
       }
+      if (previousSameSiteSetting === undefined) {
+        Reflect.deleteProperty(process.env, "SESSION_COOKIE_SAMESITE");
+      } else {
+        Reflect.set(process.env, "SESSION_COOKIE_SAMESITE", previousSameSiteSetting);
+      }
     });
 
-    it("allows explicit insecure cookies for the local HTTP demo", () => {
+    it("supports local Compose HTTP when its production runtime explicitly opts out", () => {
       Reflect.set(process.env, "NODE_ENV", "production");
       Reflect.set(process.env, "SESSION_COOKIE_SECURE", "false");
+      Reflect.deleteProperty(process.env, "SESSION_COOKIE_SAMESITE");
       const response = NextResponse.redirect("http://localhost/dashboard", 303);
 
       setSessionCookie(response, "synthetic-session", 60);
 
+      const cookie = response.cookies.get("campusconnect_session");
+      expect(cookie).toMatchObject({
+        value: "synthetic-session",
+        httpOnly: true,
+        secure: false,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60,
+      });
+      expect(cookie?.domain).toBeUndefined();
       expect(response.headers.get("set-cookie")).not.toMatch(/;\s*secure(?:;|$)/i);
     });
 
-    it("keeps production cookies secure when no local override is configured", () => {
+    it("keeps local HTTP development usable without an override", () => {
+      Reflect.set(process.env, "NODE_ENV", "development");
+      Reflect.deleteProperty(process.env, "SESSION_COOKIE_SECURE");
+      const response = NextResponse.redirect("http://localhost/dashboard", 303);
+
+      setSessionCookie(response, "synthetic-session", 60);
+
+      const cookie = response.cookies.get("campusconnect_session");
+      expect(cookie).toMatchObject({
+        httpOnly: true,
+        secure: false,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60,
+      });
+    });
+
+    it("sets HTTPS production attributes and expires no later than the JWT", () => {
+      Reflect.set(process.env, "NODE_ENV", "production");
+      Reflect.set(process.env, "SESSION_COOKIE_SECURE", "true");
+      Reflect.set(process.env, "SESSION_COOKIE_SAMESITE", "lax");
+      const response = NextResponse.redirect("https://demo.example.test/dashboard", 303);
+      const jwtExpiry = Math.floor(Date.now() / 1000) + 120;
+      const encodedPayload = Buffer.from(
+        JSON.stringify({ exp: jwtExpiry }),
+      ).toString("base64url");
+
+      setSessionCookie(
+        response,
+        `header.${encodedPayload}.signature`,
+      );
+
+      const cookie = response.cookies.get("campusconnect_session");
+      expect(cookie).toMatchObject({
+        httpOnly: true,
+        secure: true,
+        sameSite: "lax",
+        path: "/",
+      });
+      expect(cookie?.domain).toBeUndefined();
+      expect(cookie?.maxAge).toBeGreaterThan(0);
+      expect(cookie?.maxAge).toBeLessThanOrEqual(120);
+      const cookieExpiry =
+        cookie?.expires instanceof Date ? cookie.expires.getTime() : cookie?.expires;
+      expect(typeof cookieExpiry).toBe("number");
+      expect(
+        Math.abs(Number(cookieExpiry) - jwtExpiry * 1000),
+      ).toBeLessThan(1500);
+      expect(response.headers.get("set-cookie")).toMatch(/;\s*secure(?:;|$)/i);
+    });
+
+    it("defaults production cookies to Secure when the deployment flag is absent", () => {
       Reflect.set(process.env, "NODE_ENV", "production");
       Reflect.deleteProperty(process.env, "SESSION_COOKIE_SECURE");
       const response = NextResponse.redirect("https://demo.example.test/dashboard", 303);
 
       setSessionCookie(response, "synthetic-session", 60);
 
-      expect(response.headers.get("set-cookie")).toMatch(/;\s*secure(?:;|$)/i);
+      expect(response.cookies.get("campusconnect_session")?.secure).toBe(true);
     });
   });
 
