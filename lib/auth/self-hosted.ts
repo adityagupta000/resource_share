@@ -5,13 +5,15 @@
 
 import argon2 from 'argon2';
 import { SignJWT, jwtVerify } from 'jose';
-import { query, transaction } from '@/lib/database/client';
+import { query, transaction, type QueryTelemetryContext } from '@/lib/database/client';
 import { createHash, randomBytes } from 'crypto';
 import { randomUUID } from 'crypto';
 import { isIP } from 'node:net';
 import { getJwtSecret } from './jwt-secret';
 import { JwtConfigurationError } from './jwt-secret';
 import { validatePasswordStrength } from './password-validation';
+import { normalizeEmail } from './email-normalization';
+import { getSafeErrorCategory, logSafeError } from '@/lib/logger';
 
 // Argon2id parameters (OWASP recommended minimums; t=3,m=64MiB,p=4 is well above them)
 const ARGON2_OPTIONS = {
@@ -39,19 +41,23 @@ export interface User {
   };
 }
 
-interface Session {
+interface AuthUserIdentity {
   id: string;
-  user_id: string;
-  token: string;
-  expires_at: Date;
-  created_at: Date;
-  ip_address: string | null;
-  user_agent: string | null;
+  email: string;
+}
+
+type ConfirmationEmailUser = AuthUserIdentity & {
+  raw_user_meta_data: User["raw_user_meta_data"];
+};
+
+interface PasswordVerificationRecord extends AuthUserIdentity {
+  encrypted_password: string;
+  email_confirmed_at: Date | null;
+  is_suspended: boolean;
 }
 
 interface AuthResult {
-  user: User;
-  session: Session;
+  user: AuthUserIdentity;
   token: string;
 }
 
@@ -83,6 +89,13 @@ export class AuthenticationDatabaseError extends Error {
   }
 }
 
+export class AccountSuspendedError extends Error {
+  constructor() {
+    super("Account access is suspended");
+    this.name = "AccountSuspendedError";
+  }
+}
+
 export async function hashPassword(password: string): Promise<string> {
   return await argon2.hash(password, ARGON2_OPTIONS);
 }
@@ -91,7 +104,11 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
   try {
     return await argon2.verify(hash, password);
   } catch (error) {
-    console.error('Password verification error:', error);
+    logSafeError('auth.password_verification.failed', error, {
+      operation: 'verify_password',
+      stage: 'argon2_verify',
+      errorCategory: getSafeErrorCategory(error),
+    });
     return false;
   }
 }
@@ -151,7 +168,11 @@ export async function verifyJWT(token: string): Promise<{ sub: string; email: st
     if (error instanceof JwtConfigurationError) {
       throw error;
     }
-    console.error('JWT verification failed:', error);
+    logSafeError('auth.jwt_verification.failed', error, {
+      operation: 'verify_jwt',
+      stage: 'signature_verification',
+      errorCategory: getSafeErrorCategory(error),
+    });
     return null;
   }
 }
@@ -172,17 +193,36 @@ export async function createUserSession(
   email: string,
   ipAddress?: string,
   userAgent?: string,
-): Promise<{ token: string; session: Session }> {
+): Promise<{ token: string }> {
   const token = await generateJWT(userId, email);
   const expiresAt = getJWTExpirationDate(token);
-  const result = await query<Session>(
-    `INSERT INTO auth.sessions (user_id, token, expires_at, ip_address, user_agent)
-     VALUES ($1, $2, $3, $4, $5)
-     RETURNING *`,
-    [userId, token, expiresAt, normalizeSessionIpAddress(ipAddress), userAgent || null],
-  );
+  await transaction(async (client) => {
+    const userResult = await client.query(
+      "SELECT id FROM auth.users WHERE id = $1 FOR UPDATE",
+      [userId],
+    );
+    if (!userResult.rows[0]) {
+      throw new AuthenticationDatabaseError();
+    }
 
-  return { token, session: result.rows[0] };
+    const accessResult = await client.query(
+      `SELECT suspended_at
+       FROM auth.account_access
+       WHERE user_id = $1`,
+      [userId],
+    );
+    if (accessResult.rows[0]?.suspended_at) {
+      throw new AccountSuspendedError();
+    }
+
+    await client.query(
+      `INSERT INTO auth.sessions (user_id, token, expires_at, ip_address, user_agent)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [userId, token, expiresAt, normalizeSessionIpAddress(ipAddress), userAgent || null],
+    );
+  });
+
+  return { token };
 }
 
 /**
@@ -197,8 +237,8 @@ export async function signUp(
     branch?: string;
     semester?: number;
   }
-): Promise<{ user: User; confirmation_token: string }> {
-  email = email.toLowerCase().trim();
+): Promise<{ user: AuthUserIdentity; confirmation_token: string }> {
+  email = normalizeEmail(email);
 
   // Validate password strength
   if (!validatePasswordStrength(password).isValid) {
@@ -217,10 +257,10 @@ export async function signUp(
   // Insert only auth.users; the database trigger owns public.profile creation.
   try {
     return await transaction(async (client) => {
-      const userResult = await client.query<User>(
+      const userResult = await client.query<AuthUserIdentity>(
         `INSERT INTO auth.users (email, encrypted_password, confirmation_token, confirmation_sent_at, raw_user_meta_data)
          VALUES ($1, $2, $3, NOW(), $4)
-         RETURNING *`,
+         RETURNING id, email`,
         [email, encrypted_password, confirmation_digest, JSON.stringify(metadata)]
       );
       return { user: userResult.rows[0], confirmation_token };
@@ -245,16 +285,16 @@ export async function signUp(
 
 export async function resendConfirmation(
   email: string,
-): Promise<{ user: User; confirmation_token: string } | null> {
+): Promise<{ user: ConfirmationEmailUser; confirmation_token: string } | null> {
+  email = normalizeEmail(email);
   const confirmation_token = generateToken();
   const confirmation_digest = digestAuthToken(confirmation_token);
-  const result = await query<User>(
+  const result = await query<ConfirmationEmailUser>(
     `UPDATE auth.users
      SET confirmation_token = $1, confirmation_sent_at = NOW()
      WHERE LOWER(email) = $2 AND email_confirmed_at IS NULL
-     RETURNING id, email, email_confirmed_at, created_at, updated_at,
-               last_sign_in_at, raw_user_meta_data`,
-    [confirmation_digest, email.toLowerCase().trim()],
+     RETURNING id, email, raw_user_meta_data`,
+    [confirmation_digest, email],
   );
 
   return result.rows[0]
@@ -265,17 +305,16 @@ export async function resendConfirmation(
 /**
  * Confirm user email
  */
-export async function confirmEmail(token: string): Promise<User | null> {
+export async function confirmEmail(token: string): Promise<AuthUserIdentity | null> {
   const digest = digestAuthToken(token);
-  // Legacy raw-token rows remain valid only within the existing 24-hour expiry.
-  const result = await query<User>(
+  const result = await query<AuthUserIdentity>(
     `UPDATE auth.users
      SET email_confirmed_at = NOW(), confirmation_token = NULL
      WHERE email_confirmed_at IS NULL
        AND confirmation_sent_at > NOW() - INTERVAL '24 hours'
-       AND (confirmation_token = $1 OR confirmation_token = $2)
-     RETURNING *`,
-    [digest, token]
+       AND confirmation_token = $1
+     RETURNING id, email`,
+    [digest]
   );
 
   return result.rows[0] || null;
@@ -290,13 +329,21 @@ export async function signIn(
   ipAddress?: string,
   userAgent?: string
 ): Promise<AuthResult> {
-  email = email.toLowerCase().trim();
+  email = normalizeEmail(email);
 
   // Get user from database
   let userResult;
   try {
-    userResult = await query<User & { encrypted_password: string }>(
-      `SELECT * FROM auth.users WHERE LOWER(email) = $1`,
+    userResult = await query<PasswordVerificationRecord>(
+    `SELECT u.id, u.email, u.encrypted_password, u.email_confirmed_at,
+            EXISTS (
+              SELECT 1
+              FROM auth.account_access AS access
+              WHERE access.user_id = u.id
+                AND access.suspended_at IS NOT NULL
+            ) AS is_suspended
+     FROM auth.users AS u
+     WHERE LOWER(u.email) = $1`,
       [email]
     );
   } catch {
@@ -304,16 +351,20 @@ export async function signIn(
     throw new AuthenticationDatabaseError();
   }
 
-  const user = userResult.rows[0];
+  const verificationRecord = userResult.rows[0];
 
-  if (!user) {
+  if (!verificationRecord) {
     throw new InvalidCredentialsError();
   }
 
   // Verify password
-  const isValid = await verifyPassword(password, user.encrypted_password);
+  const isValid = await verifyPassword(password, verificationRecord.encrypted_password);
 
   if (!isValid) {
+    throw new InvalidCredentialsError();
+  }
+
+  if (verificationRecord.is_suspended) {
     throw new InvalidCredentialsError();
   }
 
@@ -321,30 +372,36 @@ export async function signIn(
   // Only skip for development if explicitly set to false
   const requireConfirmation = process.env.EMAIL_CONFIRMATION_REQUIRED !== 'false';
 
-  if (requireConfirmation && !user.email_confirmed_at) {
+  if (requireConfirmation && !verificationRecord.email_confirmed_at) {
     throw new EmailNotConfirmedError();
   }
 
-  const { token, session } = await createUserSession(
-    user.id,
-    user.email,
-    ipAddress,
-    userAgent,
-  );
+  let token: string;
+  try {
+    ({ token } = await createUserSession(
+      verificationRecord.id,
+      verificationRecord.email,
+      ipAddress,
+      userAgent,
+    ));
+  } catch (error) {
+    if (error instanceof AccountSuspendedError) {
+      throw new InvalidCredentialsError();
+    }
+    throw error;
+  }
 
   // Update last sign in timestamp
   await query(
     `UPDATE auth.users SET last_sign_in_at = NOW() WHERE id = $1`,
-    [user.id]
+    [verificationRecord.id]
   );
 
-  // Remove encrypted_password from user object
-  const { encrypted_password: _encryptedPassword, ...userWithoutPassword } =
-    user;
-
   return {
-    user: userWithoutPassword as User,
-    session,
+    user: {
+      id: verificationRecord.id,
+      email: verificationRecord.email,
+    },
     token,
   };
 }
@@ -362,7 +419,10 @@ export async function signOut(token: string): Promise<void> {
 /**
  * Get user from session token
  */
-export async function getUserFromToken(token: string): Promise<User | null> {
+export async function getUserFromToken(
+  token: string,
+  telemetry?: QueryTelemetryContext,
+): Promise<User | null> {
   // Verify JWT
   const payload = await verifyJWT(token);
 
@@ -370,14 +430,22 @@ export async function getUserFromToken(token: string): Promise<User | null> {
     return null;
   }
 
-  const userResult = await query<User>(
+  const queryText =
     `SELECT u.id, u.email, u.email_confirmed_at, u.created_at, u.updated_at,
             u.last_sign_in_at, u.raw_user_meta_data
      FROM auth.sessions s
      JOIN auth.users u ON u.id = s.user_id
-     WHERE s.token = $1 AND s.user_id = $2 AND s.expires_at > NOW()`,
-    [token, payload.sub]
-  );
+     WHERE s.token = $1 AND s.user_id = $2 AND s.expires_at > NOW()
+       AND NOT EXISTS (
+         SELECT 1
+         FROM auth.account_access AS access
+         WHERE access.user_id = u.id
+           AND access.suspended_at IS NOT NULL
+       )`;
+  const queryParams = [token, payload.sub];
+  const userResult = telemetry
+    ? await query<User>(queryText, queryParams, telemetry)
+    : await query<User>(queryText, queryParams);
 
   return userResult.rows[0] || null;
 }
@@ -402,19 +470,17 @@ export async function getUserProfile(userId: string) {
 /**
  * Request password reset
  */
-export async function requestPasswordReset(email: string): Promise<{ token: string; user: User } | null> {
-  email = email.toLowerCase().trim();
+export async function requestPasswordReset(email: string): Promise<{ token: string; user: AuthUserIdentity } | null> {
+  email = normalizeEmail(email);
 
   const recoveryToken = generateToken();
   const recoveryDigest = digestAuthToken(recoveryToken);
-  const expiresAt = new Date();
-  expiresAt.setHours(expiresAt.getHours() + 1); // 1 hour expiry
 
-  const result = await query<User>(
+  const result = await query<AuthUserIdentity>(
     `UPDATE auth.users
      SET recovery_token = $1, recovery_sent_at = NOW()
      WHERE LOWER(email) = $2
-     RETURNING id, email, email_confirmed_at, created_at, updated_at, last_sign_in_at, raw_user_meta_data`,
+     RETURNING id, email`,
     [recoveryDigest, email]
   );
 
@@ -431,7 +497,7 @@ export async function requestPasswordReset(email: string): Promise<{ token: stri
 /**
  * Reset password with token
  */
-export async function resetPassword(token: string, newPassword: string): Promise<User | null> {
+export async function resetPassword(token: string, newPassword: string): Promise<AuthUserIdentity | null> {
   // Validate password strength
   if (!validatePasswordStrength(newPassword).isValid) {
     throw new Error(
@@ -444,16 +510,14 @@ export async function resetPassword(token: string, newPassword: string): Promise
 
   // Update password and clear recovery token
   const digest = digestAuthToken(token);
-  // Legacy raw-token rows remain valid only within the existing one-hour expiry.
-  const legacyToken = token;
   return await transaction(async (client) => {
-    const result = await client.query<User>(
+    const result = await client.query<AuthUserIdentity>(
       `UPDATE auth.users
        SET encrypted_password = $1, recovery_token = NULL, recovery_sent_at = NULL, updated_at = NOW()
-         WHERE (recovery_token = $2 OR recovery_token = $3)
+       WHERE recovery_token = $2
          AND recovery_sent_at > NOW() - INTERVAL '1 hour'
-       RETURNING id, email, email_confirmed_at, created_at, updated_at, last_sign_in_at, raw_user_meta_data`,
-      [encrypted_password, digest, legacyToken],
+       RETURNING id, email`,
+      [encrypted_password, digest],
     );
     const user = result.rows[0] || null;
     if (user) {
@@ -500,7 +564,10 @@ export async function changePassword(
 
   await transaction(async (client) => {
     await client.query(
-      `UPDATE auth.users SET encrypted_password = $1, updated_at = NOW() WHERE id = $2`,
+      `UPDATE auth.users
+       SET encrypted_password = $1, recovery_token = NULL, recovery_sent_at = NULL,
+           updated_at = NOW()
+       WHERE id = $2`,
       [encrypted_password, userId],
     );
     await client.query(`DELETE FROM auth.sessions WHERE user_id = $1`, [userId]);

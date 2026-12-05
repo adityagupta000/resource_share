@@ -5,6 +5,12 @@
 
 import nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
+import { randomUUID } from 'node:crypto';
+import {
+  getSafeErrorCategory,
+  logSafeError,
+  logger,
+} from '@/lib/logger';
 
 // Email configuration from environment variables
 const smtpHost = process.env.SMTP_HOST || "smtp.gmail.com";
@@ -30,6 +36,25 @@ const config = {
 
 // Singleton transporter instance
 let transporter: Transporter | null = null;
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => {
+    switch (character) {
+      case "&":
+        return "&amp;";
+      case "<":
+        return "&lt;";
+      case ">":
+        return "&gt;";
+      case "\"":
+        return "&quot;";
+      case "'":
+        return "&#39;";
+      default:
+        return character;
+    }
+  });
+}
 
 export function getCanonicalAppUrl(): string {
   const appUrl = process.env.APP_URL;
@@ -102,14 +127,19 @@ function getTransporter(): Transporter {
         config.host.toLowerCase(),
       )
     ) {
-      console.warn('⚠️  SMTP credentials not configured. Emails will not be sent.');
-      console.warn('Set SMTP_USER and SMTP_PASS environment variables.');
+      logger.warn('email.smtp_credentials_missing', {
+        operation: 'create_transport',
+        stage: 'configuration',
+      });
     }
 
     transporter = nodemailer.createTransport(config);
-    console.log(
-      `✅ Email transporter created: ${config.auth?.user || "unauthenticated"}@${config.host}:${config.port}`,
-    );
+    logger.info('email.transporter.created', {
+      operation: 'create_transport',
+      stage: 'configuration',
+      authenticated: Boolean(config.auth),
+      port: config.port,
+    });
   }
 
   return transporter;
@@ -124,10 +154,11 @@ export async function sendEmail(
   text: string,
   html?: string
 ): Promise<void> {
-  const transporter = getTransporter();
+  const requestId = randomUUID();
 
   try {
-    const info = await transporter.sendMail({
+    const transporter = getTransporter();
+    await transporter.sendMail({
       from: config.from,
       to,
       subject,
@@ -135,9 +166,20 @@ export async function sendEmail(
       html: html || text,
     });
 
-    console.log(`✅ Email sent to ${to}: ${info.messageId}`);
+    logger.info('email.send.succeeded', {
+      requestId,
+      operation: 'send_email',
+      stage: 'smtp_send',
+      count: 1,
+    });
   } catch (error) {
-    console.error('❌ Email send failed:', error);
+    logSafeError('email.send.failed', error, {
+      requestId,
+      operation: 'send_email',
+      stage: 'smtp_send',
+      errorCategory: getSafeErrorCategory(error),
+      count: 1,
+    });
     throw new Error('Failed to send email');
   }
 }
@@ -415,6 +457,7 @@ export async function sendWelcomeEmail(
 ): Promise<void> {
   const appUrl = getCanonicalAppUrl();
   const dashboardUrl = `${appUrl}/dashboard`;
+  const htmlName = escapeHtml(name);
 
   const subject = `Welcome to CampusConnect, ${name}!`;
 
@@ -474,7 +517,7 @@ The CampusConnect Team
                 <p
                   style="margin:0 0 28px; font-size:16px; line-height:1.7; color:#333333;"
                 >
-                  Hi ${name}, your email has been confirmed! You're all set to start using CampusConnect.
+                  Hi ${htmlName}, your email has been confirmed! You're all set to start using CampusConnect.
                 </p>
 
                 <div style="padding:20px; border:1px solid #d9d9d9; background:#fafafa; margin-bottom:28px;">
