@@ -62,7 +62,10 @@ function findComponentProps(
   return found.concat(findComponentProps(children, component));
 }
 
-async function renderAdminContent(role: "student" | "moderator" | "admin") {
+async function renderAdminContent(
+  role: "student" | "moderator" | "admin",
+  tab: string = "users",
+) {
   mockGetUser.mockResolvedValue({
     user: { id: `synthetic-${role}` },
   });
@@ -71,7 +74,9 @@ async function renderAdminContent(role: "student" | "moderator" | "admin") {
     role,
   });
 
-  const page = AdminPage();
+  const page = AdminPage({
+    searchParams: Promise.resolve({ tab }),
+  });
   if (!isValidElement(page)) {
     throw new Error("Expected an admin page suspense boundary.");
   }
@@ -80,8 +85,12 @@ async function renderAdminContent(role: "student" | "moderator" | "admin") {
     throw new Error("Expected the admin page content component.");
   }
 
-  const renderContent = content.type as () => Promise<ReactElement>;
-  return renderContent();
+  const renderContent = content.type as (props: {
+    searchParams: Promise<{ tab?: string | string[] }>;
+  }) => Promise<ReactElement>;
+  return renderContent(content.props as {
+    searchParams: Promise<{ tab?: string | string[] }>;
+  });
 }
 
 describe("admin audit and archive data access", () => {
@@ -146,32 +155,20 @@ describe("admin audit and archive data access", () => {
   });
 
   it("limits moderator audit and archive queries and client props", async () => {
-    const output = await renderAdminContent("moderator");
+    const auditOutput = await renderAdminContent("moderator", "audit-log");
     const auditProps = findComponentProps(
-      output,
+      auditOutput,
       SecurityAuditLog,
     )[0] as {
       logs: AuditLogEntry[];
       showSensitiveDetails: boolean;
     };
-    const archiveProps = findComponentProps(
-      output,
-      ArchivedItems,
-    )[0] as {
-      items: ArchivedItem[];
-      showSensitiveDetails: boolean;
-    };
     const auditSql = mockQuery.mock.calls
       .map(([sql]) => String(sql))
       .find((sql) => sql.includes("FROM security_audit_log sal"));
-    const archiveSql = mockQuery.mock.calls
-      .map(([sql]) => String(sql))
-      .find((sql) => sql.includes("FROM lost_items_archive lia"));
 
     expect(auditSql).toBeDefined();
     expect(auditSql).not.toMatch(/\b(ip_address|message|user_email|metadata|user_agent)\b/i);
-    expect(archiveSql).toBeDefined();
-    expect(archiveSql).not.toMatch(/\b(user_email|auth\.users|metadata|user_agent)\b/i);
     expect(auditProps.showSensitiveDetails).toBe(false);
     expect(auditProps.logs[0]).toMatchObject({
       event_type: "login_failed",
@@ -184,6 +181,33 @@ describe("admin audit and archive data access", () => {
     expect(auditProps.logs[0]).not.toHaveProperty("message");
     expect(auditProps.logs[0]).not.toHaveProperty("metadata");
     expect(auditProps.logs[0]).not.toHaveProperty("user_agent");
+    const serializedAuditProps = JSON.stringify(auditProps);
+    expect(serializedAuditProps).not.toContain(sensitive.userId);
+    expect(serializedAuditProps).not.toContain(sensitive.email);
+    expect(serializedAuditProps).not.toContain(sensitive.ipAddress);
+    expect(serializedAuditProps).not.toContain(sensitive.message);
+    expect(serializedAuditProps).not.toContain(sensitive.userAgent);
+
+    render(<SecurityAuditLog {...auditProps} />);
+    expect(screen.queryByText(`IP: ${sensitive.ipAddress}`)).not.toBeInTheDocument();
+    expect(screen.queryByText(sensitive.message)).not.toBeInTheDocument();
+    expect(screen.queryByText(sensitive.email)).not.toBeInTheDocument();
+    cleanup();
+
+    const archiveOutput = await renderAdminContent("moderator", "archive");
+    const archiveProps = findComponentProps(
+      archiveOutput,
+      ArchivedItems,
+    )[0] as {
+      items: ArchivedItem[];
+      showSensitiveDetails: boolean;
+    };
+    const archiveSql = mockQuery.mock.calls
+      .map(([sql]) => String(sql))
+      .find((sql) => sql.includes("FROM lost_items_archive lia"));
+
+    expect(archiveSql).toBeDefined();
+    expect(archiveSql).not.toMatch(/\b(user_email|auth\.users|metadata|user_agent)\b/i);
     expect(archiveProps.showSensitiveDetails).toBe(false);
     expect(archiveProps.items[0]).toMatchObject({
       title: "Synthetic archived item",
@@ -195,34 +219,30 @@ describe("admin audit and archive data access", () => {
     expect(archiveProps.items[0]).not.toHaveProperty("metadata");
     expect(archiveProps.items[0]).not.toHaveProperty("user_agent");
 
-    const serializedProps = JSON.stringify({ auditProps, archiveProps });
-    expect(serializedProps).not.toContain(sensitive.userId);
-    expect(serializedProps).not.toContain(sensitive.email);
-    expect(serializedProps).not.toContain(sensitive.ipAddress);
-    expect(serializedProps).not.toContain(sensitive.message);
-    expect(serializedProps).not.toContain(sensitive.userAgent);
+    const serializedArchiveProps = JSON.stringify(archiveProps);
+    expect(serializedArchiveProps).not.toContain(sensitive.userId);
+    expect(serializedArchiveProps).not.toContain(sensitive.email);
+    expect(serializedArchiveProps).not.toContain(sensitive.ipAddress);
+    expect(serializedArchiveProps).not.toContain(sensitive.message);
+    expect(serializedArchiveProps).not.toContain(sensitive.userAgent);
 
-    render(<SecurityAuditLog {...auditProps} />);
-    expect(screen.queryByText(`IP: ${sensitive.ipAddress}`)).not.toBeInTheDocument();
-    expect(screen.queryByText(sensitive.message)).not.toBeInTheDocument();
-    expect(screen.queryByText(sensitive.email)).not.toBeInTheDocument();
-    cleanup();
     render(<ArchivedItems {...archiveProps} />);
     expect(screen.getByText(/Account ref: acct-/)).toBeInTheDocument();
     expect(screen.queryByText(sensitive.email)).not.toBeInTheDocument();
   });
 
   it("preserves sensitive correlation details for administrators only", async () => {
-    const output = await renderAdminContent("admin");
+    const auditOutput = await renderAdminContent("admin", "audit-log");
     const auditProps = findComponentProps(
-      output,
+      auditOutput,
       SecurityAuditLog,
     )[0] as {
       logs: AuditLogEntry[];
       showSensitiveDetails: boolean;
     };
+    const archiveOutput = await renderAdminContent("admin", "archive");
     const archiveProps = findComponentProps(
-      output,
+      archiveOutput,
       ArchivedItems,
     )[0] as {
       items: ArchivedItem[];
