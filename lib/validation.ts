@@ -155,13 +155,28 @@ export const createClaimSchema = z.object({
   item_id: uuidSchema,
   claim_description: z
     .string()
+    .trim()
     .min(10, "Please provide details to verify ownership")
     .max(1000, "Description too long"),
-});
+}).strict();
 
 export const updateClaimSchema = z.object({
   claim_status: z.enum(["pending", "approved", "rejected"]),
 });
+
+export const claimDecisionSchema = z.object({
+  action: z.enum(["approve", "reject"]),
+}).strict();
+
+export const createLostItemMessageSchema = z.object({
+  itemId: uuidSchema,
+  receiverId: uuidSchema,
+  messageText: z
+    .string()
+    .trim()
+    .min(1, "Message cannot be empty")
+    .max(2000, "Message must be 2,000 characters or fewer"),
+}).strict();
 
 // ============================================
 // RATING SCHEMAS

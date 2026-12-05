@@ -1,12 +1,14 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { withCSRFProtection } from "@/lib/csrf.server";
-import { requireAuth, UnauthorizedError } from "@/lib/auth/middleware";
+import { UnauthorizedError } from "@/lib/auth/middleware";
 import { query, transaction } from "@/lib/database/client";
+import { withAuthenticatedRateLimit } from "@/lib/api-utils";
+import { createLostItemMessageSchema } from "@/lib/validation";
+import { logSafeError } from "@/lib/logger";
+import { validateUUID } from "@/lib/authorization";
 
 export async function GET(request: NextRequest) {
   try {
-    const user = await requireAuth(request);
-
     const itemId = request.nextUrl.searchParams.get("itemId");
 
     if (!itemId) {
@@ -16,12 +18,32 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    try {
+      validateUUID(itemId);
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid itemId" },
+        { status: 400, headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
+
+    const rateLimit = await withAuthenticatedRateLimit(
+      request,
+      "lost-item-messages-read",
+      60,
+    );
+    if (!rateLimit.success) {
+      return rateLimit.response!;
+    }
+    const userId = rateLimit.userId!;
+
     const access = await query<{
       owner_id: string;
       has_claim: boolean;
       expired: boolean;
+      status: string;
     }>(
-      `SELECT li.user_id AS owner_id,
+      `SELECT li.user_id AS owner_id, li.status,
               (li.expires_at IS NOT NULL AND li.expires_at <= NOW()) AS expired,
               EXISTS (
                 SELECT 1 FROM public.claims c
@@ -29,7 +51,7 @@ export async function GET(request: NextRequest) {
               ) AS has_claim
        FROM public.lost_items li
        WHERE li.id = $1`,
-      [itemId, user.id],
+      [itemId, userId],
     );
     const participant = access.rows[0];
     if (!participant) {
@@ -38,14 +60,17 @@ export async function GET(request: NextRequest) {
         { status: 404, headers: { "Cache-Control": "private, no-store" } },
       );
     }
-    if (participant.expired && participant.owner_id !== user.id) {
+    if (
+      (participant.expired || participant.status === "expired") &&
+      participant.owner_id !== userId
+    ) {
       return NextResponse.json(
         { error: "Conversation not found" },
         { status: 404, headers: { "Cache-Control": "private, no-store" } },
       );
     }
     if (
-      participant.owner_id !== user.id &&
+      participant.owner_id !== userId &&
       !participant.has_claim
     ) {
       return NextResponse.json(
@@ -55,7 +80,7 @@ export async function GET(request: NextRequest) {
     }
 
     const result = await query(
-      participant.owner_id === user.id
+      participant.owner_id === userId
         ? `SELECT im.id, im.item_id, im.sender_id, im.receiver_id, im.message_text,
                   im.sent_at, p.name, p.profile_picture
            FROM public.item_messages im
@@ -69,7 +94,7 @@ export async function GET(request: NextRequest) {
            WHERE im.item_id = $1
              AND (im.sender_id = $2 OR im.receiver_id = $2)
            ORDER BY im.sent_at ASC`,
-      participant.owner_id === user.id ? [itemId] : [itemId, user.id],
+      participant.owner_id === userId ? [itemId] : [itemId, userId],
     );
 
     return NextResponse.json(
@@ -77,13 +102,16 @@ export async function GET(request: NextRequest) {
       { status: 200, headers: { "Cache-Control": "private, no-store" } },
     );
   } catch (error) {
-    console.error("[v0] Get messages error:", error);
     if (error instanceof UnauthorizedError) {
       return NextResponse.json(
         { error: "Unauthorized" },
         { status: 401, headers: { "Cache-Control": "private, no-store" } },
       );
     }
+    logSafeError("lost_item.messages_read.failed", error, {
+      operation: "read_item_messages",
+      stage: "database_read",
+    });
     return NextResponse.json(
       { error: "Failed to fetch messages" },
       { status: 500, headers: { "Cache-Control": "private, no-store" } },
@@ -93,16 +121,30 @@ export async function GET(request: NextRequest) {
 
 const handlePOST = withCSRFProtection(async (request: NextRequest) => {
   try {
-    const user = await requireAuth(request);
-
-    const { itemId, receiverId, messageText } = await request.json();
-
-    if (!itemId || !receiverId || !messageText) {
+    const parsed = createLostItemMessageSchema.safeParse(
+      await request.json().catch(() => null),
+    );
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Missing required fields" },
+        {
+          error: parsed.error.issues[0]?.message || "Invalid message",
+          fieldErrors: parsed.error.flatten().fieldErrors,
+        },
         { status: 400 }
       );
     }
+
+    const rateLimit = await withAuthenticatedRateLimit(
+      request,
+      "lost-item-message-send",
+      30,
+    );
+    if (!rateLimit.success) {
+      return rateLimit.response!;
+    }
+
+    const userId = rateLimit.userId!;
+    const { itemId, receiverId, messageText } = parsed.data;
 
     const messageWithProfile = await transaction(async (client) => {
       const itemResult = await client.query(
@@ -121,22 +163,32 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
         throw new Error("CONVERSATION_EXPIRED");
       }
 
-      const isParticipantPair =
-        item.user_id === user.id
-          ? await client.query(
-              `SELECT 1 FROM public.claims
-               WHERE item_id = $1 AND claimer_id = $2`,
-              [itemId, receiverId],
-            )
-          : receiverId === item.user_id
-            ? await client.query(
-                `SELECT 1 FROM public.claims
-                 WHERE item_id = $1 AND claimer_id = $2`,
-                [itemId, user.id],
-              )
-            : { rows: [] };
-      if (!isParticipantPair.rows[0]) {
+      const isOwner = item.user_id === userId;
+      const claimerId = isOwner
+        ? receiverId
+        : receiverId === item.user_id
+          ? userId
+          : null;
+      if (!claimerId) {
         throw new Error("CONVERSATION_FORBIDDEN");
+      }
+
+      const claimResult = await client.query<{ claim_status: string }>(
+        `SELECT claim_status FROM public.claims
+         WHERE item_id = $1 AND claimer_id = $2
+         FOR UPDATE`,
+        [itemId, claimerId],
+      );
+      const claimStatus = claimResult.rows[0]?.claim_status;
+      if (!claimStatus) {
+        throw new Error("CONVERSATION_FORBIDDEN");
+      }
+      if (
+        !isOwner &&
+        (claimStatus === "rejected" ||
+          (item.status === "claimed" && claimStatus !== "approved"))
+      ) {
+        throw new Error("CONVERSATION_CLOSED");
       }
 
       const result = await client.query(
@@ -144,7 +196,7 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
          (item_id, sender_id, receiver_id, message_text)
          VALUES ($1, $2, $3, $4)
          RETURNING id, item_id, sender_id, receiver_id, message_text, sent_at`,
-        [itemId, user.id, receiverId, messageText.trim()],
+        [itemId, userId, receiverId, messageText],
       );
       const profile = await client.query(
         `SELECT im.id, im.item_id, im.sender_id, im.receiver_id,
@@ -170,7 +222,6 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
       headers: { "Cache-Control": "private, no-store" },
     });
   } catch (error) {
-    console.error("[v0] Send message error:", error);
     if (error instanceof UnauthorizedError) {
       return NextResponse.json(
         { error: "Unauthorized" },
@@ -183,12 +234,22 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
     if (error instanceof Error && error.message === "CONVERSATION_EXPIRED") {
       return NextResponse.json({ error: "Conversation has expired" }, { status: 409 });
     }
+    if (error instanceof Error && error.message === "CONVERSATION_CLOSED") {
+      return NextResponse.json(
+        { error: "This conversation is closed for new messages" },
+        { status: 409, headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
     if (error instanceof Error && error.message === "CONVERSATION_FORBIDDEN") {
       return NextResponse.json(
         { error: "Receiver is not a participant in this conversation" },
         { status: 404 },
       );
     }
+    logSafeError("lost_item.message_send.failed", error, {
+      operation: "send_item_message",
+      stage: "database_transaction",
+    });
     return NextResponse.json(
       { error: "Failed to send message" },
       { status: 500 }

@@ -63,6 +63,7 @@ function request(
   url: string,
   token: string,
   csrfProtected = false,
+  body?: unknown,
 ): NextRequest {
   const headers: Record<string, string> = {};
   const cookieValues: Record<string, { value: string }> = {
@@ -74,7 +75,14 @@ function request(
     cookieValues.csrf_token = { value: CSRF_COOKIE };
   }
 
-  const req = new NextRequest(url, { method, headers });
+  if (body !== undefined) {
+    headers["content-type"] = "application/json";
+  }
+  const req = new NextRequest(url, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   Object.defineProperty(req, "cookies", {
     value: { get: (name: string) => cookieValues[name] },
   });
@@ -142,14 +150,25 @@ describe("revoked-session API route matrix", () => {
       method: "POST",
       path: "/api/claims",
       invoke: (jwt) =>
-        createClaim(request("POST", "http://localhost/api/claims", jwt, true)),
+        createClaim(
+          request("POST", "http://localhost/api/claims", jwt, true, {
+            item_id: "00000000-0000-4000-8000-000000000007",
+            claim_description: "Synthetic claim details for auth boundary",
+          }),
+        ),
     },
     {
       method: "PATCH",
       path: "/api/claims/[id]",
       invoke: (jwt) =>
         updateClaim(
-          request("PATCH", "http://localhost/api/claims/00000000-0000-4000-8000-000000000003", jwt, true),
+          request(
+            "PATCH",
+            "http://localhost/api/claims/00000000-0000-4000-8000-000000000003",
+            jwt,
+            true,
+            { action: "approve" },
+          ),
           { params: Promise.resolve({ id: "00000000-0000-4000-8000-000000000003" }) },
         ),
     },
@@ -196,13 +215,25 @@ describe("revoked-session API route matrix", () => {
       method: "GET",
       path: "/api/lost-items/messages",
       invoke: (jwt) =>
-        getLostItemMessages(request("GET", "http://localhost/api/lost-items/messages", jwt)),
+        getLostItemMessages(
+          request(
+            "GET",
+            "http://localhost/api/lost-items/messages?itemId=00000000-0000-4000-8000-000000000007",
+            jwt,
+          ),
+        ),
     },
     {
       method: "POST",
       path: "/api/lost-items/messages",
       invoke: (jwt) =>
-        createLostItemMessage(request("POST", "http://localhost/api/lost-items/messages", jwt, true)),
+        createLostItemMessage(
+          request("POST", "http://localhost/api/lost-items/messages", jwt, true, {
+            itemId: "00000000-0000-4000-8000-000000000007",
+            receiverId: "00000000-0000-4000-8000-000000000008",
+            messageText: "Synthetic message for auth boundary",
+          }),
+        ),
     },
     {
       method: "POST",
