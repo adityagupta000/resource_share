@@ -14,12 +14,50 @@ BEGIN;
 SELECT 'CREATE ROLE campusconnect_admin_actions NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'campusconnect_admin_actions')
 \gexec
-SELECT format('CREATE ROLE campusconnect_admin_actions_login LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L', :'DB_ADMIN_ACTIONS_PASSWORD')
+SELECT format(
+  'CREATE ROLE campusconnect_admin_actions_login LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L',
+  :'DB_ADMIN_ACTIONS_PASSWORD'
+)
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'campusconnect_admin_actions_login')
 \gexec
 
-ALTER ROLE campusconnect_admin_actions NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-ALTER ROLE campusconnect_admin_actions_login WITH LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'DB_ADMIN_ACTIONS_PASSWORD';
+ALTER ROLE campusconnect_admin_actions_login
+  PASSWORD :'DB_ADMIN_ACTIONS_PASSWORD';
+
+DO $admin_action_role_attributes$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_roles
+    WHERE rolname = 'campusconnect_admin_actions'
+      AND NOT rolsuper
+      AND NOT rolcanlogin
+      AND NOT rolinherit
+      AND NOT rolcreatedb
+      AND NOT rolcreaterole
+      AND NOT rolreplication
+      AND NOT rolbypassrls
+  ) THEN
+    RAISE EXCEPTION 'campusconnect_admin_actions has unexpected role attributes';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_roles
+    WHERE rolname = 'campusconnect_admin_actions_login'
+      AND NOT rolsuper
+      AND rolcanlogin
+      AND rolinherit
+      AND NOT rolcreatedb
+      AND NOT rolcreaterole
+      AND NOT rolreplication
+      AND NOT rolbypassrls
+  ) THEN
+    RAISE EXCEPTION 'campusconnect_admin_actions_login has unexpected role attributes';
+  END IF;
+END;
+$admin_action_role_attributes$;
+
 GRANT campusconnect_admin_actions TO campusconnect_admin_actions_login;
 SELECT format('GRANT CONNECT ON DATABASE %I TO campusconnect_admin_actions', current_database())
 \gexec
@@ -36,7 +74,7 @@ REVOKE CREATE ON SCHEMA public, auth
        campusconnect_backup, campusconnect_backup_login,
        campusconnect_admin_actions, campusconnect_admin_actions_login;
 
-REVOKE INSERT, UPDATE, DELETE ON public.profiles
+REVOKE INSERT, DELETE, UPDATE ON public.profiles
   FROM PUBLIC, campusconnect_app, campusconnect_app_login;
 REVOKE UPDATE (role) ON public.profiles
   FROM PUBLIC, campusconnect_app, campusconnect_app_login;
@@ -52,6 +90,7 @@ CREATE TABLE IF NOT EXISTS auth.account_access (
     (suspended_at IS NULL AND suspended_by IS NULL AND suspension_reason IS NULL)
     OR (
       suspended_at IS NOT NULL
+      AND suspension_reason IS NOT NULL
       AND length(btrim(suspension_reason)) BETWEEN 1 AND 500
     )
   )
@@ -63,7 +102,7 @@ REVOKE ALL ON TABLE auth.account_access
        campusconnect_admin_actions, campusconnect_app_login,
        campusconnect_cron_login, campusconnect_backup_login,
        campusconnect_admin_actions_login;
-GRANT SELECT ON TABLE auth.account_access TO campusconnect_app;
+GRANT SELECT ON TABLE auth.account_access TO campusconnect_app, campusconnect_backup;
 REVOKE ALL ON TABLE auth.sessions
   FROM campusconnect_admin_actions, campusconnect_admin_actions_login;
 REVOKE ALL ON TABLE public.profiles
@@ -107,8 +146,8 @@ BEGIN
     RETURN;
   END IF;
 
-  PERFORM pg_advisory_xact_lock(
-    hashtext('campusconnect:admin-account-actions')::BIGINT
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtext('campusconnect:admin-account-actions')::BIGINT
   );
 
   SELECT

@@ -164,7 +164,10 @@ export async function withAccountRateLimit(
   userId: string,
   operation: string,
   limit: number,
-): Promise<{ success: boolean; response?: NextResponse }> {
+): Promise<
+  | { success: true }
+  | { success: false; response: NextResponse }
+> {
   const result = await apiLimiter.check(
     `operation:${operation}:user:${userId}`,
     limit,
@@ -173,10 +176,7 @@ export async function withAccountRateLimit(
     return { success: true };
   }
 
-  logger.securityEvent("Rate limit exceeded", {
-    operation,
-    limit,
-  });
+  logger.securityEvent("Rate limit exceeded", { operation, limit });
   return {
     success: false,
     response: NextResponse.json(

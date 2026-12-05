@@ -48,7 +48,7 @@ function getAdminListQuery(tab: AdminTab, isAdmin: boolean): string {
         `
         : `
           SELECT id, name, semester, branch, role
-          FROM profiles
+          FROM public.profiles
           ORDER BY created_at DESC
           LIMIT 50
         `;
@@ -180,18 +180,30 @@ async function AdminContent({
          (SELECT COUNT(*) FROM public.profiles)::text AS total_users,
          (SELECT COUNT(*) FROM public.resources)::text AS total_resources,
          (SELECT COUNT(*) FROM public.lost_items)::text AS total_lost_items,
+         (SELECT COUNT(*) FROM public.feedback)::text AS total_feedback,
          (SELECT COUNT(*) FROM public.feedback WHERE status = 'open')::text
-           AS pending_feedback`,
+           AS pending_feedback,
+         (SELECT COUNT(*) FROM public.assignments)::text AS total_assignments`,
       "admin_dashboard_totals",
     ),
   ]);
   const rows = listResult.rows;
   const users =
     activeTab === "users"
-      ? rows.map(({ id, ...user }) => ({
-          ...user,
-          account_ref: accountReference(id),
-          ...(isAdmin ? { user_id: id } : {}),
+      ? rows.map((row) => ({
+          name: row.name,
+          semester: row.semester,
+          branch: row.branch,
+          role: row.role,
+          account_ref: accountReference(row.id),
+          ...(isAdmin
+            ? {
+                user_id: row.id,
+                email: row.email,
+                roll_number: row.roll_number,
+                is_suspended: row.is_suspended,
+              }
+            : {}),
         }))
       : [];
   const resources = activeTab === "resources" ? rows : [];
@@ -201,21 +213,48 @@ async function AdminContent({
     activeTab === "audit-log"
       ? rows.map((log) => {
           if (isAdmin) {
-            return log;
+            return {
+              id: log.id,
+              event_type: log.event_type,
+              severity: log.severity,
+              user_id: log.user_id,
+              ip_address: log.ip_address,
+              message: log.message,
+              created_at: log.created_at,
+              user_name: log.user_name,
+              user_email: log.user_email,
+            };
           }
 
           const { user_id: userId, ...moderatorLog } = log;
           return {
-            ...moderatorLog,
+            id: moderatorLog.id,
+            event_type: moderatorLog.event_type,
+            severity: moderatorLog.severity,
+            created_at: moderatorLog.created_at,
+            user_name: moderatorLog.user_name,
             actor_ref: userId ? accountReference(userId) : null,
           };
         })
       : [];
   const archivedItems =
     activeTab === "archive"
-      ? rows.map(({ user_id: userId, ...item }) => ({
-          ...item,
-          account_ref: userId ? accountReference(userId) : null,
+      ? rows.map((item) => ({
+          id: item.id,
+          title: item.title,
+          description: item.description,
+          category: item.category,
+          location: item.location,
+          status: item.status,
+          created_at: item.created_at,
+          claimed_at: item.claimed_at,
+          archived_at: item.archived_at,
+          archive_reason: item.archive_reason,
+          user_name: item.user_name,
+          account_ref: item.user_id
+            ? accountReference(item.user_id)
+            : null,
+          ...(isAdmin ? { user_email: item.user_email } : {}),
         }))
       : [];
 
@@ -223,8 +262,10 @@ async function AdminContent({
   const stats = {
     totalUsers: parseInt(totals?.total_users ?? "0", 10),
     totalResources: parseInt(totals?.total_resources ?? "0", 10),
+    totalFeedback: parseInt(totals?.total_feedback ?? "0", 10),
     totalLostItems: parseInt(totals?.total_lost_items ?? "0", 10),
     pendingFeedback: parseInt(totals?.pending_feedback ?? "0", 10),
+    totalAssignments: parseInt(totals?.total_assignments ?? "0", 10),
   };
 
   return (
@@ -263,7 +304,7 @@ async function AdminContent({
               </h3>
             </div>
             <UserManagement
-              users={users}
+              users={users || []}
               canSearchEmail={isAdmin}
               canEditRoles={isAdmin}
               currentAdminId={isAdmin ? user.id : undefined}
@@ -279,7 +320,7 @@ async function AdminContent({
                 Resource Management
               </h3>
             </div>
-            <ResourceManagement resources={resources} />
+            <ResourceManagement resources={resources || []} />
           </TabsContent>
         )}
 
@@ -288,10 +329,10 @@ async function AdminContent({
             <div className="flex items-center gap-2">
               <ShieldAlert className="h-5 w-5 text-green-600" />
               <h3 className="text-lg font-bold uppercase tracking-wide">
-                Lost &amp; Found Management
+                Lost & Found Management
               </h3>
             </div>
-            <LostFoundManagement items={lostItems} />
+            <LostFoundManagement items={lostItems || []} />
           </TabsContent>
         )}
 
@@ -303,7 +344,7 @@ async function AdminContent({
                 Feedback Management
               </h3>
             </div>
-            <FeedbackManagement feedback={feedback} />
+            <FeedbackManagement feedback={feedback || []} />
           </TabsContent>
         )}
 
@@ -316,7 +357,7 @@ async function AdminContent({
               </h3>
             </div>
             <SecurityAuditLog
-              logs={auditLogs}
+              logs={auditLogs || []}
               showSensitiveDetails={isAdmin}
             />
           </TabsContent>
@@ -330,7 +371,10 @@ async function AdminContent({
                 Archived Items
               </h3>
             </div>
-            <ArchivedItems items={archivedItems} />
+            <ArchivedItems
+              items={archivedItems || []}
+              showSensitiveDetails={isAdmin}
+            />
           </TabsContent>
         )}
       </AdminTabs>

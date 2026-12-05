@@ -23,7 +23,6 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
       );
     }
 
-    // Rate limiting - 20 claims per minute per user
     const rateLimit = await withAuthenticatedRateLimit(request, "claims", 20);
     if (!rateLimit.success) {
       return rateLimit.response!;

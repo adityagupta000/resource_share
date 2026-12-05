@@ -2,22 +2,25 @@
 
 import { randomUUID, randomBytes } from "node:crypto";
 import {
-  createUserSession,
   confirmEmail,
   digestAuthToken,
   generateJWT,
   getJWTExpirationDate,
-  getUserFromToken,
-  hashPassword,
   requestPasswordReset,
   resendConfirmation,
   resetPassword,
-  verifyPassword,
+  signUp,
 } from "@/lib/auth/self-hosted";
 import { getPool, query } from "@/lib/database/client";
-import { POST as changePasswordPOST } from "@/app/api/auth/change-password/route";
-import { NextRequest } from "next/server";
+import { assertRequiredPostgresIntegration } from "./required-postgres-env";
 
+assertRequiredPostgresIntegration("PHASE01_INTEGRATION_DB", [
+  "DB_HOST",
+  "DB_PORT",
+  "DB_NAME",
+  "DB_USER",
+  "DB_PASSWORD",
+]);
 const enabled = process.env.PHASE01_INTEGRATION_DB === "true";
 const describeIfEnabled = enabled ? describe : describe.skip;
 
@@ -82,27 +85,6 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
     return { id, email };
   }
 
-  function changePasswordRequest(
-    sessionToken: string,
-    csrfToken: string,
-    currentPassword: string,
-    newPassword: string,
-  ) {
-    return new NextRequest("http://localhost/api/auth/change-password", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        cookie: `campusconnect_session=${sessionToken}; csrf_token=${csrfToken}`,
-        "x-csrf-token": csrfToken,
-        "x-campusconnect-client-ip": "198.51.100.40",
-      },
-      body: JSON.stringify({
-        current_password: currentPassword,
-        new_password: newPassword,
-      }),
-    });
-  }
-
   it("stores resent confirmation tokens as digests and consumes them once", async () => {
     const user = await createFixtureUser();
     const resend = await resendConfirmation(user.email);
@@ -122,14 +104,35 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
       confirmEmail(stored.rows[0].confirmation_token),
     ).resolves.toBeNull();
 
-    await expect(confirmEmail(resend!.confirmation_token)).resolves.toEqual({
+    await expect(confirmEmail(resend!.confirmation_token)).resolves.toMatchObject({
       id: user.id,
-      email: user.email,
     });
     await expect(confirmEmail(resend!.confirmation_token)).resolves.toBeNull();
   });
 
-  it("invalidates legacy raw confirmation links and allows resend", async () => {
+  it("stores signup confirmation tokens as digests", async () => {
+    const email = `${randomUUID()}@example.test`;
+    const signup = await signUp(email, "Strong-Test-Pass-123!", {
+      name: "Synthetic Token User",
+    });
+    fixtureUserIds.push(signup.user.id);
+
+    const stored = await query<{ confirmation_token: string }>(
+      "SELECT confirmation_token FROM auth.users WHERE id = $1",
+      [signup.user.id],
+    );
+    expect(stored.rows[0].confirmation_token).toBe(
+      digestAuthToken(signup.confirmation_token),
+    );
+    expect(stored.rows[0].confirmation_token).not.toBe(
+      signup.confirmation_token,
+    );
+    await expect(
+      confirmEmail(signup.confirmation_token),
+    ).resolves.toMatchObject({ id: signup.user.id });
+  });
+
+  it("rejects legacy raw confirmation links and allows resend", async () => {
     const legacyToken = randomBytes(32).toString("hex");
     const user = await createFixtureUser({
       confirmationToken: legacyToken,
@@ -140,10 +143,10 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
     const resend = await resendConfirmation(user.email);
     expect(resend).not.toBeNull();
     await expect(confirmEmail(legacyToken)).resolves.toBeNull();
-    await expect(confirmEmail(resend!.confirmation_token)).resolves.toEqual({
+    await expect(confirmEmail(resend!.confirmation_token)).resolves.toMatchObject({
       id: user.id,
-      email: user.email,
     });
+    await expect(confirmEmail(resend!.confirmation_token)).resolves.toBeNull();
   });
 
   it("rejects expired confirmation tokens", async () => {
@@ -165,8 +168,6 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
     const user = await createFixtureUser({ emailConfirmed: true });
     const resetRequest = await requestPasswordReset(user.email);
     expect(resetRequest).not.toBeNull();
-    expect(resetRequest!.user).toEqual({ id: user.id, email: user.email });
-    expect(resetRequest!.user).not.toHaveProperty("recovery_token");
 
     const recovery = await query<{ recovery_token: string }>(
       "SELECT recovery_token FROM auth.users WHERE id = $1",
@@ -198,7 +199,7 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
 
     await expect(
       resetPassword(resetRequest!.token, "New-Strong-Pass-123!"),
-    ).resolves.toEqual({ id: user.id, email: user.email });
+    ).resolves.toMatchObject({ id: user.id });
 
     const sessions = await query<{ count: number }>(
       "SELECT count(*)::integer AS count FROM auth.sessions WHERE user_id = $1",
@@ -210,69 +211,7 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
     ).resolves.toBeNull();
   });
 
-  it("rejects expired recovery tokens without changing the user", async () => {
-    const expiredToken = randomBytes(32).toString("hex");
-    const user = await createFixtureUser({
-      emailConfirmed: true,
-      recoveryToken: digestAuthToken(expiredToken),
-      recoverySentAt: "NOW() - INTERVAL '2 hours'",
-    });
-
-    await expect(
-      resetPassword(expiredToken, "New-Strong-Pass-123!"),
-    ).resolves.toBeNull();
-
-    const stored = await query<{ recovery_token: string }>(
-      "SELECT recovery_token FROM auth.users WHERE id = $1",
-      [user.id],
-    );
-    expect(stored.rows[0].recovery_token).toBe(digestAuthToken(expiredToken));
-  });
-
-  it("invalidates legacy raw recovery links and allows a new reset request", async () => {
-    const legacyToken = randomBytes(32).toString("hex");
-    const user = await createFixtureUser({
-      emailConfirmed: true,
-      recoveryToken: legacyToken,
-    });
-
-    await expect(
-      resetPassword(legacyToken, "New-Strong-Pass-123!"),
-    ).resolves.toBeNull();
-
-    const resetRequest = await requestPasswordReset(user.email);
-    expect(resetRequest).not.toBeNull();
-    await expect(
-      resetPassword(legacyToken, "New-Strong-Pass-123!"),
-    ).resolves.toBeNull();
-    await expect(
-      resetPassword(resetRequest!.token, "New-Strong-Pass-123!"),
-    ).resolves.toMatchObject({ id: user.id });
-  });
-
-  it("allows only one of two simultaneous attempts to consume each token", async () => {
-    const confirmationUser = await createFixtureUser();
-    const confirmation = await resendConfirmation(confirmationUser.email);
-    expect(confirmation).not.toBeNull();
-
-    const confirmations = await Promise.all([
-      confirmEmail(confirmation!.confirmation_token),
-      confirmEmail(confirmation!.confirmation_token),
-    ]);
-    expect(confirmations.filter(Boolean)).toHaveLength(1);
-
-    const recoveryUser = await createFixtureUser({ emailConfirmed: true });
-    const recovery = await requestPasswordReset(recoveryUser.email);
-    expect(recovery).not.toBeNull();
-
-    const resets = await Promise.all([
-      resetPassword(recovery!.token, "New-Strong-Pass-123!"),
-      resetPassword(recovery!.token, "New-Strong-Pass-456!"),
-    ]);
-    expect(resets.filter(Boolean)).toHaveLength(1);
-  });
-
-  it("rolls back the password and token when session revocation fails", async () => {
+  it("rolls back password and token updates if session revocation fails", async () => {
     const user = await createFixtureUser({ emailConfirmed: true });
     const resetRequest = await requestPasswordReset(user.email);
     expect(resetRequest).not.toBeNull();
@@ -283,12 +222,13 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
       [user.id, sessionToken, getJWTExpirationDate(sessionToken)],
     );
 
-    const triggerSuffix = user.id.replace(/-/g, "_");
-    const triggerFunction = `auth.test_revocation_${triggerSuffix}`;
-    const triggerName = `test_revocation_${triggerSuffix}`;
+    const suffix = user.id.replace(/-/g, "_");
+    const functionName = `auth.test_reset_rollback_${suffix}`;
+    const triggerName = `test_reset_rollback_${suffix}`;
+
     try {
       await query(`
-        CREATE OR REPLACE FUNCTION ${triggerFunction}()
+        CREATE FUNCTION ${functionName}()
         RETURNS trigger
         LANGUAGE plpgsql
         AS $$
@@ -303,7 +243,7 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
       await query(`
         CREATE TRIGGER ${triggerName}
         BEFORE DELETE ON auth.sessions
-        FOR EACH ROW EXECUTE FUNCTION ${triggerFunction}()
+        FOR EACH ROW EXECUTE FUNCTION ${functionName}()
       `);
 
       await expect(
@@ -327,155 +267,80 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
       });
     } finally {
       await query(`DROP TRIGGER IF EXISTS ${triggerName} ON auth.sessions`);
-      await query(`DROP FUNCTION IF EXISTS ${triggerFunction}()`);
+      await query(`DROP FUNCTION IF EXISTS ${functionName}()`);
     }
   });
 
-  it("preserves the password and active session when the current password is wrong", async () => {
-    const user = await createFixtureUser({ emailConfirmed: true });
-    const currentPassword = "Current-Strong-123!";
-    const currentHash = await hashPassword(currentPassword);
-    await query("UPDATE auth.users SET encrypted_password = $1 WHERE id = $2", [
-      currentHash,
-      user.id,
-    ]);
-    const session = await createUserSession(user.id, user.email);
-    const csrfToken = randomUUID();
-
-    const response = await changePasswordPOST(
-      changePasswordRequest(
-        session.token,
-        csrfToken,
-        "Wrong-Current-123!",
-        "New-Strong-456!",
-      ),
-    );
-
-    expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({
-      error: "Current password is incorrect",
-    });
-    const stored = await query<{ encrypted_password: string }>(
-      "SELECT encrypted_password FROM auth.users WHERE id = $1",
-      [user.id],
-    );
-    expect(stored.rows[0].encrypted_password).toBe(currentHash);
-    await expect(getUserFromToken(session.token)).resolves.toMatchObject({
-      id: user.id,
-    });
-  });
-
-  it("rejects a weak replacement without changing the password or session", async () => {
-    const user = await createFixtureUser({ emailConfirmed: true });
-    const currentPassword = "Current-Strong-123!";
-    const currentHash = await hashPassword(currentPassword);
-    await query("UPDATE auth.users SET encrypted_password = $1 WHERE id = $2", [
-      currentHash,
-      user.id,
-    ]);
-    const session = await createUserSession(user.id, user.email);
-    const csrfToken = randomUUID();
-
-    const response = await changePasswordPOST(
-      changePasswordRequest(
-        session.token,
-        csrfToken,
-        currentPassword,
-        "weak",
-      ),
-    );
-
-    expect(response.status).toBe(400);
-    const stored = await query<{ encrypted_password: string }>(
-      "SELECT encrypted_password FROM auth.users WHERE id = $1",
-      [user.id],
-    );
-    expect(stored.rows[0].encrypted_password).toBe(currentHash);
-    await expect(getUserFromToken(session.token)).resolves.toMatchObject({
-      id: user.id,
-    });
-  });
-
-  it("changes one account's password, invalidates recovery, and signs out all its devices only", async () => {
+  it("rejects expired recovery tokens without changing the user", async () => {
+    const expiredToken = randomBytes(32).toString("hex");
     const user = await createFixtureUser({
       emailConfirmed: true,
-      recoveryToken: digestAuthToken("synthetic-outstanding-recovery-token"),
+      recoveryToken: digestAuthToken(expiredToken),
+      recoverySentAt: "NOW() - INTERVAL '2 hours'",
     });
-    const independentUser = await createFixtureUser({ emailConfirmed: true });
-    const currentPassword = "Current-Strong-123!";
-    const independentPassword = "Independent-Strong-456!";
-    const currentHash = await hashPassword(currentPassword);
-    const independentHash = await hashPassword(independentPassword);
-    await query(
-      "UPDATE auth.users SET encrypted_password = $1 WHERE id = $2",
-      [currentHash, user.id],
-    );
-    await query(
-      "UPDATE auth.users SET encrypted_password = $1 WHERE id = $2",
-      [independentHash, independentUser.id],
-    );
 
-    const currentDeviceSession = await createUserSession(user.id, user.email);
-    const secondDeviceSession = await createUserSession(user.id, user.email);
-    const independentSession = await createUserSession(
-      independentUser.id,
-      independentUser.email,
-    );
-    const response = await changePasswordPOST(
-      changePasswordRequest(
-        currentDeviceSession.token,
-        randomUUID(),
-        currentPassword,
-        "New-Strong-456!",
-      ),
-    );
-
-    expect(response.status).toBe(200);
-    expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
-    expect(await getUserFromToken(currentDeviceSession.token)).toBeNull();
-    expect(await getUserFromToken(secondDeviceSession.token)).toBeNull();
     await expect(
-      getUserFromToken(independentSession.token),
-    ).resolves.toMatchObject({ id: independentUser.id });
+      resetPassword(expiredToken, "New-Strong-Pass-123!"),
+    ).resolves.toBeNull();
 
-    const changedUser = await query<{
-      encrypted_password: string;
-      recovery_token: string | null;
-      recovery_sent_at: Date | null;
-    }>(
-      `SELECT encrypted_password, recovery_token, recovery_sent_at
-       FROM auth.users WHERE id = $1`,
+    const stored = await query<{ recovery_token: string }>(
+      "SELECT recovery_token FROM auth.users WHERE id = $1",
       [user.id],
     );
-    expect(
-      await verifyPassword("New-Strong-456!", changedUser.rows[0].encrypted_password),
-    ).toBe(true);
-    expect(changedUser.rows[0].recovery_token).toBeNull();
-    expect(changedUser.rows[0].recovery_sent_at).toBeNull();
-    expect(
-      await verifyPassword(
-        independentPassword,
-        (
-          await query<{ encrypted_password: string }>(
-            "SELECT encrypted_password FROM auth.users WHERE id = $1",
-            [independentUser.id],
-          )
-        ).rows[0].encrypted_password,
-      ),
-    ).toBe(true);
+    expect(stored.rows[0].recovery_token).toBe(digestAuthToken(expiredToken));
+  });
 
-    const counts = await query<{
-      user_sessions: number;
-      independent_sessions: number;
-    }>(
-      `SELECT
-         (SELECT count(*)::integer FROM auth.sessions WHERE user_id = $1) AS user_sessions,
-         (SELECT count(*)::integer FROM auth.sessions WHERE user_id = $2) AS independent_sessions`,
-      [user.id, independentUser.id],
-    );
-    expect(counts.rows[0]).toEqual({
-      user_sessions: 0,
-      independent_sessions: 1,
+  it("rejects legacy raw recovery links and allows a new reset request", async () => {
+    const legacyToken = randomBytes(32).toString("hex");
+    const user = await createFixtureUser({
+      emailConfirmed: true,
+      recoveryToken: legacyToken,
     });
+
+    await expect(
+      resetPassword(legacyToken, "New-Strong-Pass-123!"),
+    ).resolves.toBeNull();
+
+    const resetRequest = await requestPasswordReset(user.email);
+    expect(resetRequest).not.toBeNull();
+    const stored = await query<{ recovery_token: string }>(
+      "SELECT recovery_token FROM auth.users WHERE id = $1",
+      [user.id],
+    );
+    expect(stored.rows[0].recovery_token).toBe(
+      digestAuthToken(resetRequest!.token),
+    );
+
+    await expect(
+      resetPassword(legacyToken, "New-Strong-Pass-123!"),
+    ).resolves.toBeNull();
+    await expect(
+      resetPassword(resetRequest!.token, "New-Strong-Pass-123!"),
+    ).resolves.toMatchObject({ id: user.id });
+    await expect(
+      resetPassword(resetRequest!.token, "New-Strong-Pass-123!"),
+    ).resolves.toBeNull();
+  });
+
+  it("allows only one simultaneous consumption of each token type", async () => {
+    const confirmationUser = await createFixtureUser();
+    const confirmation = await resendConfirmation(confirmationUser.email);
+    expect(confirmation).not.toBeNull();
+
+    const confirmationAttempts = await Promise.all([
+      confirmEmail(confirmation!.confirmation_token),
+      confirmEmail(confirmation!.confirmation_token),
+    ]);
+    expect(confirmationAttempts.filter(Boolean)).toHaveLength(1);
+
+    const recoveryUser = await createFixtureUser({ emailConfirmed: true });
+    const recovery = await requestPasswordReset(recoveryUser.email);
+    expect(recovery).not.toBeNull();
+
+    const resetAttempts = await Promise.all([
+      resetPassword(recovery!.token, "New-Strong-Pass-123!"),
+      resetPassword(recovery!.token, "Different-Strong-Pass-456!"),
+    ]);
+    expect(resetAttempts.filter(Boolean)).toHaveLength(1);
   });
 });

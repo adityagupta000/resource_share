@@ -135,6 +135,41 @@ returned by `GET /api/lost-items/[id]` and within the profile returned by
 
 ---
 
+## User Management
+
+### PUT /api/admin/users/{id}
+
+Change a user's role or suspend/restore account access. Admin-only, authenticated,
+CSRF-protected, and rate limited. Moderators and students cannot use this
+endpoint. Every action requires a 1–500 character reason and is recorded in
+`security_audit_log`.
+
+Change a role:
+
+```json
+{
+  "role": "moderator",
+  "reason": "Assigning moderation duties"
+}
+```
+
+Suspend or restore access:
+
+```json
+{
+  "action": "suspend",
+  "reason": "Temporary access review"
+}
+```
+
+Supported roles are `student`, `moderator`, and `admin`; supported actions are
+`suspend` and `restore`. Self-suspension and self-demotion are rejected. A
+suspension revokes the target's active sessions; restoration does not revive
+them, so the user must sign in again. The database rechecks that the acting
+administrator remains usable when applying the operation.
+
+---
+
 ### POST /api/auth/reset-password
 
 Request a password reset email. Rate limited: 3 per hour per IP.
@@ -254,7 +289,7 @@ Submit or update a star rating.
 
 **Request:** `{ "rating": 4, "comment": "Very helpful!" }`
 
-**Notes:** UNIQUE constraint prevents duplicates; `PATCH` updates an existing rating.
+**Notes:** Ratings are peer reviews: the resource uploader receives `403` when creating or editing a rating on their own resource. A `NULL` `uploaded_by` (for a resource whose uploader was deleted) does not block ratings from current users. The unique constraint prevents duplicate ratings; `PATCH` updates only the caller's existing rating.
 
 ---
 

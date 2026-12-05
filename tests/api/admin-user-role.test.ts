@@ -2,8 +2,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
-const mockWithAuth = jest.fn();
-const mockWithAccountRateLimit = jest.fn();
+const mockWithAuthenticatedRateLimit = jest.fn();
 const mockQuery = jest.fn();
 const mockExecuteAdminUserAction = jest.fn();
 const operatorId = "00000000-0000-4000-8000-000000000011";
@@ -11,9 +10,8 @@ const targetId = "00000000-0000-4000-8000-000000000012";
 let operatorRole: "admin" | "moderator" | "student" = "admin";
 
 jest.mock("@/lib/api-utils", () => ({
-  withAuth: (...args: unknown[]) => mockWithAuth(...args),
-  withAccountRateLimit: (...args: unknown[]) =>
-    mockWithAccountRateLimit(...args),
+  withAuthenticatedRateLimit: (...args: unknown[]) =>
+    mockWithAuthenticatedRateLimit(...args),
 }));
 jest.mock("@/lib/csrf.server", () => ({
   withCSRFProtection: (handler: unknown) => handler,
@@ -38,10 +36,10 @@ describe("PUT /api/admin/users/[id]", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     operatorRole = "admin";
-    mockWithAuth.mockImplementation(async (handler, apiRequest) =>
-      handler(operatorId, apiRequest),
-    );
-    mockWithAccountRateLimit.mockResolvedValue({ success: true });
+    mockWithAuthenticatedRateLimit.mockResolvedValue({
+      success: true,
+      userId: operatorId,
+    });
     mockQuery.mockImplementation(async () => ({
       rows: [{ role: operatorRole, is_suspended: false }],
     }));
@@ -149,7 +147,7 @@ describe("PUT /api/admin/users/[id]", () => {
   });
 
   it("returns the standard throttle response before opening a transaction", async () => {
-    mockWithAccountRateLimit.mockResolvedValueOnce({
+    mockWithAuthenticatedRateLimit.mockResolvedValueOnce({
       success: false,
       response: NextResponse.json(
         { error: "Too many requests. Please try again later." },

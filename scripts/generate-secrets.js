@@ -37,6 +37,7 @@ function generateEnvironment() {
     "DB_USER=campusconnect",
     `DB_PASSWORD=${secret()}`,
     `DB_APP_PASSWORD=${secret()}`,
+    `DB_ADMIN_ACTIONS_PASSWORD=${secret()}`,
     `DB_CRON_PASSWORD=${secret()}`,
     `DB_BACKUP_PASSWORD=${secret()}`,
     `DB_ADMIN_ACTIONS_PASSWORD=${secret()}`,

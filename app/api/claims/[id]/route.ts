@@ -14,16 +14,6 @@ const handlePATCH = withCSRFProtection(
     context: { params: Promise<{ id: string }> },
   ) => {
     try {
-      const rateLimit = await withAuthenticatedRateLimit(
-        request,
-        "claim-decision",
-        20,
-      );
-      if (!rateLimit.success) {
-        return rateLimit.response!;
-      }
-      const userId = rateLimit.userId!;
-
       const { id: claimId } = await context.params;
       try {
         validateUUID(claimId);
@@ -47,6 +37,16 @@ const handlePATCH = withCSRFProtection(
         );
       }
       const { action } = parsed.data;
+
+      const rateLimit = await withAuthenticatedRateLimit(
+        request,
+        "claim-decision",
+        20,
+      );
+      if (!rateLimit.success) {
+        return rateLimit.response!;
+      }
+      const userId = rateLimit.userId!;
 
       const decision = await transaction(async (client) => {
         const claimReference = await client.query(
@@ -136,7 +136,11 @@ const handlePATCH = withCSRFProtection(
         );
         if (action === "approve") {
           await client.query(
-            `UPDATE public.lost_items SET status = 'claimed' WHERE id = $1`,
+            `UPDATE public.lost_items
+             SET status = 'claimed',
+                 claimed_at = COALESCE(claimed_at, NOW()),
+                 expires_at = NOW() + INTERVAL '24 hours'
+             WHERE id = $1`,
             [item.id],
           );
           for (const claimerId of rejectedClaimerIds) {
@@ -164,8 +168,8 @@ const handlePATCH = withCSRFProtection(
           [item.id, userId, claim.claimer_id, replyText],
         );
         return {
-           claim: updateResult.rows[0],
-           rejectedClaimerIds,
+          claim: updateResult.rows[0],
+          rejectedClaimerIds,
         };
       });
 

@@ -85,6 +85,15 @@ describe("/api/auth/confirm", () => {
     });
     createUserSessionMock.mockResolvedValueOnce({
       token: "synthetic-session",
+      session: {
+        id: "session-id",
+        user_id: "user-id",
+        token: "synthetic-session",
+        expires_at: new Date(),
+        created_at: new Date(),
+        ip_address: null,
+        user_agent: null,
+      },
     });
 
     const response = await POST(

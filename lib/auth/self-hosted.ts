@@ -41,6 +41,16 @@ export interface User {
   };
 }
 
+interface Session {
+  id: string;
+  user_id: string;
+  token: string;
+  expires_at: Date;
+  created_at: Date;
+  ip_address: string | null;
+  user_agent: string | null;
+}
+
 interface AuthUserIdentity {
   id: string;
   email: string;
@@ -193,10 +203,10 @@ export async function createUserSession(
   email: string,
   ipAddress?: string,
   userAgent?: string,
-): Promise<{ token: string }> {
+): Promise<{ token: string; session: Session }> {
   const token = await generateJWT(userId, email);
   const expiresAt = getJWTExpirationDate(token);
-  await transaction(async (client) => {
+  const session = await transaction(async (client) => {
     const userResult = await client.query(
       "SELECT id FROM auth.users WHERE id = $1 FOR UPDATE",
       [userId],
@@ -215,14 +225,22 @@ export async function createUserSession(
       throw new AccountSuspendedError();
     }
 
-    await client.query(
+    const result = await client.query<Session>(
       `INSERT INTO auth.sessions (user_id, token, expires_at, ip_address, user_agent)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [userId, token, expiresAt, normalizeSessionIpAddress(ipAddress), userAgent || null],
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING *`,
+      [
+        userId,
+        token,
+        expiresAt,
+        normalizeSessionIpAddress(ipAddress),
+        userAgent || null,
+      ],
     );
+    return result.rows[0];
   });
 
-  return { token };
+  return { token, session };
 }
 
 /**
@@ -515,7 +533,7 @@ export async function resetPassword(token: string, newPassword: string): Promise
       `UPDATE auth.users
        SET encrypted_password = $1, recovery_token = NULL, recovery_sent_at = NULL, updated_at = NOW()
        WHERE recovery_token = $2
-         AND recovery_sent_at > NOW() - INTERVAL '1 hour'
+        AND recovery_sent_at > NOW() - INTERVAL '1 hour'
        RETURNING id, email`,
       [encrypted_password, digest],
     );

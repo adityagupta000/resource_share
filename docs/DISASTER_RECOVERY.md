@@ -84,6 +84,11 @@ snapshot. The worker archives only the object keys in that inventory and
 verifies each file against its database SHA-256 and size before publishing the
 manifest.
 
+The SQL archive includes `auth.account_access`, including suspension state.
+The backup login has read-only access to this table; it cannot change
+suspensions or invoke administrator actions. Restoring the SQL archive
+therefore preserves suspension state.
+
 Uploads completed after the snapshot are excluded together with their later
 database rows. If cleanup or a user deletion removes an object after the
 snapshot but before it is read, the backup fails and publishes no complete

@@ -15,6 +15,8 @@ jest.mock("@/lib/security/headers", () => ({
 }));
 
 jest.mock("@/lib/logger", () => ({
+  getSafeErrorCategory: jest.fn(() => "Error"),
+  logSafeError: jest.fn(),
   logger: {
     performanceMetric: jest.fn(),
     error: jest.fn(),

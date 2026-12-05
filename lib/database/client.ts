@@ -18,11 +18,22 @@ let pool: Pool | null = null;
 let adminActionsPool: Pool | null = null;
 
 export type AdminUserAction =
-  | { action: 'change_role'; role: 'student' | 'moderator' | 'admin'; reason: string }
+  | {
+      action: 'change_role';
+      role: 'student' | 'moderator' | 'admin';
+      reason: string;
+    }
   | { action: 'suspend' | 'restore'; reason: string };
 
 export type AdminUserActionResult = QueryResultRow & {
-  result_code: 'updated' | 'unchanged' | 'forbidden' | 'not_found' | 'self_action' | 'last_admin' | 'invalid_request';
+  result_code:
+    | 'updated'
+    | 'unchanged'
+    | 'forbidden'
+    | 'not_found'
+    | 'self_action'
+    | 'last_admin'
+    | 'invalid_request';
   account_role: 'student' | 'moderator' | 'admin' | null;
   is_suspended: boolean;
 };

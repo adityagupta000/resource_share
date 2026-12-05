@@ -14,7 +14,9 @@ Students upload and share study materials: notes, past papers (PYQs), assignment
 - Categorize by type (notes, PYQ, assignment, book) and tag by subject, semester, branch
 - Full-text search (GIN index) across title, subject, and description
 - Sort by date, download count, or average rating
-- Star ratings (1–5) with comments; updates via PATCH endpoint; duplicate prevention via UNIQUE constraint
+- Peer reviews: authenticated users can rate another user's resource (1–5) with an optional comment; uploaders cannot rate their own resources
+- One rating per user/resource; reviewers can update their own rating via PATCH
+- Resources retained after uploader deletion remain rateable and display the uploader as "Past user"
 - Automatic `average_rating` recalculation trigger on INSERT/UPDATE/DELETE
 - PDF preview with custom viewer
 - Admin verification for quality control

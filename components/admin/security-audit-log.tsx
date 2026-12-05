@@ -65,12 +65,13 @@ export function SecurityAuditLog({
     const matchesSearch =
       !search ||
       log.event_type.toLowerCase().includes(search.toLowerCase()) ||
-      log.message?.toLowerCase().includes(search.toLowerCase()) ||
+      log.user_name?.toLowerCase().includes(search.toLowerCase()) ||
       log.actor_ref?.toLowerCase().includes(search.toLowerCase()) ||
-      (showSensitiveDetails && log.user_id?.toLowerCase().includes(search.toLowerCase())) ||
-      (showSensitiveDetails && log.ip_address?.includes(search)) ||
-      (showSensitiveDetails && log.user_email?.toLowerCase().includes(search.toLowerCase())) ||
-      log.user_name?.toLowerCase().includes(search.toLowerCase());
+      (showSensitiveDetails &&
+        (log.message?.toLowerCase().includes(search.toLowerCase()) ||
+          log.ip_address?.includes(search) ||
+          log.user_id?.toLowerCase().includes(search.toLowerCase()) ||
+          log.user_email?.toLowerCase().includes(search.toLowerCase())));
 
     const matchesSeverity =
       severityFilter === "all" || log.severity === severityFilter;
@@ -156,11 +157,13 @@ export function SecurityAuditLog({
                       <span className="text-sm text-muted-foreground">
                         — {log.user_name}
                         {log.user_email && (
-                          <span className="ml-1">({log.user_email})</span>
+                          showSensitiveDetails && (
+                            <span className="ml-1">({log.user_email})</span>
+                          )
                         )}
                       </span>
                     )}
-                    {log.actor_ref && (
+                    {!showSensitiveDetails && log.actor_ref && (
                       <span className="text-xs text-muted-foreground">
                         Ref: {log.actor_ref}
                       </span>
@@ -180,7 +183,7 @@ export function SecurityAuditLog({
                   {showSensitiveDetails && log.ip_address && (
                     <span>IP: {log.ip_address}</span>
                   )}
-                  {log.message && (
+                  {showSensitiveDetails && log.message && (
                     <span className="text-foreground/70">{log.message}</span>
                   )}
                 </div>

@@ -65,8 +65,9 @@ export function UserManagement({
     (user) =>
       user.name.toLowerCase().includes(search.toLowerCase()) ||
       user.account_ref.toLowerCase().includes(search.toLowerCase()) ||
-      user.email?.toLowerCase().includes(search.toLowerCase()) ||
-      user.roll_number?.toLowerCase().includes(search.toLowerCase()),
+      (canSearchEmail &&
+        (user.email?.toLowerCase().includes(search.toLowerCase()) ||
+          user.roll_number?.toLowerCase().includes(search.toLowerCase()))),
   );
 
   const submitAction = async (
@@ -108,7 +109,7 @@ export function UserManagement({
       );
       const result = await response.json().catch(() => null);
       if (!response.ok) {
-        toast.error(result?.error || "Failed to update user role");
+        toast.error(result?.error || "Failed to update user access");
         return;
       }
 
@@ -126,7 +127,7 @@ export function UserManagement({
       router.refresh();
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Failed to update user role",
+        error instanceof Error ? error.message : "Failed to update user access",
       );
     } finally {
       setUpdatingUserId(null);
@@ -211,12 +212,13 @@ export function UserManagement({
                   </div>
                   <div className="flex flex-wrap gap-4 text-sm text-muted-foreground font-mono">
                     <span className="inline-flex items-center gap-1">
-                      {user.email && <span>{user.email}</span>}
-                      {!user.email && (
+                      {canSearchEmail && user.email ? (
+                        <span>{user.email}</span>
+                      ) : (
                         <span>Ref: {user.account_ref}</span>
                       )}
                     </span>
-                    {user.roll_number && (
+                    {canSearchEmail && user.roll_number && (
                       <span className="inline-flex items-center gap-1">
                         {user.roll_number}
                       </span>
@@ -255,6 +257,7 @@ export function UserManagement({
                           value={selectedRole}
                           onValueChange={(role) => {
                             if (
+                              role === "unassigned" ||
                               role === "student" ||
                               role === "moderator" ||
                               role === "admin"

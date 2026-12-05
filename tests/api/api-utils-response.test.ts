@@ -26,6 +26,8 @@ jest.mock("@/lib/rate-limit", () => ({
 }));
 
 jest.mock("@/lib/logger", () => ({
+  getSafeErrorCategory: jest.fn(() => "Error"),
+  logSafeError: jest.fn(),
   logger: {
     performanceMetric: jest.fn(),
     error: jest.fn(),

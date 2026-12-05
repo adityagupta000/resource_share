@@ -81,6 +81,7 @@ jobs:
           export DB_BACKUP_PASSWORD="$DB_BACKUP_PASSWORD"
           export DB_ADMIN_ACTIONS_USER=campusconnect_admin_actions_login
           export DB_ADMIN_ACTIONS_PASSWORD="$DB_ADMIN_ACTIONS_PASSWORD"
+          export CAMPUSCONNECT_REQUIRE_POSTGRES_INTEGRATION=true
           export PHASE01_INTEGRATION_DB=true
           export PHASE03_ROLE_INTEGRATION_DB=true
           export PHASE07_INTEGRATION_DB=true
@@ -88,13 +89,17 @@ jobs:
           export ACCESS_MATRIX_INTEGRATION_DB=true
           export UPLOAD_STORAGE_DIR="$upload_parent/campus-private-integration-files"
           npx jest --runInBand \
+            --json \
+            --outputFile=test-reports/postgres-integration-results.json \
             tests/integration/auth-session-revocation.integration.test.ts \
             tests/integration/auth-token-lifecycle.integration.test.ts \
             tests/integration/auth-signup-preservation.integration.test.ts \
             tests/integration/phase03-database-roles.integration.test.ts \
+            tests/integration/admin-account-actions.integration.test.ts \
             tests/integration/phase07-conversations-postgres.integration.test.ts \
             tests/integration/private-uploads-postgres.integration.test.ts \
             tests/integration/server-page-access.integration.test.ts
+          node scripts/verify-required-postgres-suites.js test-reports/postgres-integration-results.json
 
       - name: Validate Compose configuration
         env:
@@ -102,7 +107,7 @@ jobs:
           DB_APP_PASSWORD: ci-app-password
           DB_CRON_PASSWORD: ci-cron-password
           DB_BACKUP_PASSWORD: ci-backup-password
-          DB_ADMIN_ACTIONS_PASSWORD: ci-admin-actions-password
+          DB_ADMIN_ACTIONS_PASSWORD: ci-admin-actions-password-at-least-32-characters
         run: docker compose --env-file .env.template -f compose.yaml config --quiet
 
       - name: Report PostgreSQL readiness diagnostics

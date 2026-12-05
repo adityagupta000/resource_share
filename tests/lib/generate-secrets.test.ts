@@ -43,9 +43,9 @@ describe("local environment secret generation", () => {
     const rolePasswords = [
       values.DB_PASSWORD,
       values.DB_APP_PASSWORD,
+      values.DB_ADMIN_ACTIONS_PASSWORD,
       values.DB_CRON_PASSWORD,
       values.DB_BACKUP_PASSWORD,
-      values.DB_ADMIN_ACTIONS_PASSWORD,
     ];
 
     expect(output).not.toContain("JWT_SECRET=");

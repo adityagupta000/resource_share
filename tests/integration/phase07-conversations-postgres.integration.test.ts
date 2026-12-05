@@ -17,7 +17,15 @@ import { POST as createLostItem } from "@/app/api/lost-items/route";
 import { GET as getMessages, POST as postMessage } from "@/app/api/lost-items/messages/route";
 import { POST as createClaim } from "@/app/api/claims/route";
 import { PATCH as decideClaim } from "@/app/api/claims/[id]/route";
+import { assertRequiredPostgresIntegration } from "./required-postgres-env";
 
+assertRequiredPostgresIntegration("PHASE07_INTEGRATION_DB", [
+  "DB_HOST",
+  "DB_PORT",
+  "DB_NAME",
+  "DB_USER",
+  "DB_PASSWORD",
+]);
 const enabled = process.env.PHASE07_INTEGRATION_DB === "true";
 const describeIfEnabled = enabled ? describe : describe.skip;
 
@@ -659,6 +667,228 @@ describeIfEnabled("PostgreSQL lost-item conversations and claims", () => {
     expect(
       state.rows.find(({ id }) => id === loser.id)?.claim_status,
     ).toBe("rejected");
+  });
+
+  it("rejects new messages from losing claimants while preserving both conversations", async () => {
+    const [ownerToken, firstClaimerToken, secondClaimerToken] = tokens;
+    const title = `Phase 07 losing claimant ${randomUUID()}`;
+    const itemId = await createItem(
+      ownerToken,
+      title,
+    );
+    const firstClaim = await submitClaim(
+      itemId,
+      firstClaimerToken,
+      "First claimant ownership details",
+    );
+    await submitClaim(
+      itemId,
+      secondClaimerToken,
+      "Second claimant ownership details",
+    );
+
+    const approval = await reviewClaim(firstClaim.id, ownerToken, "approve");
+    expect(approval.status).toBe(200);
+
+    const finalState = await ownerPool.query(
+      `SELECT li.status, li.claimed_at IS NOT NULL AS has_claimed_at,
+              c.id, c.claimer_id, c.claim_status
+       FROM public.lost_items li
+       JOIN public.claims c ON c.item_id = li.id
+       WHERE li.id = $1
+       ORDER BY c.claimer_id`,
+      [itemId],
+    );
+    expect(finalState.rows).toHaveLength(2);
+    expect(finalState.rows.map(({ claim_status }) => claim_status).sort()).toEqual([
+      "approved",
+      "rejected",
+    ]);
+    expect(
+      finalState.rows.every(
+        ({ status, has_claimed_at }) =>
+          status === "claimed" && has_claimed_at,
+      ),
+    ).toBe(true);
+
+    const losingClaim = finalState.rows.find(
+      ({ claim_status }) => claim_status === "rejected",
+    );
+    const winningClaim = finalState.rows.find(
+      ({ claim_status }) => claim_status === "approved",
+    );
+    expect(losingClaim).toBeDefined();
+    expect(winningClaim).toBeDefined();
+    const losingToken =
+      losingClaim!.claimer_id === users[1]
+        ? firstClaimerToken
+        : secondClaimerToken;
+    const winningToken =
+      winningClaim!.claimer_id === users[1]
+        ? firstClaimerToken
+        : secondClaimerToken;
+
+    const rejectionNotice = await ownerPool.query(
+      `SELECT COUNT(*)::int AS count
+       FROM public.item_messages
+       WHERE item_id = $1
+         AND receiver_id = $2
+         AND message_text LIKE 'Your claim for % was not approved because another claimant was selected.'`,
+      [itemId, losingClaim!.claimer_id],
+    );
+    expect(rejectionNotice.rows[0].count).toBe(1);
+
+    const losingThread = await getMessages(
+      request(
+        `http://localhost/api/lost-items/messages?itemId=${itemId}`,
+        losingToken,
+      ),
+    );
+    expect(losingThread.status).toBe(200);
+    const losingMessages = (await losingThread.json()).messages as {
+      message_text: string;
+    }[];
+    expect(losingMessages.map(({ message_text }) => message_text)).toEqual(
+      expect.arrayContaining([
+        `Your claim for "${title}" was not approved because another claimant was selected.`,
+      ]),
+    );
+
+    const beforeRejectedSend = await ownerPool.query(
+      `SELECT li.message_count,
+              (SELECT COUNT(*)::int FROM public.item_messages WHERE item_id = li.id) AS messages
+       FROM public.lost_items li
+       WHERE li.id = $1`,
+      [itemId],
+    );
+    const rejectedSend = await sendMessage(
+      itemId,
+      losingToken,
+      users[0],
+      "post-rejection-message-must-not-persist",
+    );
+    expect(rejectedSend.status).toBe(409);
+    await expect(
+      ownerPool.query(
+        `INSERT INTO public.item_messages
+         (item_id, sender_id, receiver_id, message_text)
+         VALUES ($1, $2, $3, $4)`,
+        [
+          itemId,
+          losingClaim!.claimer_id,
+          users[0],
+          "direct-database-message-must-not-persist",
+        ],
+      ),
+    ).rejects.toThrow("CONVERSATION_CLOSED");
+    const afterRejectedSend = await ownerPool.query(
+      `SELECT li.message_count,
+              (SELECT COUNT(*)::int FROM public.item_messages WHERE item_id = li.id) AS messages
+       FROM public.lost_items li
+       WHERE li.id = $1`,
+      [itemId],
+    );
+    expect(afterRejectedSend.rows).toEqual(beforeRejectedSend.rows);
+
+    const winningThread = await getMessages(
+      request(
+        `http://localhost/api/lost-items/messages?itemId=${itemId}`,
+        winningToken,
+      ),
+    );
+    expect(winningThread.status).toBe(200);
+    const winningSend = await sendMessage(
+      itemId,
+      winningToken,
+      users[0],
+      "winning-claimant-message-after-approval",
+    );
+    expect(winningSend.status).toBe(201);
+  });
+
+  it("enforces winner and expiry state for direct database approvals", async () => {
+    const [ownerToken, firstClaimerToken, secondClaimerToken] = tokens;
+    const itemId = await createItem(
+      ownerToken,
+      `Phase 07 direct approval ${randomUUID()}`,
+    );
+    const winner = await submitClaim(
+      itemId,
+      firstClaimerToken,
+      "Direct approval winning claim",
+    );
+    const pendingLoser = await submitClaim(
+      itemId,
+      secondClaimerToken,
+      "Direct approval pending claim",
+    );
+
+    await ownerPool.query(
+      `UPDATE public.claims
+       SET claim_status = 'approved', resolved_at = NOW()
+       WHERE id = $1`,
+      [winner.id],
+    );
+    const winnerState = await ownerPool.query(
+      `SELECT li.status, li.claimed_at IS NOT NULL AS has_claimed_at,
+              c.claim_status
+       FROM public.lost_items li
+       JOIN public.claims c ON c.item_id = li.id
+       WHERE li.id = $1
+       ORDER BY c.claimer_id`,
+      [itemId],
+    );
+    expect(winnerState.rows).toHaveLength(2);
+    expect(winnerState.rows.every(
+      ({ status, has_claimed_at }) =>
+        status === "claimed" && has_claimed_at,
+    )).toBe(true);
+    expect(winnerState.rows.map(({ claim_status }) => claim_status).sort()).toEqual([
+      "approved",
+      "rejected",
+    ]);
+    await expect(
+      ownerPool.query(
+        `UPDATE public.claims
+         SET claim_status = 'approved', resolved_at = NOW()
+         WHERE id = $1`,
+        [pendingLoser.id],
+      ),
+    ).rejects.toThrow();
+    const rejectedAfterRetry = await ownerPool.query(
+      `SELECT claim_status FROM public.claims WHERE id = $1`,
+      [pendingLoser.id],
+    );
+    expect(rejectedAfterRetry.rows[0].claim_status).toBe("rejected");
+
+    const expiredItemId = await createItem(
+      ownerToken,
+      `Phase 07 expired approval ${randomUUID()}`,
+    );
+    const expiredClaim = await submitClaim(
+      expiredItemId,
+      firstClaimerToken,
+      "Claim for expired item state",
+    );
+    await ownerPool.query(
+      `UPDATE public.lost_items
+       SET expires_at = NOW() - INTERVAL '1 minute'
+       WHERE id = $1`,
+      [expiredItemId],
+    );
+    await expect(
+      ownerPool.query(
+        `UPDATE public.claims
+         SET claim_status = 'approved', resolved_at = NOW()
+         WHERE id = $1`,
+        [expiredClaim.id],
+      ),
+    ).rejects.toThrow("ITEM_EXPIRED");
+    const expiredState = await ownerPool.query(
+      `SELECT claim_status FROM public.claims WHERE id = $1`,
+      [expiredClaim.id],
+    );
+    expect(expiredState.rows[0].claim_status).toBe("pending");
   });
 
   it("leaves expired decisions unchanged and rolls back a failed notification insert", async () => {

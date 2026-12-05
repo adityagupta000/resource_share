@@ -1,12 +1,32 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { withCSRFProtection } from "@/lib/csrf.server";
+import { UnauthorizedError } from "@/lib/auth/middleware";
 import { withAuthenticatedRateLimit } from "@/lib/api-utils";
 import { query, transaction } from "@/lib/database/client";
 import { createLostItemMessageSchema } from "@/lib/validation";
 import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
+import { validateUUID } from "@/lib/authorization";
 
 export async function GET(request: NextRequest) {
   try {
+    const itemId = request.nextUrl.searchParams.get("itemId");
+
+    if (!itemId) {
+      return NextResponse.json(
+        { error: "Missing itemId" },
+        { status: 400, headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
+
+    try {
+      validateUUID(itemId);
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid itemId" },
+        { status: 400, headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
+
     const rateLimit = await withAuthenticatedRateLimit(
       request,
       "lost-item-messages-read",
@@ -17,21 +37,13 @@ export async function GET(request: NextRequest) {
     }
     const userId = rateLimit.userId!;
 
-    const itemId = request.nextUrl.searchParams.get("itemId");
-
-    if (!itemId) {
-      return NextResponse.json(
-        { error: "Missing itemId" },
-        { status: 400, headers: { "Cache-Control": "private, no-store" } },
-      );
-    }
-
     const access = await query<{
       owner_id: string;
       has_claim: boolean;
       expired: boolean;
+      status: string;
     }>(
-      `SELECT li.user_id AS owner_id,
+      `SELECT li.user_id AS owner_id, li.status,
               (li.expires_at IS NOT NULL AND li.expires_at <= NOW()) AS expired,
               EXISTS (
                 SELECT 1 FROM public.claims c
@@ -48,7 +60,10 @@ export async function GET(request: NextRequest) {
         { status: 404, headers: { "Cache-Control": "private, no-store" } },
       );
     }
-    if (participant.expired && participant.owner_id !== userId) {
+    if (
+      (participant.expired || participant.status === "expired") &&
+      participant.owner_id !== userId
+    ) {
       return NextResponse.json(
         { error: "Conversation not found" },
         { status: 404, headers: { "Cache-Control": "private, no-store" } },
@@ -87,6 +102,12 @@ export async function GET(request: NextRequest) {
       { status: 200, headers: { "Cache-Control": "private, no-store" } },
     );
   } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401, headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
     logSafeError("lost_item.messages_read.failed", error, {
       operation: "read_item_messages",
       stage: "database_read",
@@ -110,7 +131,7 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
           error: parsed.error.issues[0]?.message || "Invalid message",
           fieldErrors: parsed.error.flatten().fieldErrors,
         },
-        { status: 400 },
+        { status: 400 }
       );
     }
 
@@ -123,7 +144,6 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
       return rateLimit.response!;
     }
     const userId = rateLimit.userId!;
-
     const { itemId, receiverId, messageText } = parsed.data;
 
     const messageWithProfile = await transaction(async (client) => {
@@ -202,6 +222,12 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
       headers: { "Cache-Control": "private, no-store" },
     });
   } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401, headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
     if (error instanceof Error && error.message === "ITEM_NOT_FOUND") {
       return NextResponse.json({ error: "Item not found" }, { status: 404 });
     }

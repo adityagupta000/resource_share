@@ -164,16 +164,18 @@ test.describe("Feedback pagination", () => {
       ).toBe(false);
       await expect(page.getByText("No feedback found.")).toBeVisible();
 
-      await pool.query(
+      const insertedBetweenReads = await pool.query<{ id: string }>(
         `INSERT INTO public.feedback
            (user_id, type, subject, description, priority, status, created_at)
-         VALUES ($1, 'bug', $2, $3, 'medium', 'open', '2025-01-15T12:00:00Z')`,
+           VALUES ($1, 'bug', $2, $3, 'medium', 'open', '2025-01-15T12:00:00Z')
+           RETURNING id`,
         [
           peer.id,
           "Synthetic pagination feedback inserted between reads",
           syntheticDescription,
         ],
       );
+      feedbackIds.push(insertedBetweenReads.rows[0].id);
       await page.goto(
         `${appBaseURL}/feedback?type=bug&status=open&page=7`,
       );

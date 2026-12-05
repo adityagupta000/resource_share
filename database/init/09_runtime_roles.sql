@@ -94,19 +94,19 @@ GRANT EXECUTE ON FUNCTION auth.cleanup_expired_sessions() TO campusconnect_cron;
 REVOKE ALL ON FUNCTION public.cleanup_old_audit_logs() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.cleanup_old_audit_logs() TO campusconnect_cron;
 
-DO $$
+DO $admin_action_grants$
 BEGIN
   IF to_regclass('auth.account_access') IS NOT NULL THEN
-    EXECUTE 'REVOKE ALL ON TABLE auth.account_access FROM PUBLIC';
-    EXECUTE 'REVOKE ALL ON TABLE auth.account_access FROM campusconnect_app, campusconnect_cron, campusconnect_backup, campusconnect_admin_actions';
-    EXECUTE 'GRANT SELECT ON TABLE auth.account_access TO campusconnect_app';
+    EXECUTE 'REVOKE ALL ON TABLE auth.account_access FROM PUBLIC, campusconnect_app, campusconnect_cron, campusconnect_backup, campusconnect_admin_actions, campusconnect_app_login, campusconnect_cron_login, campusconnect_backup_login, campusconnect_admin_actions_login';
+    EXECUTE 'GRANT SELECT ON TABLE auth.account_access TO campusconnect_app, campusconnect_backup';
   END IF;
+
   IF to_regprocedure('auth.admin_manage_user(uuid,uuid,text,text,text)') IS NOT NULL THEN
-    EXECUTE 'REVOKE ALL ON FUNCTION auth.admin_manage_user(UUID, UUID, TEXT, TEXT, TEXT) FROM PUBLIC, campusconnect_app, campusconnect_cron, campusconnect_backup';
+    EXECUTE 'REVOKE ALL ON FUNCTION auth.admin_manage_user(UUID, UUID, TEXT, TEXT, TEXT) FROM PUBLIC, campusconnect_app, campusconnect_cron, campusconnect_backup, campusconnect_app_login, campusconnect_cron_login, campusconnect_backup_login, campusconnect_admin_actions_login';
     EXECUTE 'GRANT EXECUTE ON FUNCTION auth.admin_manage_user(UUID, UUID, TEXT, TEXT, TEXT) TO campusconnect_admin_actions';
   END IF;
 END
-$$;
+$admin_action_grants$;
 
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public, auth TO campusconnect_app;
 GRANT SELECT ON ALL SEQUENCES IN SCHEMA public, auth TO campusconnect_backup;

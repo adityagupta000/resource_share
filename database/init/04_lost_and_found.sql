@@ -214,12 +214,23 @@ BEGIN
     RAISE EXCEPTION 'Lost item does not exist';
   END IF;
 
-  IF item_expires_at IS NOT NULL AND item_expires_at <= NOW() THEN
+  IF item_status = 'expired'
+     OR (item_expires_at IS NOT NULL AND item_expires_at <= NOW()) THEN
     RAISE EXCEPTION 'CONVERSATION_EXPIRED';
   END IF;
 
   -- The owner may reply to existing threads after claims are resolved.
   IF NEW.sender_id = item_owner_id THEN
+    SELECT claim_status
+    INTO sender_claim_status
+    FROM claims
+    WHERE item_id = NEW.item_id
+      AND claimer_id = NEW.receiver_id
+    FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'CONVERSATION_FORBIDDEN';
+    END IF;
+
     RETURN NEW;
   END IF;
 
@@ -229,6 +240,10 @@ BEGIN
   FOR UPDATE;
 
   IF sender_claim_status IS NULL THEN
+    RAISE EXCEPTION 'CONVERSATION_FORBIDDEN';
+  END IF;
+
+  IF NEW.receiver_id <> item_owner_id THEN
     RAISE EXCEPTION 'CONVERSATION_FORBIDDEN';
   END IF;
 
@@ -296,5 +311,55 @@ CREATE TRIGGER check_existing_claim_trigger
   BEFORE INSERT ON claims
   FOR EACH ROW
   EXECUTE FUNCTION check_existing_claim();
+
+CREATE OR REPLACE FUNCTION resolve_claims_for_winner()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  item_status VARCHAR(50);
+  item_expires_at TIMESTAMPTZ;
+BEGIN
+  IF NEW.claim_status = 'approved'
+     AND OLD.claim_status IS DISTINCT FROM NEW.claim_status THEN
+    SELECT status, expires_at
+    INTO item_status, item_expires_at
+    FROM lost_items
+    WHERE id = NEW.item_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'ITEM_NOT_FOUND';
+    END IF;
+    IF item_status = 'expired'
+       OR (item_expires_at IS NOT NULL AND item_expires_at <= NOW()) THEN
+      RAISE EXCEPTION 'ITEM_EXPIRED';
+    END IF;
+    IF item_status = 'claimed' THEN
+      RAISE EXCEPTION 'ITEM_CLAIMED';
+    END IF;
+
+    UPDATE lost_items
+    SET status = 'claimed',
+        claimed_at = COALESCE(claimed_at, NOW()),
+        expires_at = NOW() + INTERVAL '24 hours'
+    WHERE id = NEW.item_id;
+
+    UPDATE claims
+    SET claim_status = 'rejected', resolved_at = NOW()
+    WHERE item_id = NEW.item_id
+      AND id <> NEW.id
+      AND claim_status = 'pending';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS resolve_claims_for_winner_trigger ON claims;
+CREATE TRIGGER resolve_claims_for_winner_trigger
+  AFTER UPDATE OF claim_status ON claims
+  FOR EACH ROW
+  EXECUTE FUNCTION resolve_claims_for_winner();
 
 COMMIT;

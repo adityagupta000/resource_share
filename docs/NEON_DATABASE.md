@@ -33,6 +33,10 @@ Set these variables:
   only the audited administrator-action function. It has no direct table
   privileges; the shared app login cannot execute the function or write role
   and suspension state.
+  The backup login has `SELECT` access to `auth.account_access` so suspension
+  state is included in backups; it cannot modify that table or execute
+  administrator actions. The admin-actions login name is fixed as
+  `campusconnect_admin_actions_login`.
 - `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and optionally `ADMIN_NAME`: credentials for
   the one-shot first-admin provisioner. Do not reuse the Neon owner password.
 
@@ -93,11 +97,13 @@ Run one operation at a time from the repository root, with Docker available:
    npm run db:verify:neon
    ```
 
-   This checks role attributes, required grants, denied writes, allowed
-   cleanup operations, and a direct schema-only dump using the read-only backup
-   role. It also checks the `auth.uid()` stub. The stub returns `NULL`; it does
-   not identify a web user. The cron login has `auth` schema usage only to call
-   its granted session-cleanup function; it has no direct auth-table access.
+   This checks role attributes, required grants, denied writes, the allowed
+   cleanup operation, and a direct schema-only dump using the read-only backup
+   role. It also verifies read-only access to suspension state, denial of
+   administrator actions, and the `auth.uid()` stub. The stub returns `NULL`;
+   it does not identify a web user. The cron login has `auth` schema usage only
+   to call its granted session-cleanup function; it has no direct auth-table
+   access.
    Server-side application queries must continue to apply their own verified
    user-ID filters. The current database role policies intentionally grant the
    app role broad table access, so they are not a replacement for application
@@ -131,3 +137,80 @@ For the app role, a query filtered with `id = auth.uid()` therefore returns no
 rows; the server must use the authenticated user ID explicitly. The verifier
 also confirms that cleanup cannot update resources or read profiles, backup is
 read-only, and the app cannot change `profiles.role` or create database roles.
+
+## Administrator account actions rollout
+
+The role-change, suspension, and restoration feature requires
+`database/migrations/20261203_admin_account_actions.sql`. It adds
+`auth.account_access` and a security-definer function owned by `DB_OWNER`.
+The function records an audit event and atomically updates the role or
+suspension state; suspension also revokes all target sessions. It rechecks the
+actor's confirmed, usable administrator status inside the transaction and
+prevents self-demotion/self-suspension and removal of the last other usable
+administrator.
+
+The forward migration
+`database/migrations/20261203_admin_account_actions_backup_read.sql` grants
+the existing `campusconnect_backup` role read-only access to
+`auth.account_access`. This supports databases where the original
+admin-actions migration was already recorded before backup access was added;
+`npm run db:migrate:neon` applies it without replaying the recorded migration.
+
+The migration provisions the fixed `campusconnect_admin_actions` NOLOGIN role
+and `campusconnect_admin_actions_login` login. The login inherits only function
+execution through the group role. It receives no direct table or sequence
+privileges. The shared `campusconnect_app` role can read suspension state but
+cannot update it, update `profiles.role`, or execute the privileged function.
+Existing profile-field update grants are preserved.
+
+The read-only backup role also has `SELECT` on `auth.account_access`, ensuring
+suspension state is present in database backups and available after restore.
+It receives no write privileges on that table and cannot execute the
+administrator-action function.
+
+For an approved production rollout:
+
+1. Confirm the Neon production branch and database in both credential-free
+   `DATABASE_DIRECT_URL` and pooled `DATABASE_URL`; the operator checks that
+   they identify the same branch and database. Do not copy owner credentials
+   into Render.
+2. Generate a unique password of at least 32 characters. Put the same
+   `DB_ADMIN_ACTIONS_PASSWORD` in the ignored `.env.neon.local` and the existing
+   Render service's environment settings. Do not put it in a log or chat.
+3. Apply the migration from the repository root with:
+
+   ```powershell
+   npm run db:migrate:neon
+   ```
+
+   This invokes the real operator workflow, which applies pending migrations
+   against the direct Neon endpoint and records the migration only after it
+   succeeds. It does not create test accounts or change existing account roles.
+4. Verify the app, cron, backup, and administrator-action logins against that
+   same branch:
+
+   ```powershell
+   npm run db:verify:neon
+   ```
+
+   The verifier checks the shared app login cannot execute the action function
+   or directly write role/suspension state, and that the dedicated login can
+   execute the guarded function but cannot write the underlying tables.
+5. In Render, set the new `DB_ADMIN_ACTIONS_PASSWORD` value before deploying
+   the reviewed commit. Keep the existing `DATABASE_URL` credential-free pooled
+   endpoint, `DB_APP_USER=campusconnect_app_login`, and `DB_APP_PASSWORD` intact.
+   The application reads `DB_ADMIN_ACTIONS_PASSWORD`; its dedicated login name
+   is fixed, not a Render setting. Deploy the reviewed commit and confirm the
+   deployed commit SHA in the Render deployment details before testing the
+   admin page. Do not perform live role or suspension actions without separate
+   approval.
+
+The migration is additive and has no automatic down migration. An older app
+release continues to use its existing auth, profile, and session tables after
+the migration; supported profile-field updates remain granted. The older code
+does not understand `auth.account_access`, however, so rolling back the app
+while suspended accounts remain would disable the new sign-in/session checks.
+Before an app rollback, use the new release to restore suspended accounts and
+confirm no suspensions remain, or keep a compatible release running. Do not
+drop the table, function, roles, or audit rows as part of rollback. Retain the
+password setting until the reviewed application release is restored.
