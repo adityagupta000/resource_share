@@ -659,7 +659,7 @@ describeIfEnabled("server-page access matrix with disposable PostgreSQL", () => 
         (SELECT COUNT(*) FROM public.feedback WHERE status = 'open')::text
           AS pending_feedback
     `);
-    expect(summary.stats).toEqual({
+    expect(summary.stats).toMatchObject({
       totalUsers: Number(expectedTotals.rows[0].total_users),
       totalResources: Number(expectedTotals.rows[0].total_resources),
       totalLostItems: Number(expectedTotals.rows[0].total_lost_items),

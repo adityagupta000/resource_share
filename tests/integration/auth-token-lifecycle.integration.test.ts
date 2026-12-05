@@ -12,6 +12,7 @@ import {
   signUp,
 } from "@/lib/auth/self-hosted";
 import { getPool, query } from "@/lib/database/client";
+import { createOwnerPool } from "../e2e/phase08-fixture";
 import { assertRequiredPostgresIntegration } from "./required-postgres-env";
 
 assertRequiredPostgresIntegration("PHASE01_INTEGRATION_DB", [
@@ -26,6 +27,7 @@ const describeIfEnabled = enabled ? describe : describe.skip;
 
 describeIfEnabled("PostgreSQL auth token lifecycle", () => {
   const fixtureUserIds: string[] = [];
+  const ownerPool = createOwnerPool();
 
   beforeAll(() => {
     if (!process.env.DB_HOST || !process.env.DB_PASSWORD) {
@@ -46,7 +48,7 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
 
   afterAll(async () => {
     if (enabled) {
-      await getPool().end();
+      await Promise.all([getPool().end(), ownerPool.end()]);
     }
   });
 
@@ -227,7 +229,7 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
     const triggerName = `test_reset_rollback_${suffix}`;
 
     try {
-      await query(`
+      await ownerPool.query(`
         CREATE FUNCTION ${functionName}()
         RETURNS trigger
         LANGUAGE plpgsql
@@ -240,7 +242,7 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
         END;
         $$;
       `);
-      await query(`
+      await ownerPool.query(`
         CREATE TRIGGER ${triggerName}
         BEFORE DELETE ON auth.sessions
         FOR EACH ROW EXECUTE FUNCTION ${functionName}()
@@ -266,8 +268,10 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
         session_count: 1,
       });
     } finally {
-      await query(`DROP TRIGGER IF EXISTS ${triggerName} ON auth.sessions`);
-      await query(`DROP FUNCTION IF EXISTS ${functionName}()`);
+      await ownerPool.query(
+        `DROP TRIGGER IF EXISTS ${triggerName} ON auth.sessions`,
+      );
+      await ownerPool.query(`DROP FUNCTION IF EXISTS ${functionName}()`);
     }
   });
 

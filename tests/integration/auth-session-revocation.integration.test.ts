@@ -13,6 +13,7 @@ import {
   signOut,
 } from "@/lib/auth/self-hosted";
 import { getPool, query } from "@/lib/database/client";
+import { createOwnerPool } from "../e2e/phase08-fixture";
 import { assertRequiredPostgresIntegration } from "./required-postgres-env";
 
 assertRequiredPostgresIntegration("PHASE01_INTEGRATION_DB", [
@@ -30,6 +31,7 @@ const originalEmailConfirmationRequired =
 describeIfEnabled("PostgreSQL-backed authentication session validation", () => {
   const fixtureUserIds: string[] = [];
   const fixtureItemIds: string[] = [];
+  const ownerPool = createOwnerPool();
 
   beforeAll(() => {
     if (!process.env.DB_HOST || !process.env.DB_PASSWORD) {
@@ -58,7 +60,7 @@ describeIfEnabled("PostgreSQL-backed authentication session validation", () => {
 
   afterAll(async () => {
     if (enabled) {
-      await getPool().end();
+      await Promise.all([getPool().end(), ownerPool.end()]);
     }
     if (originalEmailConfirmationRequired === undefined) {
       delete process.env.EMAIL_CONFIRMATION_REQUIRED;
@@ -183,7 +185,9 @@ describeIfEnabled("PostgreSQL-backed authentication session validation", () => {
   it("preserves session retrieval when the public profile row is missing", async () => {
     const user = await createFixtureUser();
     const token = await generateJWT(user.id, user.email);
-    await query("DELETE FROM public.profiles WHERE id = $1", [user.id]);
+    await ownerPool.query("DELETE FROM public.profiles WHERE id = $1", [
+      user.id,
+    ]);
     await query(
       `INSERT INTO auth.sessions (user_id, token, expires_at)
        VALUES ($1, $2, $3)`,
