@@ -132,7 +132,9 @@ endpoints until the fixed version is restored. No schema migration is required.
 <details>
 <summary>Email Confirmation reference</summary>
 
-New accounts cannot log in until the email address is confirmed. Confirmation tokens are 64-character hex strings (`crypto.randomBytes(32)`) with no expiry (single-use).
+New accounts cannot log in until the email address is confirmed. Confirmation
+tokens are 64-character hex strings (`crypto.randomBytes(32)`), expire 24 hours
+after `confirmation_sent_at` is set, and are single-use.
 
 `EMAIL_CONFIRMATION_REQUIRED=true` in `.env` controls this.
 
