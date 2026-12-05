@@ -16,8 +16,9 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { fetchWithCSRF } from "@/lib/csrf";
 
-interface AdminUser {
-  id: string;
+export interface AdminUser {
+  account_ref: string;
+  user_id?: string;
   name: string;
   email?: string;
   roll_number?: string | null;
@@ -27,51 +28,56 @@ interface AdminUser {
   is_suspended?: boolean;
 }
 
-type Role = AdminUser["role"];
-type RoleSelection = Exclude<Role, null> | "unassigned";
+type RoleSelection = NonNullable<AdminUser["role"]> | "unassigned";
 
 interface UserManagementProps {
   users: AdminUser[];
+  canSearchEmail: boolean;
   canEditRoles: boolean;
   currentAdminId?: string;
 }
 
+function getRoleMap(users: AdminUser[]) {
+  const roles: Record<string, RoleSelection> = {};
+  for (const user of users) {
+    roles[user.account_ref] = user.role ?? "unassigned";
+  }
+  return roles;
+}
+
 export function UserManagement({
   users,
+  canSearchEmail,
   canEditRoles,
   currentAdminId,
 }: UserManagementProps) {
   const router = useRouter();
   const [search, setSearch] = useState("");
-  const [selectedRoles, setSelectedRoles] = useState<
-    Record<string, RoleSelection>
-  >({});
+  const [selectedRoles, setSelectedRoles] = useState(() => getRoleMap(users));
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
 
   useEffect(() => {
-    const roles: Record<string, RoleSelection> = {};
-    for (const user of users) {
-      roles[user.id] = user.role ?? "unassigned";
-    }
-    setSelectedRoles(roles);
+    setSelectedRoles(getRoleMap(users));
   }, [users]);
 
   const filteredUsers = users.filter(
     (user) =>
       user.name.toLowerCase().includes(search.toLowerCase()) ||
-      user.email?.toLowerCase().includes(search.toLowerCase()) ||
-      user.roll_number?.toLowerCase().includes(search.toLowerCase()),
+      user.account_ref.toLowerCase().includes(search.toLowerCase()) ||
+      (canSearchEmail &&
+        (user.email?.toLowerCase().includes(search.toLowerCase()) ||
+          user.roll_number?.toLowerCase().includes(search.toLowerCase()))),
   );
 
   const submitAction = async (
     user: AdminUser,
     action: { role: RoleSelection } | { action: "suspend" | "restore" },
   ) => {
-    const reason = reasons[user.id]?.trim() ?? "";
-    if (!reason) return;
+    const reason = reasons[user.account_ref]?.trim() ?? "";
+    if (!user.user_id || !reason) return;
     if (
-      user.id === currentAdminId &&
+      user.user_id === currentAdminId &&
       ("action" in action
         ? action.action === "suspend"
         : action.role !== "admin")
@@ -87,10 +93,10 @@ export function UserManagement({
         : { action: action.action, reason };
     if (!body) return;
 
-    setBusyUserId(user.id);
+    setBusyUserId(user.user_id);
     try {
       const response = await fetchWithCSRF(
-        `/api/admin/users/${encodeURIComponent(user.id)}`,
+        `/api/admin/users/${encodeURIComponent(user.user_id)}`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -110,7 +116,10 @@ export function UserManagement({
             ? "Account access suspended"
             : "Account access restored",
       );
-      setReasons((current) => ({ ...current, [user.id]: "" }));
+      setReasons((current) => ({
+        ...current,
+        [user.account_ref]: "",
+      }));
       router.refresh();
     } catch (error) {
       toast.error(
@@ -158,7 +167,11 @@ export function UserManagement({
       <div className="relative">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
-          placeholder="Search the latest 50 users by name, email, or roll number..."
+          placeholder={
+            canSearchEmail
+              ? "Search the latest 50 users by name, email, or roll number..."
+              : "Search the latest 50 users by name or account reference..."
+          }
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="pl-10"
@@ -168,14 +181,13 @@ export function UserManagement({
       <div className="grid gap-3">
         {filteredUsers.map((user) => {
           const roleColor = getRoleBadgeColor(user.role ?? "unassigned");
-          const reason = reasons[user.id] ?? "";
-          const selectedRole =
-            selectedRoles[user.id] ?? user.role ?? "unassigned";
-          const isSelf = user.id === currentAdminId;
-          const isBusy = busyUserId === user.id;
+          const reason = reasons[user.account_ref] ?? "";
+          const selectedRole = selectedRoles[user.account_ref] ?? "unassigned";
+          const isSelf = user.user_id === currentAdminId;
+          const isBusy = busyUserId === user.user_id;
           return (
             <Card
-              key={user.id}
+              key={user.account_ref}
               className={`border-2 p-4 sm:p-6 transition-all hover:shadow-md hover:border-blue-500/50 ${roleColor.border} bg-linear-to-br ${roleColor.bg} to-transparent`}
             >
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -195,12 +207,14 @@ export function UserManagement({
                     )}
                   </div>
                   <div className="flex flex-wrap gap-4 text-sm text-muted-foreground font-mono">
-                    {user.email && (
-                      <span className="inline-flex items-center gap-1">
-                        {user.email}
-                      </span>
-                    )}
-                    {user.roll_number && (
+                    <span className="inline-flex items-center gap-1">
+                      {canSearchEmail && user.email ? (
+                        <span>{user.email}</span>
+                      ) : (
+                        <span>Ref: {user.account_ref}</span>
+                      )}
+                    </span>
+                    {canSearchEmail && user.roll_number && (
                       <span className="inline-flex items-center gap-1">
                         {user.roll_number}
                       </span>
@@ -212,7 +226,7 @@ export function UserManagement({
                     )}
                   </div>
                 </div>
-                {canEditRoles && (
+                {canEditRoles && user.user_id && (
                   <div className="flex flex-col items-stretch gap-2 sm:items-end">
                     <Input
                       aria-label={`Reason for actions on ${user.name}`}
@@ -222,7 +236,7 @@ export function UserManagement({
                       onChange={(event) =>
                         setReasons((current) => ({
                           ...current,
-                          [user.id]: event.target.value,
+                          [user.account_ref]: event.target.value,
                         }))
                       }
                       disabled={isBusy}
@@ -230,7 +244,7 @@ export function UserManagement({
                     <div className="flex flex-wrap items-end gap-2">
                       <div className="space-y-1">
                         <label
-                          htmlFor={`user-role-${user.id}`}
+                          htmlFor={`user-role-${user.account_ref}`}
                           className="text-xs text-muted-foreground"
                         >
                           Change role
@@ -246,14 +260,14 @@ export function UserManagement({
                             ) {
                               setSelectedRoles((current) => ({
                                 ...current,
-                                [user.id]: role,
+                                [user.account_ref]: role,
                               }));
                             }
                           }}
                           disabled={isBusy}
                         >
                           <SelectTrigger
-                            id={`user-role-${user.id}`}
+                            id={`user-role-${user.account_ref}`}
                             aria-label={`Role for ${user.name}`}
                           >
                             <SelectValue />
@@ -280,6 +294,7 @@ export function UserManagement({
                           selectedRole === user.role ||
                           (isSelf && selectedRole !== "admin")
                         }
+                        aria-label={`Save role for ${user.name}`}
                       >
                         {isBusy ? "Saving..." : "Save role"}
                       </Button>
@@ -292,6 +307,11 @@ export function UserManagement({
                           })
                         }
                         disabled={isBusy || !reason.trim() || isSelf}
+                        aria-label={
+                          user.is_suspended
+                            ? `Restore access for ${user.name}`
+                            : `Suspend account for ${user.name}`
+                        }
                       >
                         {user.is_suspended ? "Restore access" : "Suspend"}
                       </Button>

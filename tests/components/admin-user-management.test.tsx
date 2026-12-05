@@ -1,6 +1,9 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { UserManagement } from "@/components/admin/user-management";
+import {
+  UserManagement,
+  type AdminUser,
+} from "@/components/admin/user-management";
 
 const mockFetchWithCSRF = jest.fn();
 const mockRefresh = jest.fn();
@@ -15,8 +18,9 @@ jest.mock("sonner", () => ({
   toast: { success: jest.fn(), error: jest.fn() },
 }));
 
-const student = {
-  id: "00000000-0000-4000-8000-000000000012",
+const adminUser: AdminUser = {
+  account_ref: "acct-0123456789abcdef01234567",
+  user_id: "00000000-0000-4000-8000-000000000012",
   name: "Synthetic Student",
   email: "student@example.test",
   roll_number: "SYNTHETIC-01",
@@ -24,6 +28,16 @@ const student = {
   branch: "CSE",
   role: "student" as const,
   is_suspended: false,
+};
+
+const moderatorUser: AdminUser = {
+  account_ref: adminUser.account_ref,
+  name: adminUser.name,
+  email: adminUser.email,
+  roll_number: adminUser.roll_number,
+  semester: adminUser.semester,
+  branch: adminUser.branch,
+  role: adminUser.role,
 };
 
 describe("UserManagement", () => {
@@ -52,20 +66,33 @@ describe("UserManagement", () => {
     jest.clearAllMocks();
   });
 
-  it("keeps the moderator directory read-only", () => {
-    render(
+  it("keeps moderator search and display limited to names and account references", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
       <UserManagement
-        users={[student]}
+        users={[moderatorUser]}
+        canSearchEmail={false}
         canEditRoles={false}
       />,
     );
 
+    const search = screen.getByPlaceholderText(
+      "Search the latest 50 users by name or account reference...",
+    );
+    expect(container.textContent).toContain(adminUser.account_ref);
+    expect(container.textContent).not.toContain(adminUser.email);
+    expect(container.textContent).not.toContain(adminUser.roll_number);
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /save role/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /suspend/i })).toBeNull();
     expect(
       screen.queryByRole("textbox", { name: /reason for actions/i }),
     ).toBeNull();
+
+    await user.type(search, adminUser.email!);
+    expect(
+      screen.getByText("No users found matching your search."),
+    ).toBeVisible();
   });
 
   it("submits role changes and reversible suspension actions with reasons", async () => {
@@ -82,25 +109,28 @@ describe("UserManagement", () => {
 
     const { rerender } = render(
       <UserManagement
-        users={[student]}
+        users={[adminUser]}
+        canSearchEmail
         canEditRoles
         currentAdminId="00000000-0000-4000-8000-000000000099"
       />,
     );
     const reason = screen.getByRole("textbox", {
-      name: `Reason for actions on ${student.name}`,
+      name: `Reason for actions on ${adminUser.name}`,
     });
     await user.type(reason, "Assigning moderation duties");
     await user.click(
-      screen.getByRole("combobox", { name: `Role for ${student.name}` }),
+      screen.getByRole("combobox", { name: `Role for ${adminUser.name}` }),
     );
     await user.click(screen.getByRole("option", { name: "Moderator" }));
-    await user.click(screen.getByRole("button", { name: "Save role" }));
+    await user.click(
+      screen.getByRole("button", { name: `Save role for ${adminUser.name}` }),
+    );
 
     await waitFor(() => {
       expect(mockFetchWithCSRF).toHaveBeenNthCalledWith(
         1,
-        `/api/admin/users/${student.id}`,
+        `/api/admin/users/${adminUser.user_id}`,
         expect.objectContaining({
           method: "PUT",
           body: JSON.stringify({
@@ -113,11 +143,15 @@ describe("UserManagement", () => {
 
     await user.clear(reason);
     await user.type(reason, "Temporary access review");
-    await user.click(screen.getByRole("button", { name: "Suspend" }));
+    await user.click(
+      screen.getByRole("button", {
+        name: `Suspend account for ${adminUser.name}`,
+      }),
+    );
     await waitFor(() => {
       expect(mockFetchWithCSRF).toHaveBeenNthCalledWith(
         2,
-        `/api/admin/users/${student.id}`,
+        `/api/admin/users/${adminUser.user_id}`,
         expect.objectContaining({
           method: "PUT",
           body: JSON.stringify({
@@ -130,14 +164,17 @@ describe("UserManagement", () => {
 
     rerender(
       <UserManagement
-        users={[{ ...student, is_suspended: true }]}
+        users={[{ ...adminUser, is_suspended: true }]}
+        canSearchEmail
         canEditRoles
         currentAdminId="00000000-0000-4000-8000-000000000099"
       />,
     );
     expect(screen.getByText("Suspended")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Restore access" }),
+      screen.getByRole("button", {
+        name: `Restore access for ${adminUser.name}`,
+      }),
     ).toBeInTheDocument();
   });
 });

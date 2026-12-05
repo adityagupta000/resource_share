@@ -17,18 +17,18 @@ export interface AuditLogEntry {
   id: string;
   event_type: string;
   severity: "low" | "medium" | "high" | "critical";
-  user_id: string | null;
-  ip_address: string | null;
-  user_agent: string | null;
-  message: string | null;
-  metadata: Record<string, unknown> | null;
   created_at: string;
+  user_id?: string | null;
+  actor_ref?: string | null;
+  ip_address?: string | null;
+  message?: string | null;
   user_name?: string | null;
   user_email?: string | null;
 }
 
 interface SecurityAuditLogProps {
   logs: AuditLogEntry[];
+  showSensitiveDetails: boolean;
 }
 
 const SEVERITY_COLORS: Record<string, string> = {
@@ -53,7 +53,10 @@ const EVENT_LABELS: Record<string, string> = {
   admin_action: "Admin Action",
 };
 
-export function SecurityAuditLog({ logs }: SecurityAuditLogProps) {
+export function SecurityAuditLog({
+  logs,
+  showSensitiveDetails,
+}: SecurityAuditLogProps) {
   const [search, setSearch] = useState("");
   const [severityFilter, setSeverityFilter] = useState("all");
   const [eventFilter, setEventFilter] = useState("all");
@@ -62,10 +65,13 @@ export function SecurityAuditLog({ logs }: SecurityAuditLogProps) {
     const matchesSearch =
       !search ||
       log.event_type.toLowerCase().includes(search.toLowerCase()) ||
-      log.message?.toLowerCase().includes(search.toLowerCase()) ||
-      log.ip_address?.includes(search) ||
-      log.user_email?.toLowerCase().includes(search.toLowerCase()) ||
-      log.user_name?.toLowerCase().includes(search.toLowerCase());
+      log.user_name?.toLowerCase().includes(search.toLowerCase()) ||
+      log.actor_ref?.toLowerCase().includes(search.toLowerCase()) ||
+      (showSensitiveDetails &&
+        (log.message?.toLowerCase().includes(search.toLowerCase()) ||
+          log.ip_address?.includes(search) ||
+          log.user_id?.toLowerCase().includes(search.toLowerCase()) ||
+          log.user_email?.toLowerCase().includes(search.toLowerCase())));
 
     const matchesSeverity =
       severityFilter === "all" || log.severity === severityFilter;
@@ -85,7 +91,11 @@ export function SecurityAuditLog({ logs }: SecurityAuditLogProps) {
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search by event, IP, user, or message..."
+            placeholder={
+              showSensitiveDetails
+                ? "Search by event, account, IP, email, or message..."
+                : "Search by event, account reference, or user..."
+            }
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
@@ -146,8 +156,20 @@ export function SecurityAuditLog({ logs }: SecurityAuditLogProps) {
                       <span className="text-sm text-muted-foreground">
                         — {log.user_name}
                         {log.user_email && (
-                          <span className="ml-1">({log.user_email})</span>
+                          showSensitiveDetails && (
+                            <span className="ml-1">({log.user_email})</span>
+                          )
                         )}
+                      </span>
+                    )}
+                    {!showSensitiveDetails && log.actor_ref && (
+                      <span className="text-xs text-muted-foreground">
+                        Ref: {log.actor_ref}
+                      </span>
+                    )}
+                    {showSensitiveDetails && log.user_id && (
+                      <span className="text-xs text-muted-foreground">
+                        Account ID: {log.user_id}
                       </span>
                     )}
                   </div>
@@ -157,8 +179,10 @@ export function SecurityAuditLog({ logs }: SecurityAuditLogProps) {
                 </div>
 
                 <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                  {log.ip_address && <span>IP: {log.ip_address}</span>}
-                  {log.message && (
+                  {showSensitiveDetails && log.ip_address && (
+                    <span>IP: {log.ip_address}</span>
+                  )}
+                  {showSensitiveDetails && log.message && (
                     <span className="text-foreground/70">{log.message}</span>
                   )}
                 </div>
