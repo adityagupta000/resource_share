@@ -11,6 +11,7 @@ services:
       DB_APP_PASSWORD: ${DB_APP_PASSWORD:?DB_APP_PASSWORD must be set}
       DB_CRON_PASSWORD: ${DB_CRON_PASSWORD:?DB_CRON_PASSWORD must be set}
       DB_BACKUP_PASSWORD: ${DB_BACKUP_PASSWORD:?DB_BACKUP_PASSWORD must be set}
+      DB_ADMIN_ACTIONS_PASSWORD: ${DB_ADMIN_ACTIONS_PASSWORD:?DB_ADMIN_ACTIONS_PASSWORD must be set}
       DB_SSL: false
       PGDATA: /var/lib/postgresql/data/pgdata
     volumes:
@@ -68,12 +69,14 @@ services:
       DB_APP_USER: campusconnect_app_login
       DB_PASSWORD: ${DB_APP_PASSWORD:?DB_APP_PASSWORD must be set}
       DB_APP_PASSWORD: ${DB_APP_PASSWORD:?DB_APP_PASSWORD must be set}
+      DB_ADMIN_ACTIONS_USER: campusconnect_admin_actions_login
+      DB_ADMIN_ACTIONS_PASSWORD: ${DB_ADMIN_ACTIONS_PASSWORD:?DB_ADMIN_ACTIONS_PASSWORD must be set}
       NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
       DB_SSL: false
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
       JWT_EXPIRY: ${JWT_EXPIRY:-30d}
-      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
       SESSION_COOKIE_SAMESITE: ${SESSION_COOKIE_SAMESITE:-lax}
       EMAIL_CONFIRMATION_REQUIRED: ${EMAIL_CONFIRMATION_REQUIRED:-true}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
@@ -93,7 +96,7 @@ services:
     volumes:
       - private_uploads:/app/data/uploads
     healthcheck:
-      test: ["CMD-SHELL", "node -e \"require('http').get('http://127.0.0.1:3000/api/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))\""]
+      test: ["CMD-SHELL", "node -e \"require('http').get('http://127.0.0.1:3000/api/health/ready',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))\""]
       interval: 10s
       timeout: 5s
       retries: 30

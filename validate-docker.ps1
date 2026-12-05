@@ -32,6 +32,7 @@ $requiredSecrets = @{
     DB_APP_PASSWORD = "compose-validation-app-password"
     DB_CRON_PASSWORD = "compose-validation-cron-password"
     DB_BACKUP_PASSWORD = "compose-validation-backup-password"
+    DB_ADMIN_ACTIONS_PASSWORD = "compose-validation-admin-actions-password"
     JWT_SECRET = "compose-validation-jwt-secret"
 }
 

@@ -70,7 +70,6 @@
     "@radix-ui/react-toggle": "1.2.1",
     "@radix-ui/react-toggle-group": "1.2.1",
     "@radix-ui/react-tooltip": "1.4.1",
-    "@supabase/supabase-js": "^2.110.0",
     "@types/nodemailer": "^8.0.1",
     "@types/pg": "^8.20.0",
     "argon2": "^0.45.1",

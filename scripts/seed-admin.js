@@ -1,6 +1,44 @@
 const argon2 = require("argon2");
 const { Pool } = require("pg");
+const { randomUUID } = require("node:crypto");
 const { getDirectDatabaseConfig } = require("./database-connection");
+
+const SAFE_PROVISIONING_REASONS = new Map([
+  ["ADMIN_EMAIL and ADMIN_PASSWORD are required", "ADMIN_CREDENTIALS_REQUIRED"],
+  ["ADMIN_PASSWORD must contain at least 12 characters", "ADMIN_PASSWORD_TOO_SHORT"],
+  [
+    "The configured email already belongs to a non-admin account; refusing to promote it",
+    "CONFIGURED_ACCOUNT_NOT_ADMIN",
+  ],
+  [
+    "An unrelated student account exists; refuse to silently promote or create an admin",
+    "DATABASE_NOT_EMPTY",
+  ],
+]);
+
+function logProvisioningFailure(error) {
+  const code = error && typeof error === "object" ? error.code : undefined;
+  const safeCode =
+    typeof code === "string" &&
+    (/^[0-9A-Z]{5}$/.test(code) ||
+      /^E[A-Z][A-Z0-9_]{1,31}$/.test(code) ||
+      /^ERR_[A-Z0-9_]{1,32}$/.test(code))
+      ? code
+      : "ADMIN_PROVISIONING_FAILED";
+  const reason =
+    error instanceof Error
+      ? SAFE_PROVISIONING_REASONS.get(error.message)
+      : undefined;
+
+  console.error(JSON.stringify({
+    event: "admin_provisioning_failed",
+    run_id: randomUUID(),
+    operation: "seed_admin",
+    stage: "provisioning",
+    code: safeCode,
+    ...(reason ? { reason } : {}),
+  }));
+}
 
 async function main() {
   const email = process.env.ADMIN_EMAIL?.toLowerCase().trim();
@@ -90,10 +128,11 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(
-    "Admin provisioning failed:",
-    error instanceof Error ? error.message : "Unknown error",
-  );
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((error) => {
+    logProvisioningFailure(error);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { logProvisioningFailure };

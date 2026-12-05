@@ -5,6 +5,7 @@
 const fs = require("node:fs");
 
 const DEFAULT_THRESHOLD_HOURS = 26;
+const DEFAULT_CLOCK_SKEW_TOLERANCE_MS = 5 * 60 * 1000;
 const BACKUP_ARCHIVE_PATTERN = /^backup_[A-Za-z0-9_-]+\.tar\.gz\.age$/;
 
 function invalidInventory() {
@@ -81,7 +82,7 @@ function getCompleteBackupPairs(inventory) {
       throw invalidInventory();
     }
 
-    pairs.push({ completedAt: Math.min(...modifiedAt) });
+    pairs.push({ modifiedAt });
   }
 
   return pairs;
@@ -99,28 +100,68 @@ function evaluateBackupFreshness(
     throw new Error("Backup freshness input is invalid.");
   }
 
-  const pairs = getCompleteBackupPairs(inventory).sort(
-    (left, right) => right.completedAt - left.completedAt,
-  );
+  const completePairs = getCompleteBackupPairs(inventory);
+  const eligiblePairs = [];
+  let futureDatedPairCount = 0;
+  let toleratedFutureTimestampCount = 0;
+
+  for (const pair of completePairs) {
+    const futureTimestamps = pair.modifiedAt.filter((time) => time > nowMs);
+    if (
+      futureTimestamps.some(
+        (time) => time - nowMs > DEFAULT_CLOCK_SKEW_TOLERANCE_MS,
+      )
+    ) {
+      futureDatedPairCount += 1;
+      continue;
+    }
+
+    toleratedFutureTimestampCount += futureTimestamps.length;
+    eligiblePairs.push({
+      completedAt: Math.min(
+        ...pair.modifiedAt.map((time) => Math.min(time, nowMs)),
+      ),
+    });
+  }
+
+  eligiblePairs.sort((left, right) => right.completedAt - left.completedAt);
   const thresholdMs = thresholdHours * 60 * 60 * 1000;
-  const latest = pairs[0];
+  const latest = eligiblePairs[0];
   if (!latest) {
     return {
       fresh: false,
-      code: "NO_COMPLETE_BACKUP_PAIR",
-      completePairCount: 0,
+      code:
+        completePairs.length > 0
+          ? "BACKUP_PAIR_FUTURE_DATED"
+          : "NO_COMPLETE_BACKUP_PAIR",
+      completePairCount: completePairs.length,
+      eligiblePairCount: 0,
+      futureDatedPairCount,
+      toleratedFutureTimestampCount,
       ageMs: null,
       thresholdMs,
+      clockSkewToleranceMs: DEFAULT_CLOCK_SKEW_TOLERANCE_MS,
     };
   }
 
-  const ageMs = Math.max(0, nowMs - latest.completedAt);
+  const ageMs = nowMs - latest.completedAt;
+  const fresh = ageMs <= thresholdMs;
   return {
-    fresh: ageMs <= thresholdMs,
-    code: ageMs <= thresholdMs ? "BACKUP_PAIR_CURRENT" : "BACKUP_PAIR_OVERDUE",
-    completePairCount: pairs.length,
+    fresh,
+    code: fresh
+      ? futureDatedPairCount > 0
+        ? "BACKUP_PAIR_CURRENT_WITH_FUTURE_DATED_PAIR"
+        : toleratedFutureTimestampCount > 0
+          ? "BACKUP_PAIR_CURRENT_WITH_CLOCK_SKEW"
+          : "BACKUP_PAIR_CURRENT"
+      : "BACKUP_PAIR_OVERDUE",
+    completePairCount: completePairs.length,
+    eligiblePairCount: eligiblePairs.length,
+    futureDatedPairCount,
+    toleratedFutureTimestampCount,
     ageMs,
     thresholdMs,
+    clockSkewToleranceMs: DEFAULT_CLOCK_SKEW_TOLERANCE_MS,
   };
 }
 
@@ -155,11 +196,16 @@ function main() {
         event: "backup_freshness_check",
         code: result.code,
         complete_pair_count: result.completePairCount,
+        eligible_pair_count: result.eligiblePairCount,
+        future_dated_pair_count: result.futureDatedPairCount,
+        tolerated_future_timestamp_count: result.toleratedFutureTimestampCount,
         age_hours:
           result.ageMs === null
             ? null
             : Math.round((result.ageMs / (60 * 60 * 1000)) * 100) / 100,
         threshold_hours: DEFAULT_THRESHOLD_HOURS,
+        clock_skew_tolerance_minutes:
+          DEFAULT_CLOCK_SKEW_TOLERANCE_MS / (60 * 1000),
       }),
     );
     if (!result.fresh) {

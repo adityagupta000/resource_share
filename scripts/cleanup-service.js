@@ -4,7 +4,10 @@
 
 const { randomUUID } = require("node:crypto");
 const { Client } = require("pg");
-const { cleanupExpiredPrivateFiles } = require("./private-file-storage");
+const {
+  cleanupExpiredPrivateFiles,
+  validateNamedAssetIds,
+} = require("./private-file-storage");
 const { getDirectDatabaseConfig } = require("./database-connection");
 const { getPrivateStorageConfig } = require("./private-object-storage");
 
@@ -28,6 +31,8 @@ const SAFE_CLEANUP_CODES = new Set([
   "EXPECTED_NEON_BRANCH_REQUIRED",
   "INVALID_CLEANUP_CONFIGURATION",
   "INVALID_CLEANUP_RESULT",
+  "INVALID_NAMED_CLEANUP_SCOPE",
+  "NAMED_CLEANUP_SCOPE_CHANGED",
 ]);
 
 const directConfig = getDirectDatabaseConfig(
@@ -172,6 +177,24 @@ async function runCleanupOnce(options = {}) {
   const clientFactory =
     options.clientFactory || (() => new Client(databaseConfig));
   const batchSize = options.batchSize === undefined ? 100 : options.batchSize;
+  let namedAssetIds;
+  try {
+    namedAssetIds =
+      options.namedAssetIds === undefined
+        ? undefined
+        : validateNamedAssetIds(options.namedAssetIds);
+  } catch (error) {
+    throw new CleanupFailure({
+      runId,
+      stage: "configuration",
+      error,
+      attempts: 0,
+      retries,
+      durationMs: Date.now() - startedAtMs,
+      counts,
+      attemptsByStage,
+    });
+  }
   const expectedBranchId =
     options.expectedNeonBranchId || process.env.EXPECTED_NEON_BRANCH_ID;
   const enableAuditLogCleanup =
@@ -183,6 +206,7 @@ async function runCleanupOnce(options = {}) {
     !Number.isInteger(batchSize) ||
     batchSize < 1 ||
     batchSize > 1000 ||
+    (namedAssetIds && batchSize < namedAssetIds.length) ||
     !Number.isInteger(attempts) ||
     attempts < 1 ||
     attempts > 10 ||
@@ -287,52 +311,59 @@ async function runCleanupOnce(options = {}) {
     });
   }
 
-  await runStage("lost_item_archive", async () => {
-    const archived = await withClient(clientFactory, (client) =>
+  if (!namedAssetIds) {
+    await runStage("lost_item_archive", async () => {
+      const archived = await withClient(clientFactory, (client) =>
         client.query("SELECT public.cleanup_expired_items()"),
-    );
-    const archivedResult = archived.rows?.[0]?.cleanup_expired_items;
-    counts.archived = requireCount(
-      typeof archivedResult === "object" && archivedResult !== null
-        ? archivedResult.archived_count
-        : archivedResult,
-    );
-  });
-
-  await runStage("expired_sessions", async () => {
-    const sessions = await withClient(clientFactory, (client) =>
-      client.query(
-        "SELECT auth.cleanup_expired_sessions() AS deleted_count",
-      ),
-    );
-    counts.sessionsDeleted = requireCount(
-      sessions.rows?.[0]?.deleted_count,
-    );
-  });
-
-  if (enableAuditLogCleanup) {
-    await runStage("audit_retention", async () => {
-      const audit = await withClient(clientFactory, (client) =>
-        client.query(
-          "SELECT public.cleanup_old_audit_logs() AS deleted_count",
-        ),
       );
-      counts.auditLogsDeleted = requireCount(
-        audit.rows?.[0]?.deleted_count,
+      const archivedResult = archived.rows?.[0]?.cleanup_expired_items;
+      counts.archived = requireCount(
+        typeof archivedResult === "object" && archivedResult !== null
+          ? archivedResult.archived_count
+          : archivedResult,
       );
     });
+
+    await runStage("expired_sessions", async () => {
+      const sessions = await withClient(clientFactory, (client) =>
+        client.query(
+          "SELECT auth.cleanup_expired_sessions() AS deleted_count",
+        ),
+      );
+      counts.sessionsDeleted = requireCount(
+        sessions.rows?.[0]?.deleted_count,
+      );
+    });
+
+    if (enableAuditLogCleanup) {
+      await runStage("audit_retention", async () => {
+        const audit = await withClient(clientFactory, (client) =>
+          client.query(
+            "SELECT public.cleanup_old_audit_logs() AS deleted_count",
+          ),
+        );
+        counts.auditLogsDeleted = requireCount(
+          audit.rows?.[0]?.deleted_count,
+        );
+      });
+    }
   }
 
   while (true) {
     const deleted = await runStage("private_files", async () => {
       const result = await withClient(clientFactory, (client) =>
-          cleanupExpiredPrivateFiles(client, storageConfig, batchSize),
+        cleanupExpiredPrivateFiles(
+          client,
+          storageConfig,
+          batchSize,
+          namedAssetIds,
+        ),
       );
       return requireCount(result);
     });
     counts.batches += 1;
     counts.privateFilesDeleted += deleted;
-    if (deleted < batchSize) {
+    if (namedAssetIds || deleted < batchSize) {
       break;
     }
   }
@@ -340,7 +371,8 @@ async function runCleanupOnce(options = {}) {
   return {
     runId,
     ...counts,
-    auditCleanup: enableAuditLogCleanup ? "enabled" : "disabled",
+    auditCleanup:
+      namedAssetIds || !enableAuditLogCleanup ? "disabled" : "enabled",
     retries,
     durationMs: Date.now() - startedAtMs,
     attemptsByStage,
@@ -350,11 +382,22 @@ async function runCleanupOnce(options = {}) {
 module.exports = { CleanupFailure, runCleanupOnce };
 
 if (require.main === module) {
-  if (process.argv[2] !== "--once" || process.argv.length !== 3) {
-    console.error("Usage: node scripts/cleanup-service.js --once");
+  const args = process.argv.slice(2);
+  const namedAssetIds =
+    args.length === 3 && args[1] === "--named-assets"
+      ? args[2].split(",")
+      : undefined;
+  if (
+    args[0] !== "--once" ||
+    (args.length !== 1 &&
+      !(args.length === 3 && args[1] === "--named-assets"))
+  ) {
+    console.error(
+      "Usage: node scripts/cleanup-service.js --once [--named-assets <asset-id-1>,<asset-id-2>]",
+    );
     process.exitCode = 2;
   } else {
-    runCleanupOnce()
+    runCleanupOnce({ namedAssetIds })
       .then((result) => {
         console.log(
           JSON.stringify({

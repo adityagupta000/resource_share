@@ -1,21 +1,7 @@
 name: Hosted encrypted backup
 
-run-name: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.scheduler_request_id != '' && format('Hosted encrypted backup {0}', github.event.inputs.scheduler_request_id) || 'Hosted encrypted backup' }}
-
 on:
   workflow_dispatch:
-    inputs:
-      external_scheduler:
-        description: Set only for a guarded external scheduler dispatch
-        type: boolean
-        required: false
-        default: false
-      scheduler_request_id:
-        description: Safe scheduler correlation ID
-        type: string
-        required: false
-  schedule:
-    - cron: "17 2 * * *"
 
 permissions:
   contents: read
@@ -27,16 +13,6 @@ concurrency:
 
 jobs:
   backup:
-    if: >-
-      ${{
-        (github.event_name == 'schedule' &&
-          vars.ENABLE_HOSTED_SCHEDULES == 'true' &&
-          vars.HOSTED_SCHEDULER_MODE != 'external') ||
-        (github.event_name == 'workflow_dispatch' &&
-          (github.event.inputs.external_scheduler != 'true' ||
-            (vars.ENABLE_HOSTED_SCHEDULES == 'true' &&
-              vars.HOSTED_SCHEDULER_MODE == 'external')))
-      }}
     runs-on: ubuntu-latest
     steps:
       - name: Verify the default branch
