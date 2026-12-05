@@ -50,9 +50,9 @@ export default async function SignUpSuccessPage({
               </CardTitle>
               <CardDescription>
                 {token
-                  ? "Review the address you signed up with, then confirm to activate your account."
+                  ? "Confirm the email address you signed up with to finish creating your account."
                   : confirmed
-                    ? "Your email has been confirmed. Please sign in to continue."
+                    ? "Your email address is confirmed. This verifies mailbox access, not campus affiliation. Please sign in to continue."
                   : "We&apos;ve sent you a confirmation link"}
               </CardDescription>
             </CardHeader>
@@ -61,7 +61,8 @@ export default async function SignUpSuccessPage({
                 <>
                   <p className="mb-6 text-sm text-muted-foreground">
                     This confirmation link expires in 24 hours. Opening this
-                    page has not changed your account.
+                    page has not changed your account. Confirmation verifies
+                    mailbox access, not campus affiliation.
                   </p>
                   <form
                     method="post"
@@ -82,7 +83,7 @@ export default async function SignUpSuccessPage({
                   <p className="mb-6 text-sm text-muted-foreground">
                     {error === "invalid_token"
                       ? "This confirmation link is invalid, expired, or already used. Request a new link to continue."
-                      : "Please check your email and click the confirmation link to activate your account. The link will expire in 24 hours."}
+                      : "Please check your email and click the confirmation link to verify you can access that mailbox. This does not verify campus affiliation. The link will expire in 24 hours."}
                   </p>
                   {retryEmail && (
                     <ResendConfirmationForm initialEmail={retryEmail} />

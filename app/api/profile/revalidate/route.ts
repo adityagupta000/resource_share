@@ -1,12 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { requireAuth, UnauthorizedError } from "@/lib/auth/middleware";
+import { withAuthenticatedRateLimit } from "@/lib/api-utils";
 import { withCSRFProtection } from "@/lib/csrf.server";
+import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 
 async function handlePOST(request: NextRequest) {
   try {
-    // Get the current user
-    await requireAuth(request);
+    const rateLimit = await withAuthenticatedRateLimit(
+      request,
+      "profile-cache-revalidate",
+      10,
+    );
+    if (!rateLimit.success) {
+      return rateLimit.response!;
+    }
 
     // Revalidate paths that display profile data
     revalidatePath("/profile", "page");
@@ -15,13 +22,11 @@ async function handlePOST(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Cache revalidation error:", error);
-    if (error instanceof UnauthorizedError) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401, headers: { "Cache-Control": "private, no-store" } },
-      );
-    }
+    logSafeError("profile.cache_revalidation.failed", error, {
+      operation: "revalidate_profile_cache",
+      stage: "cache_revalidation",
+      errorCategory: getSafeErrorCategory(error),
+    });
     return NextResponse.json(
       { error: "Failed to revalidate cache" },
       { status: 500 }

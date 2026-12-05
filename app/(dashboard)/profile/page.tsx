@@ -2,6 +2,7 @@ import { redirect } from "next/navigation"
 import { getUser } from "@/lib/auth/server"
 import { query } from "@/lib/database/client"
 import { ProfileForm } from "@/components/profile/profile-form"
+import { ChangePasswordForm } from "@/components/profile/change-password-form"
 
 export default async function ProfilePage() {
   const { user, error } = await getUser()
@@ -12,7 +13,8 @@ export default async function ProfilePage() {
 
   // Fetch user profile
   const profileResult = await query(
-    `SELECT * FROM profiles WHERE id = $1`,
+    `SELECT name, roll_number, semester, branch, profile_picture
+     FROM profiles WHERE id = $1`,
     [user.id]
   )
 
@@ -26,6 +28,7 @@ export default async function ProfilePage() {
       </div>
 
       <ProfileForm profile={profile} email={user.email || ""} userId={user.id} />
+      <ChangePasswordForm />
     </div>
   )
 }

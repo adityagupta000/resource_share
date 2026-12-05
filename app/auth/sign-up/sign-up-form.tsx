@@ -202,7 +202,6 @@ export function SignUpForm() {
           return;
         }
         const error = new Error(result.error || "Sign up failed");
-        console.error("❌ Sign-up error:", error);
         if (
           error.message.includes("already registered") ||
           error.message.includes("already exists")
@@ -218,12 +217,8 @@ export function SignUpForm() {
         throw new Error("Registration failed. Please try again.");
       }
 
-      console.log("✅ User created");
-      console.log("📧 Confirmation required:", result.requires_confirmation);
-
       // Check if email confirmation is required
       if (result.requires_confirmation) {
-        console.log("📨 Confirmation email sent to:", formData.email);
         clearDraft();
         router.push("/auth/sign-up-success");
       } else {
@@ -231,7 +226,6 @@ export function SignUpForm() {
         router.push("/auth/login?registered=1");
       }
     } catch (error: unknown) {
-      console.error("❌ Sign-up error:", error);
       toast.error(
         error instanceof Error
           ? error.message
@@ -274,7 +268,7 @@ export function SignUpForm() {
             <CardHeader className="text-center">
               <CardTitle className="text-2xl">Create an account</CardTitle>
               <CardDescription>
-                Join your campus community today
+                Use any valid email address to create an account.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -309,11 +303,11 @@ export function SignUpForm() {
 
                   {/* Email */}
                   <div className="grid gap-2">
-                    <Label htmlFor="email">College Email</Label>
+                    <Label htmlFor="email">Email address</Label>
                     <Input
                       id="email"
                       type="email"
-                      placeholder="your.email@college.edu"
+                      placeholder="you@example.com"
                       required
                       value={formData.email}
                       onChange={(e) =>
@@ -332,7 +326,7 @@ export function SignUpForm() {
                       aria-describedby={fieldErrors.email ? "signup-email-error" : "signup-email-limit"}
                       autoComplete="email"
                     />
-                    {!fieldErrors.email && <p id="signup-email-limit" className="text-xs text-muted-foreground">Use a valid college email address.</p>}
+                    {!fieldErrors.email && <p id="signup-email-limit" className="text-xs text-muted-foreground">We&apos;ll email a link to confirm you can access this address. This does not verify campus affiliation.</p>}
                     {fieldErrors.email && (
                       <p id="signup-email-error" className="text-xs text-destructive flex items-center gap-1">
                         <AlertCircle className="h-3 w-3" />

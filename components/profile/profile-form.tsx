@@ -20,12 +20,16 @@ import {
   IMAGE_UPLOAD_ACCEPT,
 } from "@/lib/file-validation"
 import { getApiFieldErrors } from "@/lib/api-field-errors"
+import { getPrivateFileReference } from "@/lib/private-file-reference"
 
 const BRANCHES = ["CSE", "ECE", "EEE", "ME", "CE", "IT", "AI/ML", "Data Science"]
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8]
 
 interface ProfileFormProps {
-  profile: Profile | null
+  profile: Pick<
+    Profile,
+    "name" | "roll_number" | "semester" | "branch" | "profile_picture"
+  > | null
   email: string
   userId: string
 }
@@ -34,7 +38,9 @@ export function ProfileForm({ profile, email, userId }: ProfileFormProps) {
   const router = useRouter()
   const [isLoading, setIsLoading] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
-  const [picturePreview, setPicturePreview] = useState(profile?.profile_picture || null)
+  const [picturePreview, setPicturePreview] = useState(
+    getPrivateFileReference(profile?.profile_picture),
+  )
   const [selectedPicture, setSelectedPicture] = useState<File | null>(null)
   const [profilePictureAssetId, setProfilePictureAssetId] = useState<string | null>(null)
   const [isUploadingPicture, setIsUploadingPicture] = useState(false)
@@ -78,7 +84,7 @@ export function ProfileForm({ profile, email, userId }: ProfileFormProps) {
       pictureObjectUrl.current = URL.createObjectURL(file)
       setPicturePreview(pictureObjectUrl.current)
     } else {
-      setPicturePreview(profile?.profile_picture || null)
+      setPicturePreview(getPrivateFileReference(profile?.profile_picture))
     }
   }
 

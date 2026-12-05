@@ -7,8 +7,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { signOut } from "@/lib/auth/self-hosted";
 import { getSessionToken, deleteSessionCookie } from "@/lib/auth/middleware";
 import { withCSRFProtection } from "@/lib/csrf.server";
+import { randomUUID } from "node:crypto";
+import {
+  getSafeErrorCategory,
+  logSafeError,
+  logger,
+} from "@/lib/logger";
 
 async function handlePOST(request: NextRequest) {
+  const requestId = randomUUID();
+  let stage = "session_lookup";
+
   try {
     // Get session token from cookie
     const token = getSessionToken(request);
@@ -19,12 +28,15 @@ async function handlePOST(request: NextRequest) {
         { status: 400 },
       );
     }
-    console.log("[Auth] Signing out user");
-
     // Revoke session in database
+    stage = "session_revocation";
     await signOut(token);
 
-    console.log("[Auth] Session revoked");
+    logger.info("auth.signout.completed", {
+      requestId,
+      operation: "signout",
+      stage: "complete",
+    });
 
     // Create response
     const response = NextResponse.json(
@@ -40,7 +52,12 @@ async function handlePOST(request: NextRequest) {
 
     return response;
   } catch (error) {
-    console.error("[Auth] Sign out failed:", error);
+    logSafeError("auth.signout.failed", error, {
+      requestId,
+      operation: "signout",
+      stage,
+      errorCategory: getSafeErrorCategory(error),
+    });
     const response = NextResponse.json(
       { error: "Session revocation failed" },
       { status: 503 },

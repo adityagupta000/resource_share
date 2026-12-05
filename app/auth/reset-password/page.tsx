@@ -53,8 +53,8 @@ export default function ResetPasswordPage() {
         } else {
           setHasToken(true);
         }
-      } catch (err) {
-        console.error("Token check failed:", err);
+      } catch {
+        console.error("Password-reset token validation failed.");
         setHasToken(false);
       } finally {
         setIsCheckingToken(false);
