@@ -2,7 +2,8 @@
 
 import type React from "react"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { format } from "date-fns"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { useFormDraft } from "@/hooks/use-form-draft"
@@ -20,6 +21,7 @@ import Link from "next/link"
 export default function CreateAssignmentPage() {
   const router = useRouter()
   const [isLoading, setIsLoading] = useState(false)
+  const [today, setToday] = useState<string>()
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const { formData, setFormData, clearDraft, resetDraft } = useFormDraft("assignment-create", {
     title: "",
@@ -29,6 +31,11 @@ export default function CreateAssignmentPage() {
     dueTime: "23:59",
     priority: "medium",
   })
+
+  useEffect(() => {
+    // Use the browser's local calendar after hydration, not the server's UTC day.
+    setToday(format(new Date(), "yyyy-MM-dd"))
+  }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -76,9 +83,6 @@ export default function CreateAssignmentPage() {
       setIsLoading(false)
     }
   }
-
-  // Get minimum date (today)
-  const today = new Date().toISOString().split("T")[0]
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
