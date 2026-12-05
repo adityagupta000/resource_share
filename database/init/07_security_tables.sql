@@ -27,7 +27,7 @@ CREATE INDEX IF NOT EXISTS idx_security_audit_log_ip_address ON public.security_
 
 COMMENT ON TABLE public.security_audit_log IS 'Security audit trail for compliance and forensics';
 
--- Auto-cleanup old audit logs (keep 90 days)
+-- Explicitly invoked cleanup helper; no schedule is created here.
 CREATE OR REPLACE FUNCTION public.cleanup_old_audit_logs()
 RETURNS INTEGER
 LANGUAGE plpgsql

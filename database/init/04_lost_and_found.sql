@@ -199,21 +199,47 @@ RETURNS TRIGGER AS $$
 DECLARE
   sender_message_count INTEGER;
   item_owner_id UUID;
+  item_status VARCHAR(50);
+  item_expires_at TIMESTAMPTZ;
+  sender_claim_status VARCHAR(50);
 BEGIN
   -- Serialize the per-item message count with concurrent inserts.
-  SELECT user_id INTO item_owner_id
-  FROM lost_items
+  SELECT user_id, status, expires_at
+  INTO item_owner_id, item_status, item_expires_at
+  FROM public.lost_items
   WHERE id = NEW.item_id
   FOR UPDATE;
 
-  -- If sender is the owner, allow unlimited messages (for replies)
+  IF item_owner_id IS NULL THEN
+    RAISE EXCEPTION 'Lost item does not exist';
+  END IF;
+
+  IF item_expires_at IS NOT NULL AND item_expires_at <= NOW() THEN
+    RAISE EXCEPTION 'CONVERSATION_EXPIRED';
+  END IF;
+
+  -- The owner may reply to existing threads after claims are resolved.
   IF NEW.sender_id = item_owner_id THEN
     RETURN NEW;
   END IF;
 
+  SELECT claim_status INTO sender_claim_status
+  FROM public.claims
+  WHERE item_id = NEW.item_id AND claimer_id = NEW.sender_id
+  FOR UPDATE;
+
+  IF sender_claim_status IS NULL THEN
+    RAISE EXCEPTION 'CONVERSATION_FORBIDDEN';
+  END IF;
+
+  IF sender_claim_status = 'rejected'
+     OR (item_status = 'claimed' AND sender_claim_status <> 'approved') THEN
+    RAISE EXCEPTION 'CONVERSATION_CLOSED';
+  END IF;
+
   -- Count how many messages this sender has already sent for this item
   SELECT COUNT(*) INTO sender_message_count
-  FROM item_messages
+  FROM public.item_messages
   WHERE item_id = NEW.item_id
     AND sender_id = NEW.sender_id;
 

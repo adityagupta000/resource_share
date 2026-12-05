@@ -436,6 +436,33 @@ CREATE INDEX IF NOT EXISTS idx_claims_claimer_id ON claims(claimer_id);
 CREATE INDEX IF NOT EXISTS idx_claims_status ON claims(claim_status);
 CREATE INDEX IF NOT EXISTS idx_claims_claimed_at ON claims(claimed_at DESC);
 
+CREATE OR REPLACE FUNCTION public.resolve_claims_for_winner()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NEW.claim_status = 'approved'
+     AND OLD.claim_status IS DISTINCT FROM NEW.claim_status THEN
+    UPDATE public.lost_items
+    SET status = 'claimed'
+    WHERE id = NEW.item_id AND status <> 'claimed';
+
+    UPDATE public.claims
+    SET claim_status = 'rejected', resolved_at = NOW()
+    WHERE item_id = NEW.item_id
+      AND id <> NEW.id
+      AND claim_status = 'pending';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS resolve_claims_for_winner_trigger ON public.claims;
+CREATE TRIGGER resolve_claims_for_winner_trigger
+  AFTER UPDATE OF claim_status ON public.claims
+  FOR EACH ROW
+  EXECUTE FUNCTION public.resolve_claims_for_winner();
+
 -- ============================================
 -- 8. ITEM_MESSAGES TABLE - Lost Item Communication
 -- ============================================
