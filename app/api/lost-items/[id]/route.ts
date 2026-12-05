@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { query, transaction } from "@/lib/database/client";
-import { withAuth } from "@/lib/api-utils";
+import { withAccountRateLimit, withAuth } from "@/lib/api-utils";
 import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
@@ -10,6 +10,11 @@ import {
 } from "@/lib/authorization";
 import { getFileIdFromReference } from "@/lib/storage/assets";
 import { deletePrivateFile } from "@/lib/storage/local";
+import { updateLostItemSchema } from "@/lib/validation";
+import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
+
+class UnattachableLostItemImageError extends Error {}
+class InvalidLostItemImageReferenceError extends Error {}
 
 // GET /api/lost-items/:id - Get single lost item
 export async function GET(
@@ -47,7 +52,11 @@ export async function GET(
 
       return NextResponse.json(result.rows[0]);
     } catch (error: any) {
-      console.error("[API] Lost item fetch error:", error);
+      logSafeError("lost_item.fetch.failed", error, {
+        operation: "fetch_lost_item",
+        stage: "database_read",
+        errorCategory: getSafeErrorCategory(error),
+      });
       return NextResponse.json(
         { error: "Failed to fetch item" },
         { status: 500 }
@@ -68,34 +77,29 @@ const handlePATCH = withCSRFProtection(
       try {
         validateUUID(id);
 
-        // Check if user is owner or admin
-        const [itemResult, profileResult] = await Promise.all([
-          query("SELECT user_id FROM lost_items WHERE id = $1", [id]),
-          query("SELECT role FROM profiles WHERE id = $1", [userId]),
-        ]);
-
-        if (itemResult.rows.length === 0) {
+        const parsed = updateLostItemSchema.safeParse(
+          await req.json().catch(() => null),
+        );
+        if (!parsed.success) {
           return NextResponse.json(
-            { error: "Item not found" },
-            { status: 404 }
+            {
+              error:
+                parsed.error.issues[0]?.message || "Invalid lost item update",
+              fieldErrors: parsed.error.flatten().fieldErrors,
+            },
+            { status: 400 },
           );
         }
-
-        const isOwner = itemResult.rows[0].user_id === userId;
-        const isAdmin =
-          profileResult.rows[0]?.role === "admin" ||
-          profileResult.rows[0]?.role === "moderator";
-
-        if (!isOwner && !isAdmin) {
-          return NextResponse.json(
-            { error: "Access denied" },
-            { status: 403 }
-          );
+        const body = parsed.data;
+        const rateLimit = await withAccountRateLimit(
+          userId,
+          "lost-item-mutation",
+          30,
+        );
+        if (!rateLimit.success) {
+          return rateLimit.response!;
         }
 
-        const body = await req.json();
-
-        // Allowed fields for update
         const allowedFields = [
           "title",
           "description",
@@ -104,39 +108,229 @@ const handlePATCH = withCSRFProtection(
           "status",
           "reward_offered",
           "date_lost",
+        ] as const;
+        const hasImageUpdate = Object.prototype.hasOwnProperty.call(
+          body,
           "item_image_url",
-        ];
+        );
 
-        const fields: string[] = [];
-        const values: any[] = [];
-        let paramIndex = 1;
-
-        for (const field of allowedFields) {
-          if (body[field] !== undefined) {
-            fields.push(`${field} = $${paramIndex++}`);
-            values.push(body[field]);
+        const update = await transaction(async (client) => {
+          const itemResult = await client.query<{
+            id: string;
+            user_id: string;
+            item_image_url: string | null;
+            [key: string]: unknown;
+          }>(
+            "SELECT * FROM public.lost_items WHERE id = $1 FOR UPDATE",
+            [id],
+          );
+          const item = itemResult.rows[0];
+          if (!item) {
+            return null;
           }
-        }
 
-        if (fields.length === 0) {
+          const profileResult = await client.query<{ role: string }>(
+            "SELECT role FROM public.profiles WHERE id = $1",
+            [userId],
+          );
+          const isOwner = item.user_id === userId;
+          const isAdmin =
+            profileResult.rows[0]?.role === "admin" ||
+            profileResult.rows[0]?.role === "moderator";
+          if (!isOwner && !isAdmin) {
+            throw new AuthorizationError();
+          }
+
+          const fields: string[] = [];
+          const values: unknown[] = [];
+          let paramIndex = 1;
+          for (const field of allowedFields) {
+            if (body[field] !== undefined) {
+              fields.push(`${field} = $${paramIndex++}`);
+              values.push(body[field]);
+            }
+          }
+
+          let replacementAsset:
+            | { id: string; storage_key: string }
+            | undefined;
+          let retiredAsset:
+            | { id: string; storage_key: string }
+            | undefined;
+
+          if (hasImageUpdate) {
+            const requestedReference = body.item_image_url;
+            if (
+              requestedReference !== null &&
+              typeof requestedReference !== "string"
+            ) {
+              throw new InvalidLostItemImageReferenceError();
+            }
+
+            if (requestedReference !== item.item_image_url) {
+              const replacementId =
+                typeof requestedReference === "string"
+                  ? getFileIdFromReference(requestedReference)
+                  : null;
+              if (requestedReference !== null && !replacementId) {
+                throw new InvalidLostItemImageReferenceError();
+              }
+
+              if (replacementId) {
+                const assetResult = await client.query<{
+                  id: string;
+                  storage_key: string;
+                }>(
+                  `SELECT id, storage_key
+                   FROM public.file_assets
+                   WHERE id = $1 AND owner_id = $2 AND purpose = 'lost_item'
+                     AND status = 'temporary' AND expires_at > NOW()
+                     AND resource_id IS NULL AND lost_item_id IS NULL
+                   FOR UPDATE`,
+                  [replacementId, userId],
+                );
+                replacementAsset = assetResult.rows[0];
+                if (!replacementAsset) {
+                  throw new UnattachableLostItemImageError();
+                }
+              }
+
+              const currentImageId = getFileIdFromReference(
+                item.item_image_url,
+              );
+              if (currentImageId) {
+                const currentAssetResult = await client.query<{
+                  id: string;
+                  storage_key: string;
+                }>(
+                  `SELECT id, storage_key
+                   FROM public.file_assets
+                   WHERE id = $1 AND lost_item_id = $2
+                     AND purpose = 'lost_item' AND status = 'active'
+                   FOR UPDATE`,
+                  [currentImageId, id],
+                );
+                retiredAsset = currentAssetResult.rows[0];
+              }
+
+              fields.push(`item_image_url = $${paramIndex++}`);
+              values.push(
+                replacementAsset
+                  ? `/api/files/${replacementAsset.id}`
+                  : null,
+              );
+            }
+          }
+
+          if (fields.length === 0) {
+            return { item, retiredAsset: undefined };
+          }
+
+          fields.push("updated_at = NOW()");
+          values.push(id);
+          const result = await client.query(
+            `UPDATE public.lost_items
+             SET ${fields.join(", ")}
+             WHERE id = $${paramIndex}
+             RETURNING *`,
+            values,
+          );
+
+          if (retiredAsset) {
+            const stillReferenced = await client.query<{ referenced: boolean }>(
+              `SELECT EXISTS (
+                 SELECT 1
+                 FROM public.lost_items
+                 WHERE item_image_url = $1
+               ) AS referenced`,
+              [`/api/files/${retiredAsset.id}`],
+            );
+            await client.query(
+              stillReferenced.rows[0]?.referenced
+                ? `UPDATE public.file_assets
+                   SET lost_item_id = NULL
+                   WHERE id = $1 AND lost_item_id = $2
+                     AND purpose = 'lost_item' AND status = 'active'`
+                : `UPDATE public.file_assets
+                   SET status = 'pending_deletion', expires_at = NULL,
+                       lost_item_id = NULL
+                   WHERE id = $1 AND lost_item_id = $2
+                     AND purpose = 'lost_item' AND status = 'active'`,
+              [retiredAsset.id, id],
+            );
+            if (stillReferenced.rows[0]?.referenced) {
+              retiredAsset = undefined;
+            }
+          }
+
+          if (replacementAsset) {
+            const attached = await client.query(
+              `UPDATE public.file_assets
+               SET status = 'active', lost_item_id = $2, expires_at = NULL
+               WHERE id = $1 AND owner_id = $3 AND purpose = 'lost_item'
+                 AND status = 'temporary' AND expires_at > NOW()
+                 AND resource_id IS NULL AND lost_item_id IS NULL`,
+              [replacementAsset.id, id, userId],
+            );
+            if (attached.rowCount !== 1) {
+              throw new UnattachableLostItemImageError();
+            }
+          }
+
+          return {
+            item: result.rows[0],
+            retiredAsset,
+          };
+        });
+
+        if (!update) {
           return NextResponse.json(
-            { error: "No valid fields to update" },
-            { status: 400 }
+            { error: "Item not found" },
+            { status: 404 },
           );
         }
 
-        fields.push(`updated_at = NOW()`);
-        values.push(id);
-
-        const result = await query(
-          `UPDATE lost_items SET ${fields.join(", ")} WHERE id = $${paramIndex} RETURNING *`,
-          values
-        );
-
         revalidateTag(CACHE_TAGS.LOST_ITEMS, {});
 
-        return NextResponse.json({ success: true, data: result.rows[0] });
+        if (update.retiredAsset) {
+          try {
+            await deletePrivateFile(update.retiredAsset.storage_key);
+            await query(
+              `DELETE FROM public.file_assets
+               WHERE id = $1 AND status = 'pending_deletion'
+                 AND lost_item_id IS NULL`,
+              [update.retiredAsset.id],
+            );
+          } catch (cleanupError) {
+            logSafeError("lost_item.image_cleanup.failed", cleanupError, {
+              operation: "retire_lost_item_image",
+              stage: "object_cleanup",
+              errorCategory: getSafeErrorCategory(cleanupError),
+            });
+            return NextResponse.json(
+              { success: true, cleanupPending: true, data: update.item },
+              { status: 202 },
+            );
+          }
+        }
+
+        return NextResponse.json({
+          success: true,
+          data: update.item,
+        });
       } catch (error) {
+        if (error instanceof InvalidLostItemImageReferenceError) {
+          return NextResponse.json(
+            { error: "Invalid lost-item image reference" },
+            { status: 400 },
+          );
+        }
+        if (error instanceof UnattachableLostItemImageError) {
+          return NextResponse.json(
+            { error: "Uploaded image is unavailable or cannot be attached" },
+            { status: 404, headers: { "Cache-Control": "private, no-store" } },
+          );
+        }
         if (error instanceof AuthorizationError) {
           return NextResponse.json(
             { error: "Access denied" },
@@ -144,7 +338,11 @@ const handlePATCH = withCSRFProtection(
           );
         }
 
-        console.error("[API] Lost item update error:", error);
+        logSafeError("lost_item.update.failed", error, {
+          operation: "update_lost_item",
+          stage: "database_or_storage",
+          errorCategory: getSafeErrorCategory(error),
+        });
         return NextResponse.json(
           { error: "Failed to update item" },
           { status: 500 }
@@ -165,6 +363,15 @@ const handleDELETE = withCSRFProtection(
     return withAuth(async (userId, _req) => {
       try {
         validateUUID(id);
+
+        const rateLimit = await withAccountRateLimit(
+          userId,
+          "lost-item-mutation",
+          30,
+        );
+        if (!rateLimit.success) {
+          return rateLimit.response!;
+        }
 
         const deletion = await transaction(async (client) => {
           const itemResult = await client.query<{
@@ -194,25 +401,46 @@ const handleDELETE = withCSRFProtection(
 
           const assetId = getFileIdFromReference(item.item_image_url);
           let storageKey: string | null = null;
+          let assetIdToDelete: string | null = null;
           if (assetId) {
-            const assetResult = await client.query<{ storage_key: string }>(
-              `SELECT storage_key FROM public.file_assets
+            const assetResult = await client.query<{
+              id: string;
+              storage_key: string;
+            }>(
+              `SELECT id, storage_key FROM public.file_assets
                WHERE id = $1 AND lost_item_id = $2 AND status = 'active'
                FOR UPDATE`,
               [assetId, id],
             );
             storageKey = assetResult.rows[0]?.storage_key ?? null;
-            if (storageKey) {
-              await client.query(
-                `UPDATE public.file_assets
-                 SET status = 'pending_deletion', expires_at = NULL
-                 WHERE id = $1 AND lost_item_id = $2 AND status = 'active'`,
-                [assetId, id],
-              );
-            }
+            assetIdToDelete = storageKey ? assetId : null;
           }
 
           await client.query("DELETE FROM public.lost_items WHERE id = $1", [id]);
+
+          if (assetIdToDelete) {
+            const stillReferenced = await client.query<{ referenced: boolean }>(
+              `SELECT EXISTS (
+                 SELECT 1
+                 FROM public.lost_items
+                 WHERE item_image_url = $1
+               ) AS referenced`,
+              [`/api/files/${assetIdToDelete}`],
+            );
+            if (stillReferenced.rows[0]?.referenced) {
+              storageKey = null;
+            } else {
+              const queued = await client.query(
+                `UPDATE public.file_assets
+                 SET status = 'pending_deletion', expires_at = NULL
+                 WHERE id = $1 AND lost_item_id IS NULL AND status = 'active'`,
+                [assetIdToDelete],
+              );
+              if (queued.rowCount !== 1) {
+                storageKey = null;
+              }
+            }
+          }
           return { storageKey };
         });
 
@@ -233,10 +461,11 @@ const handleDELETE = withCSRFProtection(
               [deletion.storageKey],
             );
           } catch (cleanupError) {
-            console.error(
-              "[API] Lost-item private file cleanup failed:",
-              cleanupError,
-            );
+            logSafeError("lost_item.private_file_cleanup.failed", cleanupError, {
+              operation: "delete_lost_item_file",
+              stage: "object_cleanup",
+              errorCategory: getSafeErrorCategory(cleanupError),
+            });
             return NextResponse.json(
               { success: true, cleanupPending: true },
               { status: 202 },
@@ -255,7 +484,11 @@ const handleDELETE = withCSRFProtection(
           );
         }
 
-        console.error("[API] Lost item delete error:", error);
+        logSafeError("lost_item.delete.failed", error, {
+          operation: "delete_lost_item",
+          stage: "database_or_storage",
+          errorCategory: getSafeErrorCategory(error),
+        });
         return NextResponse.json(
           { error: "Failed to delete item" },
           { status: 500 }

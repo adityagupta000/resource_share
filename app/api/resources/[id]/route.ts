@@ -1,7 +1,7 @@
 // app/api/resources/[id]/route.ts - FIXED
 import { type NextRequest, NextResponse } from "next/server";
 import { query, transaction } from "@/lib/database/client";
-import { withAuth } from "@/lib/api-utils";
+import { withAccountRateLimit, withAuth } from "@/lib/api-utils";
 import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
@@ -14,6 +14,8 @@ import {
   getFileIdFromReference,
 } from "@/lib/storage/assets";
 import { deletePrivateFile } from "@/lib/storage/local";
+import { updateResourceSchema } from "@/lib/validation";
+import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 
 // GET /api/resources/:id - Get single resource (public read)
 export async function GET(
@@ -48,7 +50,11 @@ export async function GET(
 
       return NextResponse.json(result.rows[0]);
     } catch (error: any) {
-      console.error("[API] Resource fetch error:", error);
+      logSafeError("resource.fetch.failed", error, {
+        operation: "fetch_resource",
+        stage: "database_read",
+        errorCategory: getSafeErrorCategory(error),
+      });
       return NextResponse.json(
         { error: "Failed to fetch resource" },
         { status: 500 },
@@ -68,9 +74,31 @@ const handlePATCH = withCSRFProtection(
       try {
         validateUUID(id);
 
-        await verifyResourceOwnershipOrAdmin(userId, id);
+        const parsed = updateResourceSchema.safeParse(
+          await req.json().catch(() => null),
+        );
+        if (!parsed.success) {
+          return NextResponse.json(
+            {
+              error:
+                parsed.error.issues[0]?.message || "Invalid resource update",
+              fieldErrors: parsed.error.flatten().fieldErrors,
+            },
+            { status: 400 },
+          );
+        }
+        const body = parsed.data;
 
-        const body = await req.json();
+        const rateLimit = await withAccountRateLimit(
+          userId,
+          "resource-mutation",
+          30,
+        );
+        if (!rateLimit.success) {
+          return rateLimit.response!;
+        }
+
+        await verifyResourceOwnershipOrAdmin(userId, id);
 
         // Check if user is admin
         const profileResult = await query(
@@ -79,7 +107,6 @@ const handlePATCH = withCSRFProtection(
         );
         const isAdmin = profileResult.rows[0]?.role === "admin" || profileResult.rows[0]?.role === "moderator";
 
-        // Validate allowed fields for update
         const allowedFields = [
           "title",
           "description",
@@ -88,29 +115,29 @@ const handlePATCH = withCSRFProtection(
           "semester",
           "branch",
           "tags",
-        ];
+        ] as const;
 
-        // Admin can also update verified status
-        if (isAdmin && body.verified !== undefined) {
-          allowedFields.push("verified");
+        if (body.verified !== undefined && !isAdmin) {
+          return NextResponse.json(
+            { error: "Only administrators can change resource verification" },
+            { status: 403 },
+          );
         }
 
         const fields: string[] = [];
-        const values: any[] = [];
+        const values: unknown[] = [];
         let paramIndex = 1;
 
         for (const field of allowedFields) {
           if (body[field] !== undefined) {
             fields.push(`${field} = $${paramIndex++}`);
-            values.push(body[field]);
+            values.push(body[field as keyof typeof body]);
           }
         }
 
-        if (fields.length === 0) {
-          return NextResponse.json(
-            { error: "No valid fields to update" },
-            { status: 400 },
-          );
+        if (body.verified !== undefined) {
+          fields.push(`verified = $${paramIndex++}`);
+          values.push(body.verified);
         }
 
         fields.push(`updated_at = NOW()`);
@@ -142,7 +169,11 @@ const handlePATCH = withCSRFProtection(
           );
         }
 
-        console.error("[API] Resource update error:", error);
+        logSafeError("resource.update.failed", error, {
+          operation: "update_resource",
+          stage: "database_write",
+          errorCategory: getSafeErrorCategory(error),
+        });
         return NextResponse.json(
           { error: "Failed to update resource" },
           { status: 500 },
@@ -163,6 +194,15 @@ const handleDELETE = withCSRFProtection(
     return withAuth(async (userId, _req) => {
       try {
         validateUUID(id);
+
+        const rateLimit = await withAccountRateLimit(
+          userId,
+          "resource-mutation",
+          30,
+        );
+        if (!rateLimit.success) {
+          return rateLimit.response!;
+        }
 
         await verifyResourceOwnershipOrAdmin(userId, id);
 
@@ -220,10 +260,11 @@ const handleDELETE = withCSRFProtection(
               [deletion.storageKey],
             );
           } catch (cleanupError) {
-            console.error(
-              "[API] Resource private file cleanup failed:",
-              cleanupError,
-            );
+            logSafeError("resource.private_file_cleanup.failed", cleanupError, {
+              operation: "delete_resource_file",
+              stage: "object_cleanup",
+              errorCategory: getSafeErrorCategory(cleanupError),
+            });
             return NextResponse.json(
               { success: true, cleanupPending: true },
               { status: 202 },
@@ -243,7 +284,11 @@ const handleDELETE = withCSRFProtection(
           );
         }
 
-        console.error("[API] Resource delete error:", error);
+        logSafeError("resource.delete.failed", error, {
+          operation: "delete_resource",
+          stage: "database_or_storage",
+          errorCategory: getSafeErrorCategory(error),
+        });
         return NextResponse.json(
           { error: "Failed to delete resource" },
           { status: 500 },

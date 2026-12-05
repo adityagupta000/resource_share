@@ -9,9 +9,13 @@
 import { type NextRequest, NextResponse } from "next/server";
 import {
   withAuth,
+  withAccountRateLimit,
   withAuthenticatedRateLimit,
 } from "@/lib/api-utils";
-import { logger } from "@/lib/logger";
+import {
+  getSafeErrorCategory,
+  logSafeError,
+} from "@/lib/logger";
 import {
   IMAGE_MAX_BYTES,
   MAX_MULTIPART_BYTES,
@@ -32,23 +36,12 @@ class UploadPayloadTooLargeError extends Error {}
 class MalformedUploadError extends Error {}
 
 function getSafeStorageDiagnostics() {
-  let endpointHost: string | undefined;
-  try {
-    endpointHost = process.env.S3_ENDPOINT
-      ? new URL(process.env.S3_ENDPOINT).hostname
-      : undefined;
-  } catch {
-    endpointHost = "invalid";
-  }
-
   return {
     backend:
       process.env.UPLOAD_STORAGE_BACKEND ||
       (process.env.NODE_ENV === "production" || process.env.S3_ENDPOINT
         ? "s3"
         : "local"),
-    endpointHost,
-    bucket: process.env.S3_BUCKET,
     appCredentialPairConfigured: Boolean(
       process.env.S3_ACCESS_KEY_ID && process.env.S3_SECRET_ACCESS_KEY,
     ),
@@ -147,6 +140,7 @@ async function handlePOST(request: NextRequest) {
   }
 
   const userId = rateLimitResult.userId!;
+  const requestId = crypto.randomUUID();
   let stage = "multipart_parse";
   try {
     let formData: FormData;
@@ -325,15 +319,12 @@ async function handlePOST(request: NextRequest) {
       try {
         await deletePrivateFile(uploaded.storageKey);
       } catch (cleanupError) {
-        logger.error(
-          "upload.cleanup_failed",
-          new Error("Internal error"),
-          {
-            userId,
-            storageKey: uploaded.storageKey,
-            ...getErrorDetails(cleanupError, "object_cleanup"),
-          },
-        );
+        logSafeError("upload.cleanup_failed", cleanupError, {
+          requestId,
+          stage: "object_cleanup",
+          errorCategory: getSafeErrorCategory(cleanupError),
+          ...getErrorDetails(cleanupError, "object_cleanup"),
+        });
       }
       stage = failedStage;
       throw error;
@@ -351,11 +342,10 @@ async function handlePOST(request: NextRequest) {
       },
     }, { status: 200 });
   } catch (error) {
-    const requestId = crypto.randomUUID();
-    logger.error("upload.failed", new Error("Internal error"), {
+    logSafeError("upload.failed", error, {
       requestId,
-      userId,
       stage,
+      errorCategory: getSafeErrorCategory(error),
       ...getSafeStorageDiagnostics(),
       ...getErrorDetails(error, stage),
     });
@@ -383,6 +373,11 @@ async function handleDELETE(request: NextRequest) {
     if (!fileId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fileId)) {
       return NextResponse.json({ error: "Invalid file ID" }, { status: 400 });
     }
+    const rateLimit = await withAccountRateLimit(userId, "upload-delete", 20);
+    if (!rateLimit.success) {
+      return rateLimit.response!;
+    }
+
     const storageKey = await transaction(async (client) => {
       const assetResult = await client.query<{ storage_key: string }>(
         `SELECT storage_key FROM public.file_assets

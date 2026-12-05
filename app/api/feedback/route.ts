@@ -6,6 +6,7 @@ import { CACHE_TAGS } from "@/lib/cache";
 import { query } from "@/lib/database/client";
 import { withCSRFProtection } from "@/lib/csrf.server";
 import { createFeedbackSchema } from "@/lib/validation";
+import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 
 // POST /api/feedback - Create feedback
 async function handlePOST(request: NextRequest) {
@@ -62,7 +63,11 @@ async function handlePOST(request: NextRequest) {
 
       return NextResponse.json({ success: true, data: result.rows[0] }, { status: 201 });
     } catch (error) {
-      console.error("[API] Feedback creation error:", error);
+      logSafeError("feedback.create.failed", error, {
+        operation: "create_feedback",
+        stage: "database_write",
+        errorCategory: getSafeErrorCategory(error),
+      });
       return NextResponse.json(
         { error: "Failed to create feedback" },
         { status: 500 }

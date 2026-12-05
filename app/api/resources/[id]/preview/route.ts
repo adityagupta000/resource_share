@@ -5,6 +5,7 @@ import { withAuthenticatedRateLimit } from "@/lib/api-utils";
 import { validateUUID } from "@/lib/authorization";
 import { getFileIdFromReference, getResourceFileAsset } from "@/lib/storage/assets";
 import { servePrivateFile } from "@/lib/storage/server";
+import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 
 export const runtime = "nodejs";
 
@@ -62,13 +63,17 @@ export async function GET(
 
     return await servePrivateFile(asset, request);
   } catch (error) {
-    console.error("[Preview API Error]:", error);
     if (error instanceof UnauthorizedError) {
       return NextResponse.json(
         { error: "Unauthorized" },
         { status: 401, headers: { "Cache-Control": "private, no-store" } },
       );
     }
+    logSafeError("resource.preview.failed", error, {
+      operation: "preview_resource_file",
+      stage: "database_or_storage",
+      errorCategory: getSafeErrorCategory(error),
+    });
     return NextResponse.json(
       { error: "Failed to load preview" },
       { status: 500, headers: { "Cache-Control": "private, no-store" } },

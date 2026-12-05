@@ -1,13 +1,14 @@
 // app/api/assignments/[id]/route.ts
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { withAuth } from "@/lib/api-utils";
+import { withAccountRateLimit, withAuth } from "@/lib/api-utils";
 import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
 import { validateUUID } from "@/lib/authorization";
 import { query } from "@/lib/database/client";
 import { updateAssignmentSchema } from "@/lib/validation";
+import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 
 // PATCH /api/assignments/:id - Update assignment (CSRF Protected)
 const handlePATCH = withCSRFProtection(
@@ -78,6 +79,15 @@ const handlePATCH = withCSRFProtection(
           );
         }
 
+        const rateLimit = await withAccountRateLimit(
+          userId,
+          "assignment-update",
+          30,
+        );
+        if (!rateLimit.success) {
+          return rateLimit.response!;
+        }
+
         fields.push(`updated_at = NOW()`);
         values.push(id, userId);
 
@@ -102,7 +112,11 @@ const handlePATCH = withCSRFProtection(
 
         return NextResponse.json({ success: true, data: result.rows[0] });
       } catch (error) {
-        console.error("[API] Assignment update error:", error);
+        logSafeError("assignment.update.failed", error, {
+          operation: "update_assignment",
+          stage: "database_write",
+          errorCategory: getSafeErrorCategory(error),
+        });
         return NextResponse.json(
           { error: "Failed to update assignment" },
           { status: 500 },
@@ -132,6 +146,15 @@ const handleDELETE = withCSRFProtection(
         );
       }
 
+      const rateLimit = await withAccountRateLimit(
+        userId,
+        "assignment-delete",
+        30,
+      );
+      if (!rateLimit.success) {
+        return rateLimit.response!;
+      }
+
       try {
         const result = await query(
           "DELETE FROM assignments WHERE id = $1 AND user_id = $2 RETURNING id",
@@ -151,7 +174,11 @@ const handleDELETE = withCSRFProtection(
 
         return NextResponse.json({ success: true });
       } catch (error) {
-        console.error("[API] Assignment delete error:", error);
+        logSafeError("assignment.delete.failed", error, {
+          operation: "delete_assignment",
+          stage: "database_write",
+          errorCategory: getSafeErrorCategory(error),
+        });
         return NextResponse.json(
           { error: "Failed to delete assignment" },
           { status: 500 },
@@ -195,7 +222,11 @@ export async function GET(
 
       return NextResponse.json({ data: result.rows[0] }, { status: 200 });
     } catch (error) {
-      console.error("[API] Assignment fetch error:", error);
+      logSafeError("assignment.read.failed", error, {
+        operation: "read_assignment",
+        stage: "database_read",
+        errorCategory: getSafeErrorCategory(error),
+      });
       return NextResponse.json(
         { error: "Failed to fetch assignment" },
         { status: 500 },

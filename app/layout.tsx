@@ -1,5 +1,6 @@
 import type React from "react";
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import "./globals.css";
 import { PageErrorBoundary } from "@/components/error-boundary";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -11,7 +12,6 @@ export const metadata: Metadata = {
   description:
     "Share resources by semester, track assignments, and connect with your campus community. The all-in-one platform for students.",
   generator: "v0.app",
-  // ✅ PERFORMANCE: Prioritize LCP image
   icons: {
     icon: [
       {
@@ -24,10 +24,6 @@ export const metadata: Metadata = {
       },
     ],
     apple: "/cam_logo.png",
-  },
-  // ✅ PERFORMANCE: Preconnect to Supabase domain
-  other: {
-    preconnect: "https://cdn.jsdelivr.net",
   },
 };
 
@@ -42,29 +38,21 @@ export const viewport: Viewport = {
   maximumScale: 5,
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
+
   return (
     <html
       lang="en"
       suppressHydrationWarning
       className="font-sans"
     >
-      {/* ✅ PERFORMANCE: Add preconnect for external resources */}
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link
-          rel="preconnect"
-          href="https://fonts.gstatic.com"
-          crossOrigin="anonymous"
-        />
-        <link rel="dns-prefetch" href="https://api.supabase.co" />
-      </head>
       <body className="font-sans antialiased">
-        <ThemeProvider>
+        <ThemeProvider nonce={nonce}>
           <PageErrorBoundary>{children}</PageErrorBoundary>
           <Toaster position="bottom-right" duration={3000} />
         </ThemeProvider>

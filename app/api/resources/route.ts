@@ -7,6 +7,7 @@ import { CACHE_TAGS } from "@/lib/cache";
 import { withCSRFProtection } from "@/lib/csrf.server";
 import { getFileIdFromReference } from "@/lib/storage/assets";
 import { createResourceSchema } from "@/lib/validation";
+import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 
 class UnattachableResourceFileError extends Error {}
 
@@ -112,7 +113,11 @@ async function handlePOST(request: NextRequest) {
         { status: 404, headers: { "Cache-Control": "private, no-store" } },
       );
     }
-    console.error("[API] Resource create error:", error);
+    logSafeError("resource.create.failed", error, {
+      operation: "create_resource",
+      stage: "database_transaction",
+      errorCategory: getSafeErrorCategory(error),
+    });
     return NextResponse.json(
       { error: "Failed to create resource" },
       { status: 500 }

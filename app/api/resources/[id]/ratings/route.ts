@@ -1,11 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { query } from "@/lib/database/client";
-import { withAuth } from "@/lib/api-utils";
+import { withAccountRateLimit, withAuth } from "@/lib/api-utils";
 import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
 import { validateUUID } from "@/lib/authorization";
 import { createRatingSchema, updateRatingSchema } from "@/lib/validation";
+import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 
 // POST /api/resources/:id/ratings - Create rating (CSRF Protected)
 const handlePOST = withCSRFProtection(
@@ -30,6 +31,15 @@ const handlePOST = withCSRFProtection(
           );
         }
         const { rating, comment } = parsed.data;
+
+        const rateLimit = await withAccountRateLimit(
+          userId,
+          "resource-rating",
+          10,
+        );
+        if (!rateLimit.success) {
+          return rateLimit.response!;
+        }
 
         // Check if resource exists
         const resourceCheck = await query(
@@ -79,7 +89,11 @@ const handlePOST = withCSRFProtection(
           average_rating: avgResult.rows[0]?.average_rating,
         });
       } catch (error) {
-        console.error("[API] Rating create error:", error);
+        logSafeError("resource.rating_create.failed", error, {
+          operation: "create_rating",
+          stage: "database_write",
+          errorCategory: getSafeErrorCategory(error),
+        });
         if (
           typeof error === "object" &&
           error !== null &&
@@ -139,6 +153,15 @@ const handlePATCH = withCSRFProtection(
           );
         }
 
+        const rateLimit = await withAccountRateLimit(
+          userId,
+          "resource-rating",
+          10,
+        );
+        if (!rateLimit.success) {
+          return rateLimit.response!;
+        }
+
         // Update rating
         const result = await query(
           `UPDATE ratings
@@ -169,7 +192,11 @@ const handlePATCH = withCSRFProtection(
           average_rating: avgResult.rows[0]?.average_rating,
         });
       } catch (error) {
-        console.error("[API] Rating update error:", error);
+        logSafeError("resource.rating_update.failed", error, {
+          operation: "update_rating",
+          stage: "database_write",
+          errorCategory: getSafeErrorCategory(error),
+        });
         return NextResponse.json(
           { error: "Failed to update rating" },
           { status: 500 }

@@ -1,12 +1,15 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { getPrivateFileReference } from "@/lib/private-file-reference";
 import { Search, Plus, MapPin, Clock, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { query } from "@/lib/database/client";
 import { getUser } from "@/lib/auth/server";
 import { LostAndFoundFilters } from "@/components/lost-and-found/lost-and-found-filters";
+import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
+import { escapeLikePattern } from "@/lib/sanitize";
 
 export const dynamic = "force-dynamic";
 
@@ -39,9 +42,9 @@ async function LostAndFoundContent({
 
     if (searchTerm) {
       filters.push(
-        `(li.title ILIKE $${filterParams.length + 1} OR li.description ILIKE $${filterParams.length + 1})`,
+        `(li.title ILIKE $${filterParams.length + 1} ESCAPE chr(92) OR li.description ILIKE $${filterParams.length + 1} ESCAPE chr(92))`,
       );
-      filterParams.push(`%${searchTerm}%`);
+      filterParams.push(`%${escapeLikePattern(searchTerm)}%`);
     }
 
     const whereClause = `WHERE ${filters.join(" AND ")}`;
@@ -72,8 +75,7 @@ async function LostAndFoundContent({
       `SELECT
         li.*,
         p.name,
-        p.profile_picture,
-        p.reputation_score
+        p.profile_picture
       FROM lost_items li
       LEFT JOIN profiles p ON li.user_id = p.id
       ${whereClause}
@@ -109,70 +111,73 @@ async function LostAndFoundContent({
     return (
       <div className="space-y-6">
         <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((item) => (
-            <Link key={item.id} href={`/lost-and-found/${item.id}`}>
-              <Card className="rounded-xl border-border/50 bg-card/50 overflow-hidden hover:border-primary/50 hover:shadow-lg transition-all group">
-                {item.item_image_url && (
-                  <div className="relative h-48 w-full bg-muted overflow-hidden flex items-center justify-center">
-                    <Image
-                      src={item.item_image_url || "/placeholder.svg"}
-                      alt={item.title}
-                      fill
-                      unoptimized
-                      className="object-contain group-hover:scale-105 transition-transform duration-300"
-                    />
-                  </div>
-                )}
-                <div className="p-4 space-y-3">
-                  <div>
-                    <h3 className="font-bold text-lg line-clamp-1 group-hover:text-primary transition-colors">
-                      {item.title}
-                    </h3>
-                    <p className="text-sm text-muted-foreground line-clamp-2 mt-1">
-                      {item.description}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-col gap-2 text-xs text-muted-foreground pt-2 border-t border-border/50">
-                    <div className="flex items-center gap-2">
-                      <MapPin className="h-3.5 w-3.5" />
-                      <span className="line-clamp-1">{item.location}</span>
+          {items.map((item) => {
+            const imageReference = getPrivateFileReference(item.item_image_url);
+            return (
+              <Link key={item.id} href={`/lost-and-found/${item.id}`}>
+                <Card className="rounded-xl border-border/50 bg-card/50 overflow-hidden hover:border-primary/50 hover:shadow-lg transition-all group">
+                  {imageReference && (
+                    <div className="relative h-48 w-full bg-muted overflow-hidden flex items-center justify-center">
+                      <Image
+                        src={imageReference}
+                        alt={item.title}
+                        fill
+                        unoptimized
+                        className="object-contain group-hover:scale-105 transition-transform duration-300"
+                      />
+                    </div>
+                  )}
+                  <div className="p-4 space-y-3">
+                    <div>
+                      <h3 className="font-bold text-lg line-clamp-1 group-hover:text-primary transition-colors">
+                        {item.title}
+                      </h3>
+                      <p className="text-sm text-muted-foreground line-clamp-2 mt-1">
+                        {item.description}
+                      </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <Clock className="h-3.5 w-3.5" />
-                      {new Date(item.created_at).toLocaleDateString()}
-                    </div>
-
-                    {item.name && (
-                      <div className="flex items-center gap-2 font-medium">
-                        <span className="text-xs">Posted by {item.name}</span>
+                    <div className="flex flex-col gap-2 text-xs text-muted-foreground pt-2 border-t border-border/50">
+                      <div className="flex items-center gap-2">
+                        <MapPin className="h-3.5 w-3.5" />
+                        <span className="line-clamp-1">{item.location}</span>
                       </div>
-                    )}
-                  </div>
 
-                  <div className="flex gap-2 flex-wrap">
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-medium ${
-                        item.status === "lost"
-                          ? "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-200"
-                          : item.status === "found"
-                            ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-200"
-                            : "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
-                      }`}
-                    >
-                      {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
-                    </span>
-                    {item.category && (
-                      <span className="rounded-full px-3 py-1 text-xs font-medium bg-muted/50 border border-border/50">
-                        {item.category}
+                      <div className="flex items-center gap-2">
+                        <Clock className="h-3.5 w-3.5" />
+                        {new Date(item.created_at).toLocaleDateString()}
+                      </div>
+
+                      {item.name && (
+                        <div className="flex items-center gap-2 font-medium">
+                          <span className="text-xs">Posted by {item.name}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex gap-2 flex-wrap">
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-medium ${
+                          item.status === "lost"
+                            ? "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-200"
+                            : item.status === "found"
+                              ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-200"
+                              : "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
+                        }`}
+                      >
+                        {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
                       </span>
-                    )}
+                      {item.category && (
+                        <span className="rounded-full px-3 py-1 text-xs font-medium bg-muted/50 border border-border/50">
+                          {item.category}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </Card>
-            </Link>
-          ))}
+                </Card>
+              </Link>
+            );
+          })}
         </div>
 
         {totalPages > 1 && (
@@ -204,7 +209,11 @@ async function LostAndFoundContent({
       </div>
     );
   } catch (error) {
-    console.error("[v0] Error loading lost items:", error);
+    logSafeError("lost_item.page_load.failed", error, {
+      operation: "load_lost_items_page",
+      stage: "database_read",
+      errorCategory: getSafeErrorCategory(error),
+    });
     return (
       <Card className="rounded-xl border-2 border-red-500 p-6">
         <div className="flex gap-3">

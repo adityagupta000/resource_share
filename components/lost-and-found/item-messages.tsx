@@ -21,6 +21,7 @@ interface ItemMessagesProps {
     profiles?: { name: string; profile_picture: string | null };
   })[];
   userId?: string;
+  claimStatus?: "pending" | "approved" | "rejected";
 }
 
 export function ItemMessages({
@@ -29,6 +30,7 @@ export function ItemMessages({
   itemOwnerName,
   messages,
   userId,
+  claimStatus,
 }: ItemMessagesProps) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -209,7 +211,11 @@ export function ItemMessages({
         </ScrollArea>
 
         {/* Send Message Form */}
-        {canReply ? (
+        {!isOwner && claimStatus === "rejected" ? (
+          <div className="pt-4 border-t border-border/50 bg-muted/20 p-3 rounded-lg text-sm text-muted-foreground text-center">
+            This claim was not accepted. The conversation is read-only.
+          </div>
+        ) : canReply ? (
           <div className="space-y-3 pt-4 border-t border-border/50">
             <div className="flex items-center justify-between">
               {isOwner && otherPartyName ? (
@@ -236,6 +242,7 @@ export function ItemMessages({
                       : "Send a message to the item owner..."
                   }
                   value={messageText}
+                  maxLength={2000}
                   onChange={(e) => setFormData({ messageText: e.target.value })}
                   rows={3}
                   className="rounded-lg bg-background"

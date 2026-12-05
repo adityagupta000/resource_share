@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -57,11 +57,36 @@ const categoryColors: Record<string, string> = {
 
 export function ResourceDetail({ resource, ratings, userRating, userId }: ResourceDetailProps) {
   const router = useRouter()
+  const countedResourceId = useRef<string | null>(null)
+  const [viewCount, setViewCount] = useState(resource.views)
   const [rating, setRating] = useState(userRating?.rating || 0)
   const [comment, setComment] = useState(userRating?.comment || "")
   const [hoveredStar, setHoveredStar] = useState(0)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDownloading, setIsDownloading] = useState(false)
+
+  useEffect(() => {
+    if (countedResourceId.current === resource.id) return
+    countedResourceId.current = resource.id
+
+    void (async () => {
+      try {
+        const response = await fetchWithCSRF(
+          `/api/resources/${resource.id}/view`,
+          { method: "POST" },
+        )
+        if (!response.ok) {
+          throw new Error("Failed to record resource detail view")
+        }
+        const result: { views?: unknown } = await response.json()
+        if (typeof result.views === "number") {
+          setViewCount(result.views)
+        }
+      } catch (error) {
+        console.error("Failed to record resource detail view:", error)
+      }
+    })()
+  }, [resource.id])
 
   // Safe file name extraction
   const getFileName = (): string => {
@@ -253,7 +278,7 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
                 </div>
                 <div className="flex items-center gap-1">
                   <Eye className="h-4 w-4" />
-                  {resource.views} views
+                  {viewCount} views
                 </div>
               </div>
             </div>

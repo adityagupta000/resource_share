@@ -1,11 +1,12 @@
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Mail, MapPin, Clock, ChevronLeft, Star } from "lucide-react";
+import { Mail, MapPin, Clock, ChevronLeft } from "lucide-react";
 import { getUser } from "@/lib/auth/server";
 import { query } from "@/lib/database/client";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
+import { getPrivateFileReference } from "@/lib/private-file-reference";
 import { ClaimForm } from "@/components/lost-and-found/claim-form";
 import { ClaimsList } from "@/components/lost-and-found/claims-list"; // <-- NEW
 import { ItemMessages } from "@/components/lost-and-found/item-messages";
@@ -48,8 +49,7 @@ export default async function ItemDetailPage({
       li.created_at,
       li.expires_at,
       p.name,
-      p.profile_picture,
-      p.reputation_score
+      p.profile_picture
     FROM lost_items li
     LEFT JOIN profiles p ON li.user_id = p.id
     WHERE li.id = $1
@@ -62,6 +62,7 @@ export default async function ItemDetailPage({
   if (!item) {
     notFound();
   }
+  const imageReference = getPrivateFileReference(item.item_image_url);
 
   const isOwner = user.id === item.user_id;
 
@@ -162,10 +163,10 @@ export default async function ItemDetailPage({
           {/* Header Card with Image & Details Combined */}
           <Card className="rounded-xl border-border/50 bg-card/50 overflow-hidden">
             {/* Image Section */}
-            {item.item_image_url && (
+            {imageReference && (
               <div className="relative w-full h-80 bg-muted flex items-center justify-center">
                 <Image
-                  src={item.item_image_url}
+                  src={imageReference}
                   alt={item.title}
                   fill
                   unoptimized
@@ -265,6 +266,7 @@ export default async function ItemDetailPage({
             itemOwnerName={item.name || "Item Owner"}
             messages={messages || []}
             userId={user.id}
+            claimStatus={userClaim?.claim_status}
           />
         </div>
 
@@ -280,10 +282,6 @@ export default async function ItemDetailPage({
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold truncate">{item.name || "Anonymous User"}</p>
-                  <div className="flex items-center gap-1 text-xs text-muted-foreground mt-0.5">
-                    <Star className="h-3 w-3 fill-primary text-primary" />
-                    <span>Reputation: {item.reputation_score || 0}</span>
-                  </div>
                 </div>
               </div>
               {!isOwner && (
