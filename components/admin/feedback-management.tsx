@@ -3,16 +3,31 @@
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { Feedback } from "@/lib/types";
 import { Search } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { fetchWithCSRF } from "@/lib/csrf";
+
+interface AdminFeedback {
+  id: string;
+  type: string;
+  subject: string;
+  description: string;
+  priority: string;
+  status: string;
+  user_name: string | null;
+}
 
 interface FeedbackManagementProps {
-  feedback: (Feedback & { user_name?: string | null })[];
+  feedback: AdminFeedback[];
 }
 
 export function FeedbackManagement({ feedback }: FeedbackManagementProps) {
+  const router = useRouter();
   const [search, setSearch] = useState("");
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
 
   const filteredFeedback = feedback.filter(
     (item) =>
@@ -101,6 +116,31 @@ export function FeedbackManagement({ feedback }: FeedbackManagementProps) {
     return colors[status] || colors.open;
   };
 
+  const resolveFeedback = async (feedbackId: string) => {
+    setResolvingId(feedbackId);
+    try {
+      const response = await fetchWithCSRF(
+        `/api/admin/feedback/${feedbackId}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "resolved" }),
+        },
+      );
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        toast.error(result?.error || "Failed to resolve feedback");
+        return;
+      }
+      toast.success("Feedback marked as resolved");
+      router.refresh();
+    } catch {
+      toast.error("Failed to resolve feedback");
+    } finally {
+      setResolvingId(null);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="relative">
@@ -159,6 +199,17 @@ export function FeedbackManagement({ feedback }: FeedbackManagementProps) {
                     {item.status}
                   </Badge>
                 </div>
+                {(item.status === "open" || item.status === "in-progress") && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="w-fit"
+                    disabled={resolvingId !== null}
+                    onClick={() => resolveFeedback(item.id)}
+                  >
+                    {resolvingId === item.id ? "Resolving..." : "Mark resolved"}
+                  </Button>
+                )}
               </div>
             </Card>
           );

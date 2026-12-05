@@ -1,6 +1,9 @@
 import { getDashboardProfile, getUser } from "@/lib/auth/server";
 import { query } from "@/lib/database/client";
+import { headers } from "next/headers";
+import { createHash } from "node:crypto";
 import { redirect } from "next/navigation";
+import { isSafeRequestId } from "@/lib/logger";
 import {
   ShieldAlert,
   ShieldCheck,
@@ -9,8 +12,9 @@ import {
   BookOpen,
   MessageSquare,
 } from "lucide-react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AdminStats } from "@/components/admin/admin-stats";
+import { AdminTabs } from "@/components/admin/admin-tabs";
 import { UserManagement } from "@/components/admin/user-management";
 import { ResourceManagement } from "@/components/admin/resource-management";
 import { FeedbackManagement } from "@/components/admin/feedback-management";
@@ -19,129 +23,220 @@ import { SecurityAuditLog } from "@/components/admin/security-audit-log";
 import { ArchivedItems } from "@/components/admin/archived-items";
 import { AdminSkeleton } from "@/components/skeletons/admin-skeleton";
 import { Suspense } from "react";
+import { isAdminTab, type AdminTab } from "@/lib/admin-tabs";
 
-async function AdminContent() {
-  // Get authenticated user
-  const { user } = await getUser();
+interface AdminPageSearchParams {
+  tab?: string | string[];
+}
+
+function accountReference(userId: string): string {
+  const digest = createHash("sha256").update(userId).digest("hex");
+  return `acct-${digest.slice(0, 24)}`;
+}
+
+function getAdminListQuery(tab: AdminTab, isAdmin: boolean): string {
+  switch (tab) {
+    case "users":
+      return isAdmin
+        ? `
+          SELECT p.id, p.name, p.email, p.roll_number, p.semester, p.branch, p.role,
+                 COALESCE(a.suspended_at IS NOT NULL, FALSE) AS is_suspended
+          FROM public.profiles AS p
+          LEFT JOIN auth.account_access AS a ON a.user_id = p.id
+          ORDER BY p.created_at DESC
+          LIMIT 50
+        `
+        : `
+          SELECT id, name, semester, branch, role
+          FROM profiles
+          ORDER BY created_at DESC
+          LIMIT 50
+        `;
+    case "resources":
+      return `
+        SELECT r.id, r.title, r.category, r.subject, r.semester, r.verified,
+               CASE
+                 WHEN r.uploaded_by IS NULL THEN 'Past user'
+                 ELSE COALESCE(p.name, 'Anonymous')
+               END AS uploader_name
+        FROM resources r
+        LEFT JOIN profiles p ON p.id = r.uploaded_by
+        ORDER BY r.created_at DESC
+        LIMIT 50
+      `;
+    case "lost-found":
+      return `
+        SELECT li.id, li.title, li.description, li.category, li.location,
+               li.status, li.reward_offered, li.item_image_url,
+               p.name AS name
+        FROM lost_items li
+        LEFT JOIN profiles p ON li.user_id = p.id
+        ORDER BY li.created_at DESC
+        LIMIT 50
+      `;
+    case "feedback":
+      return `
+        SELECT f.id, f.type, f.subject, f.description, f.priority, f.status,
+               p.name AS user_name
+        FROM feedback f
+        LEFT JOIN profiles p ON p.id = f.user_id
+        ORDER BY f.created_at DESC
+        LIMIT 50
+      `;
+    case "audit-log":
+      return isAdmin
+        ? `
+          SELECT
+            sal.id, sal.event_type, sal.severity, sal.user_id,
+            sal.ip_address, sal.message, sal.created_at,
+            p.name AS user_name, u.email AS user_email
+          FROM security_audit_log sal
+          LEFT JOIN auth.users u ON u.id = sal.user_id
+          LEFT JOIN profiles p ON p.id = sal.user_id
+          ORDER BY sal.created_at DESC
+          LIMIT 200
+        `
+        : `
+          SELECT sal.id, sal.event_type, sal.severity, sal.user_id,
+                 sal.created_at, p.name AS user_name
+          FROM security_audit_log sal
+          LEFT JOIN profiles p ON p.id = sal.user_id
+          ORDER BY sal.created_at DESC
+          LIMIT 200
+        `;
+    case "archive":
+      return isAdmin
+        ? `
+          SELECT
+            lia.id, lia.user_id, lia.title, lia.description, lia.category,
+            lia.location, lia.status, lia.created_at, lia.claimed_at,
+            lia.archived_at, lia.archive_reason,
+            p.name AS user_name, u.email AS user_email
+          FROM lost_items_archive lia
+          LEFT JOIN auth.users u ON u.id = lia.user_id
+          LEFT JOIN profiles p ON p.id = lia.user_id
+          ORDER BY lia.archived_at DESC
+          LIMIT 100
+        `
+        : `
+          SELECT lia.id, lia.user_id, lia.title, lia.description, lia.category,
+                 lia.location, lia.status, lia.created_at, lia.claimed_at,
+                 lia.archived_at, lia.archive_reason,
+                 p.name AS user_name
+          FROM lost_items_archive lia
+          LEFT JOIN profiles p ON p.id = lia.user_id
+          ORDER BY lia.archived_at DESC
+          LIMIT 100
+        `;
+  }
+}
+
+async function AdminContent({
+  searchParams,
+}: {
+  searchParams: Promise<AdminPageSearchParams>;
+}) {
+  const requestHeaders = await headers();
+  const telemetryRequestId =
+    requestHeaders.get("x-telemetry-route") === "admin_dashboard" &&
+    isSafeRequestId(requestHeaders.get("x-request-id"))
+      ? requestHeaders.get("x-request-id")!
+      : undefined;
+
+  const { user } = telemetryRequestId
+    ? await getUser(telemetryRequestId, "admin_dashboard")
+    : await getUser();
 
   if (!user) {
     redirect("/auth/login");
   }
 
-  // Get user profile
-  const profile = await getDashboardProfile(user.id);
+  const profile = telemetryRequestId
+    ? await getDashboardProfile(user.id, telemetryRequestId, "admin_dashboard")
+    : await getDashboardProfile(user.id);
 
-  // Check if user is admin or moderator
   if (!profile || (profile.role !== "admin" && profile.role !== "moderator")) {
     redirect("/dashboard");
   }
+  const isAdmin = profile.role === "admin";
 
-  // Fetch all admin data in parallel
-  const [
-    usersResult,
-    resourcesResult,
-    feedbackResult,
-    assignmentsResult,
-    lostItemsResult,
-    auditLogsResult,
-    archivedItemsResult,
-  ] = await Promise.all([
-    query(`
-      SELECT * FROM profiles
-      ORDER BY created_at DESC
-      LIMIT 50
-    `),
-    query(`
-      SELECT r.*, p.name as uploader_name
-      FROM resources r
-      LEFT JOIN profiles p ON p.id = r.uploaded_by
-      ORDER BY r.created_at DESC
-      LIMIT 50
-    `),
-    query(`
-      SELECT f.*, p.name as user_name
-      FROM feedback f
-      LEFT JOIN profiles p ON p.id = f.user_id
-      ORDER BY f.created_at DESC
-      LIMIT 50
-    `),
-    query("SELECT COUNT(*) as count FROM assignments"),
-    query(`
-      SELECT li.*, p.name
-      FROM lost_items li
-      LEFT JOIN profiles p ON li.user_id = p.id
-      ORDER BY li.created_at DESC
-      LIMIT 50
-    `),
-    query(`
-      SELECT
-        sal.*,
-        p.name  AS user_name,
-        u.email AS user_email
-      FROM security_audit_log sal
-      LEFT JOIN auth.users u  ON u.id  = sal.user_id
-      LEFT JOIN profiles    p ON p.id  = sal.user_id
-      ORDER BY sal.created_at DESC
-      LIMIT 200
-    `),
-    query(`
-      SELECT
-        lia.*,
-        p.name  AS user_name,
-        u.email AS user_email
-      FROM lost_items_archive lia
-      LEFT JOIN auth.users u  ON u.id  = lia.user_id
-      LEFT JOIN profiles    p ON p.id  = lia.user_id
-      ORDER BY lia.archived_at DESC
-      LIMIT 100
-    `),
+  const { tab: requestedTab } = await searchParams;
+  const activeTab = isAdminTab(requestedTab) ? requestedTab : "users";
+  const adminQuery = (
+    text: string,
+    label: "admin_dashboard_list" | "admin_dashboard_totals",
+  ) =>
+    telemetryRequestId
+      ? query(text, undefined, {
+          requestId: telemetryRequestId,
+          route: "admin_dashboard",
+          label,
+        })
+      : query(text);
+  const [listResult, totalsResult] = await Promise.all([
+    adminQuery(getAdminListQuery(activeTab, isAdmin), "admin_dashboard_list"),
+    adminQuery(
+      `SELECT
+         (SELECT COUNT(*) FROM public.profiles)::text AS total_users,
+         (SELECT COUNT(*) FROM public.resources)::text AS total_resources,
+         (SELECT COUNT(*) FROM public.lost_items)::text AS total_lost_items,
+         (SELECT COUNT(*) FROM public.feedback WHERE status = 'open')::text
+           AS pending_feedback`,
+      "admin_dashboard_totals",
+    ),
   ]);
+  const rows = listResult.rows;
+  const users =
+    activeTab === "users"
+      ? rows.map(({ id, ...user }) => ({
+          ...user,
+          account_ref: accountReference(id),
+          ...(isAdmin ? { user_id: id } : {}),
+        }))
+      : [];
+  const resources = activeTab === "resources" ? rows : [];
+  const feedback = activeTab === "feedback" ? rows : [];
+  const lostItems = activeTab === "lost-found" ? rows : [];
+  const auditLogs =
+    activeTab === "audit-log"
+      ? rows.map((log) => {
+          if (isAdmin) {
+            return log;
+          }
 
-  // Get total counts
-  const [
-    usersCountResult,
-    resourcesCountResult,
-    feedbackCountResult,
-    openFeedbackCountResult,
-    lostItemsCountResult,
-  ] = await Promise.all([
-    query("SELECT COUNT(*) as count FROM profiles"),
-    query("SELECT COUNT(*) as count FROM resources"),
-    query("SELECT COUNT(*) as count FROM feedback"),
-    query("SELECT COUNT(*) as count FROM feedback WHERE status = 'open'"),
-    query("SELECT COUNT(*) as count FROM lost_items"),
-  ]);
+          const { user_id: userId, ...moderatorLog } = log;
+          return {
+            ...moderatorLog,
+            actor_ref: userId ? accountReference(userId) : null,
+          };
+        })
+      : [];
+  const archivedItems =
+    activeTab === "archive"
+      ? rows.map(({ user_id: userId, ...item }) => ({
+          ...item,
+          account_ref: userId ? accountReference(userId) : null,
+        }))
+      : [];
 
-  const users = usersResult.rows;
-  const resources = resourcesResult.rows;
-  const feedback = feedbackResult.rows;
-  const assignmentsCount = parseInt(assignmentsResult.rows[0]?.count || "0");
-  const lostItems = lostItemsResult.rows;
-  const auditLogs = auditLogsResult.rows;
-  const archivedItems = archivedItemsResult.rows;
-
+  const totals = totalsResult.rows[0];
   const stats = {
-    totalUsers: parseInt(usersCountResult.rows[0]?.count || "0"),
-    totalResources: parseInt(resourcesCountResult.rows[0]?.count || "0"),
-    totalFeedback: parseInt(feedbackCountResult.rows[0]?.count || "0"),
-    totalLostItems: parseInt(lostItemsCountResult.rows[0]?.count || "0"),
-    pendingFeedback: parseInt(openFeedbackCountResult.rows[0]?.count || "0"),
-    totalAssignments: assignmentsCount,
-    usersDisplayed: users.length,
-    resourcesDisplayed: resources.length,
-    feedbackDisplayed: feedback.length,
-    lostItemsDisplayed: lostItems.length,
+    totalUsers: parseInt(totals?.total_users ?? "0", 10),
+    totalResources: parseInt(totals?.total_resources ?? "0", 10),
+    totalLostItems: parseInt(totals?.total_lost_items ?? "0", 10),
+    pendingFeedback: parseInt(totals?.pending_feedback ?? "0", 10),
   };
 
   return (
     <div className="space-y-8">
-      {/* Admin Header */}
       <div className="space-y-4">
         <div className="flex items-center gap-3 rounded-lg ">
           <div>
             <h1 className="text-3xl md:text-4xl font-bold">Admin Dashboard</h1>
             <p className="text-sm text-muted-foreground mt-1">
-              Manage platform users, resources, and feedback
+              {isAdmin
+                ? "Manage platform users, resources, and feedback"
+                : "Review resources and feedback; browse the limited user directory"}
             </p>
           </div>
         </div>
@@ -149,7 +244,7 @@ async function AdminContent() {
 
       <AdminStats stats={stats} />
 
-      <Tabs defaultValue="users" className="space-y-6">
+      <AdminTabs value={activeTab}>
         <TabsList className="grid w-full grid-cols-3 sm:grid-cols-6 lg:w-auto lg:inline-grid">
           <TabsTrigger value="users">Users</TabsTrigger>
           <TabsTrigger value="resources">Resources</TabsTrigger>
@@ -159,74 +254,98 @@ async function AdminContent() {
           <TabsTrigger value="archive">Archive</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="users" className="space-y-4">
-          <div className="flex items-center gap-2">
-            <Users className="h-5 w-5 text-blue-600" />
-            <h3 className="text-lg font-bold uppercase tracking-wide">
-              User Management
-            </h3>
-          </div>
-          <UserManagement users={users || []} />
-        </TabsContent>
+        {activeTab === "users" && (
+          <TabsContent value="users" className="space-y-4">
+            <div className="flex items-center gap-2">
+              <Users className="h-5 w-5 text-blue-600" />
+              <h3 className="text-lg font-bold uppercase tracking-wide">
+                {isAdmin ? "User Management" : "User Directory"}
+              </h3>
+            </div>
+            <UserManagement
+              users={users}
+              canSearchEmail={isAdmin}
+              canEditRoles={isAdmin}
+              currentAdminId={isAdmin ? user.id : undefined}
+            />
+          </TabsContent>
+        )}
 
-        <TabsContent value="resources" className="space-y-4">
-          <div className="flex items-center gap-2">
-            <BookOpen className="h-5 w-5 text-orange-600" />
-            <h3 className="text-lg font-bold uppercase tracking-wide">
-              Resource Management
-            </h3>
-          </div>
-          <ResourceManagement resources={resources || []} />
-        </TabsContent>
+        {activeTab === "resources" && (
+          <TabsContent value="resources" className="space-y-4">
+            <div className="flex items-center gap-2">
+              <BookOpen className="h-5 w-5 text-orange-600" />
+              <h3 className="text-lg font-bold uppercase tracking-wide">
+                Resource Management
+              </h3>
+            </div>
+            <ResourceManagement resources={resources} />
+          </TabsContent>
+        )}
 
-        <TabsContent value="lost-found" className="space-y-4">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="h-5 w-5 text-green-600" />
-            <h3 className="text-lg font-bold uppercase tracking-wide">
-              Lost & Found Management
-            </h3>
-          </div>
-          <LostFoundManagement items={lostItems || []} />
-        </TabsContent>
+        {activeTab === "lost-found" && (
+          <TabsContent value="lost-found" className="space-y-4">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="h-5 w-5 text-green-600" />
+              <h3 className="text-lg font-bold uppercase tracking-wide">
+                Lost &amp; Found Management
+              </h3>
+            </div>
+            <LostFoundManagement items={lostItems} />
+          </TabsContent>
+        )}
 
-        <TabsContent value="feedback" className="space-y-4">
-          <div className="flex items-center gap-2">
-            <MessageSquare className="h-5 w-5 text-red-600" />
-            <h3 className="text-lg font-bold uppercase tracking-wide">
-              Feedback Management
-            </h3>
-          </div>
-          <FeedbackManagement feedback={feedback || []} />
-        </TabsContent>
+        {activeTab === "feedback" && (
+          <TabsContent value="feedback" className="space-y-4">
+            <div className="flex items-center gap-2">
+              <MessageSquare className="h-5 w-5 text-red-600" />
+              <h3 className="text-lg font-bold uppercase tracking-wide">
+                Feedback Management
+              </h3>
+            </div>
+            <FeedbackManagement feedback={feedback} />
+          </TabsContent>
+        )}
 
-        <TabsContent value="audit-log" className="space-y-4">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-purple-600" />
-            <h3 className="text-lg font-bold uppercase tracking-wide">
-              Security Audit Log
-            </h3>
-          </div>
-          <SecurityAuditLog logs={auditLogs || []} />
-        </TabsContent>
+        {activeTab === "audit-log" && (
+          <TabsContent value="audit-log" className="space-y-4">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-purple-600" />
+              <h3 className="text-lg font-bold uppercase tracking-wide">
+                Security Audit Log
+              </h3>
+            </div>
+            <SecurityAuditLog
+              logs={auditLogs}
+              showSensitiveDetails={isAdmin}
+            />
+          </TabsContent>
+        )}
 
-        <TabsContent value="archive" className="space-y-4">
-          <div className="flex items-center gap-2">
-            <Archive className="h-5 w-5 text-gray-600" />
-            <h3 className="text-lg font-bold uppercase tracking-wide">
-              Archived Items
-            </h3>
-          </div>
-          <ArchivedItems items={archivedItems || []} />
-        </TabsContent>
-      </Tabs>
+        {activeTab === "archive" && (
+          <TabsContent value="archive" className="space-y-4">
+            <div className="flex items-center gap-2">
+              <Archive className="h-5 w-5 text-gray-600" />
+              <h3 className="text-lg font-bold uppercase tracking-wide">
+                Archived Items
+              </h3>
+            </div>
+            <ArchivedItems items={archivedItems} />
+          </TabsContent>
+        )}
+      </AdminTabs>
     </div>
   );
 }
 
-export default function AdminPage() {
+export default function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<AdminPageSearchParams>;
+}) {
   return (
     <Suspense fallback={<AdminSkeleton />}>
-      <AdminContent />
+      <AdminContent searchParams={searchParams} />
     </Suspense>
   );
 }

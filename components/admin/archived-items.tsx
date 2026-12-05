@@ -15,18 +15,14 @@ import { Search, Archive } from "lucide-react";
 
 export interface ArchivedItem {
   id: string;
-  user_id: string;
+  account_ref: string | null;
   title: string;
   description: string;
   category: string;
   location: string;
-  item_image_url: string | null;
   status: string;
-  date_lost: string | null;
-  reward_offered: string | null;
   created_at: string;
   claimed_at: string | null;
-  expires_at: string | null;
   archived_at: string;
   archive_reason: string | null;
   user_name?: string | null;
@@ -62,7 +58,8 @@ export function ArchivedItems({ items }: ArchivedItemsProps) {
       item.category.toLowerCase().includes(search.toLowerCase()) ||
       item.location.toLowerCase().includes(search.toLowerCase()) ||
       item.user_name?.toLowerCase().includes(search.toLowerCase()) ||
-      item.user_email?.toLowerCase().includes(search.toLowerCase());
+      item.user_email?.toLowerCase().includes(search.toLowerCase()) ||
+      item.account_ref?.toLowerCase().includes(search.toLowerCase());
 
     const matchesStatus =
       statusFilter === "all" || item.status === statusFilter;
@@ -148,6 +145,9 @@ export function ArchivedItems({ items }: ArchivedItemsProps) {
                       Posted by: {item.user_name}
                       {item.user_email && ` (${item.user_email})`}
                     </span>
+                  )}
+                  {!item.user_email && item.account_ref && (
+                    <span>Account ref: {item.account_ref}</span>
                   )}
                   {item.archive_reason && (
                     <span>

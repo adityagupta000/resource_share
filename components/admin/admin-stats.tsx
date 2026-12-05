@@ -5,10 +5,8 @@ interface AdminStatsProps {
   stats: {
     totalUsers: number;
     totalResources: number;
-    totalFeedback: number;
     totalLostItems: number;
     pendingFeedback: number;
-    totalAssignments: number;
   };
 }
 

@@ -5,15 +5,21 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DeleteConfirmationDialog } from "@/components/delete-confirmation-dialog";
-import type { Resource } from "@/lib/types";
-import { getUploaderDisplayName } from "@/lib/resources/uploader-label";
 import { Search, Trash2, CheckCircle, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { fetchWithCSRF } from "@/lib/csrf";
 
 interface ResourceManagementProps {
-  resources: (Resource & { uploader_name?: string | null })[];
+  resources: {
+    id: string;
+    title: string;
+    category: string;
+    subject: string;
+    semester: number | null;
+    verified: boolean;
+    uploader_name: string;
+  }[];
 }
 
 export function ResourceManagement({ resources }: ResourceManagementProps) {
@@ -146,11 +152,7 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
                       Sem {resource.semester}
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      By:{" "}
-                      {getUploaderDisplayName(
-                        resource.uploaded_by,
-                        resource.uploader_name,
-                      )}
+                      By: {resource.uploader_name}
                     </span>
                   </div>
                 </div>

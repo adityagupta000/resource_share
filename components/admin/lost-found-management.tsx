@@ -10,6 +10,7 @@ import { Search, Trash2, MapPin } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { fetchWithCSRF } from "@/lib/csrf";
+import { getPrivateFileReference } from "@/lib/private-file-reference";
 
 interface LostItem {
   id: string;
@@ -101,6 +102,7 @@ export function LostFoundManagement({ items }: LostFoundManagementProps) {
       <div className="grid gap-3">
         {filteredItems.map((item) => {
           const statusColor = getStatusColor(item.status);
+          const imageReference = getPrivateFileReference(item.item_image_url);
           return (
             <Card
               key={item.id}
@@ -108,10 +110,10 @@ export function LostFoundManagement({ items }: LostFoundManagementProps) {
             >
               <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex gap-4 flex-1">
-                  {item.item_image_url && (
+                  {imageReference && (
                     <div className="w-20 h-20 rounded-lg overflow-hidden bg-muted shrink-0">
                       <Image
-                        src={item.item_image_url}
+                        src={imageReference}
                         alt={item.title}
                         width={80}
                         height={80}
