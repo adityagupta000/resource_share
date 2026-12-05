@@ -127,6 +127,77 @@ test.describe("Phase 08 assignments", () => {
     }
   });
 
+  test("uses the browser's local day for the deadline minimum and submits local time as UTC", async ({
+    browser,
+  }) => {
+    const title = `Phase 08 timezone assignment ${randomUUID()}`;
+    const contexts: BrowserContext[] = [];
+
+    try {
+      const storageState = await studentContext.storageState();
+      const openAt = async (timezoneId: string, time: string) => {
+        const context = await browser.newContext({
+          baseURL: appBaseURL,
+          storageState,
+          timezoneId,
+        });
+        contexts.push(context);
+
+        const page = await context.newPage();
+        await page.clock.install({ time: new Date(time) });
+        await page.goto(`${appBaseURL}/assignments/create`);
+        return page;
+      };
+
+      const losAngelesPage = await openAt(
+        "America/Los_Angeles",
+        "2026-12-05T03:00:00.000Z",
+      );
+      await expect(losAngelesPage.getByLabel("Due Date")).toHaveAttribute(
+        "min",
+        "2026-12-04",
+      );
+
+      const kolkataPage = await openAt(
+        "Asia/Kolkata",
+        "2026-12-04T19:00:00.000Z",
+      );
+      const dueDate = kolkataPage.getByLabel("Due Date");
+      await expect(dueDate).toHaveAttribute("min", "2026-12-05");
+      await expect(kolkataPage.getByLabel("Due Time")).toHaveValue("23:59");
+      await kolkataPage.getByLabel("Title").fill(title);
+      await dueDate.fill("2026-12-05");
+
+      const createRequestPromise = kolkataPage.waitForRequest(
+        (request) =>
+          request.method() === "POST" &&
+          new URL(request.url()).pathname === "/api/assignments",
+      );
+      const createResponsePromise = kolkataPage.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          new URL(response.url()).pathname === "/api/assignments",
+      );
+      await kolkataPage
+        .getByRole("button", { name: "Add Assignment" })
+        .click();
+
+      const createRequest = await createRequestPromise;
+      expect(createRequest.postDataJSON()).toMatchObject({
+        title,
+        due_date: "2026-12-05T18:29:00.000Z",
+      });
+      expect((await createResponsePromise).status()).toBe(201);
+      await expect(kolkataPage).toHaveURL(/\/assignments$/);
+    } finally {
+      await Promise.all(contexts.map((context) => context.close()));
+      await pool.query(
+        "DELETE FROM public.assignments WHERE user_id = $1 AND title = $2",
+        [student.id, title],
+      );
+    }
+  });
+
   test("denies another student from updating or deleting an assignment", async () => {
     const cookies = await studentContext.cookies();
     const csrfToken = cookies.find((cookie) => cookie.name === "csrf_token")?.value;
