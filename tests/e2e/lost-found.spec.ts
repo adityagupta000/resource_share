@@ -72,6 +72,29 @@ test.describe("Lost & Found conversation privacy", () => {
     });
   }
 
+  async function patchWithCsrf(
+    context: BrowserContext,
+    url: string,
+    data: Record<string, unknown>,
+  ) {
+    const csrfToken = randomUUID();
+    await context.addCookies([
+      {
+        name: "csrf_token",
+        value: csrfToken,
+        domain: "localhost",
+        path: "/",
+        httpOnly: false,
+        secure: false,
+        sameSite: "Lax",
+      },
+    ]);
+    return context.request.patch(url, {
+      headers: { "x-csrf-token": csrfToken },
+      data,
+    });
+  }
+
   test.beforeAll(async () => {
     if (
       !process.env.DB_HOST ||
@@ -314,6 +337,102 @@ test.describe("Lost & Found conversation privacy", () => {
         firstContext.close(),
         secondContext.close(),
         strangerContext.close(),
+      ]);
+    }
+  });
+
+  test("keeps a losing claimant's history but blocks new messages", async ({
+    browser,
+  }) => {
+    const [ownerContext, winnerContext, losingContext] = await Promise.all(
+      tokens.slice(0, 3).map((token) => createContext(browser, token)),
+    );
+    try {
+      const itemResponse = await postWithCsrf(
+        ownerContext,
+        `${appBaseURL}/api/lost-items`,
+        {
+          title: `Phase 07 closed conversation ${randomUUID()}`,
+          description: "Synthetic claim resolution browser fixture",
+          category: "other",
+          location: "Test campus",
+          status: "lost",
+        },
+      );
+      expect(itemResponse.status()).toBe(201);
+      itemId = (await itemResponse.json()).id;
+
+      const winnerClaim = await postWithCsrf(
+        winnerContext,
+        `${appBaseURL}/api/claims`,
+        {
+          item_id: itemId,
+          claim_description: "Winner claim with synthetic details",
+        },
+      );
+      const losingClaim = await postWithCsrf(
+        losingContext,
+        `${appBaseURL}/api/claims`,
+        {
+          item_id: itemId,
+          claim_description: "Losing claim with synthetic details",
+        },
+      );
+      expect(winnerClaim.status()).toBe(201);
+      expect(losingClaim.status()).toBe(201);
+      const winnerClaimId = (await winnerClaim.json()).id as string;
+
+      const approval = await patchWithCsrf(
+        ownerContext,
+        `${appBaseURL}/api/claims/${winnerClaimId}`,
+        { action: "approve" },
+      );
+      expect(approval.status()).toBe(200);
+
+      const thread = await losingContext.request.get(
+        `${appBaseURL}/api/lost-items/messages?itemId=${itemId}`,
+      );
+      expect(thread.status()).toBe(200);
+      const messages = (await thread.json()).messages as {
+        message_text: string;
+      }[];
+      expect(messages.map(({ message_text }) => message_text)).toContain(
+        "Claim submitted: \"Losing claim with synthetic details\"",
+      );
+      expect(messages.map(({ message_text }) => message_text)).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining(
+            "was not approved because another claimant was selected.",
+          ),
+        ]),
+      );
+
+      const page = await losingContext.newPage();
+      await page.goto(`/lost-and-found/${itemId}`);
+      const composer = page.getByPlaceholder(
+        "Send a message to the item owner...",
+      );
+      await expect(composer).toBeVisible();
+      await composer.fill("A message that should be rejected");
+      await page.getByRole("button", { name: "Send Message" }).click();
+      await expect(
+        page.getByText("This conversation is closed for new messages"),
+      ).toBeVisible();
+
+      const persistedAttempt = await losingContext.request.get(
+        `${appBaseURL}/api/lost-items/messages?itemId=${itemId}`,
+      );
+      const afterAttempt = (await persistedAttempt.json()).messages as {
+        message_text: string;
+      }[];
+      expect(afterAttempt.map(({ message_text }) => message_text)).not.toContain(
+        "A message that should be rejected",
+      );
+    } finally {
+      await Promise.all([
+        ownerContext.close(),
+        winnerContext.close(),
+        losingContext.close(),
       ]);
     }
   });

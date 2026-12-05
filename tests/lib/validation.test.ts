@@ -10,6 +10,8 @@ import {
   updateFeedbackSchema,
   createLostItemSchema,
   createClaimSchema,
+  claimDecisionSchema,
+  createLostItemMessageSchema,
   createRatingSchema,
   signUpSchema,
   loginSchema,
@@ -349,6 +351,66 @@ describe("createClaimSchema", () => {
         claim_description: "This is my item with details",
       }),
     ).toThrow();
+  });
+
+  it("trims claim details and rejects unknown fields", () => {
+    const parsed = createClaimSchema.parse({
+      item_id: "123e4567-e89b-12d3-a456-426614174000",
+      claim_description: "  This is my item with details  ",
+    });
+    expect(parsed.claim_description).toBe("This is my item with details");
+    expect(
+      createClaimSchema.safeParse({
+        item_id: "123e4567-e89b-12d3-a456-426614174000",
+        claim_description: "This is my item with details",
+        claim_status: "approved",
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("claimDecisionSchema and createLostItemMessageSchema", () => {
+  const validMessage = {
+    itemId: "123e4567-e89b-12d3-a456-426614174000",
+    receiverId: "123e4567-e89b-12d3-a456-426614174001",
+    messageText: "  I can share another identifying detail.  ",
+  };
+
+  it("accepts only approve or reject decisions", () => {
+    expect(claimDecisionSchema.parse({ action: "approve" })).toEqual({
+      action: "approve",
+    });
+    expect(claimDecisionSchema.safeParse({ action: "approved" }).success).toBe(
+      false,
+    );
+    expect(
+      claimDecisionSchema.safeParse({ action: "reject", userId: "attacker" })
+        .success,
+    ).toBe(false);
+  });
+
+  it("trims bounded messages and rejects empty, oversized, or malformed input", () => {
+    expect(createLostItemMessageSchema.parse(validMessage).messageText).toBe(
+      "I can share another identifying detail.",
+    );
+    expect(
+      createLostItemMessageSchema.safeParse({
+        ...validMessage,
+        messageText: "   ",
+      }).success,
+    ).toBe(false);
+    expect(
+      createLostItemMessageSchema.safeParse({
+        ...validMessage,
+        messageText: "x".repeat(2001),
+      }).success,
+    ).toBe(false);
+    expect(
+      createLostItemMessageSchema.safeParse({
+        ...validMessage,
+        receiverId: "not-a-uuid",
+      }).success,
+    ).toBe(false);
   });
 });
 

@@ -5,26 +5,31 @@ import { withAuthenticatedRateLimit } from "@/lib/api-utils";
 import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
+import { createClaimSchema } from "@/lib/validation";
+import { logSafeError } from "@/lib/logger";
 
 const handlePOST = withCSRFProtection(async (request: NextRequest) => {
-  // Rate limiting - 20 claims per minute per user
-  const rateLimit = await withAuthenticatedRateLimit(request, "claims", 20);
-  if (!rateLimit.success) {
-    return rateLimit.response!;
-  }
-
   try {
-    const userId = rateLimit.userId!;
-
-    const body = await request.json();
-    const { item_id, claim_description } = body;
-
-    if (!item_id || !claim_description?.trim()) {
+    const parsed = createClaimSchema.safeParse(
+      await request.json().catch(() => null),
+    );
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Missing required fields" },
+        {
+          error: parsed.error.issues[0]?.message || "Invalid claim",
+          fieldErrors: parsed.error.flatten().fieldErrors,
+        },
         { status: 400 },
       );
     }
+
+    const rateLimit = await withAuthenticatedRateLimit(request, "claims", 20);
+    if (!rateLimit.success) {
+      return rateLimit.response!;
+    }
+
+    const userId = rateLimit.userId!;
+    const { item_id, claim_description } = parsed.data;
 
     const claim = await transaction(async (client) => {
       const itemResult = await client.query(
@@ -66,7 +71,7 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
          (item_id, claimer_id, claim_description, claim_status)
          VALUES ($1, $2, $3, 'pending')
          RETURNING *`,
-        [item_id, userId, claim_description.trim()],
+        [item_id, userId, claim_description],
       );
       await client.query(
         `INSERT INTO public.item_messages
@@ -76,7 +81,7 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
           item_id,
           userId,
           item.user_id,
-          `Claim submitted: "${claim_description.trim()}"`,
+          `Claim submitted: "${claim_description}"`,
         ],
       );
       return claimResult.rows[0];
@@ -91,7 +96,6 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
     const { _retry, ...claimBody } = claim as typeof claim & { _retry?: boolean };
     return NextResponse.json(claimBody, { status: _retry ? 200 : 201 });
   } catch (error: any) {
-    console.error("[API] Claim error:", error);
     if (error instanceof UnauthorizedError) {
       return NextResponse.json(
         { error: "Unauthorized" },
@@ -121,6 +125,10 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
         );
       }
     }
+    logSafeError("claim.create.failed", error, {
+      operation: "create_claim",
+      stage: "database_transaction",
+    });
     return NextResponse.json(
       { error: "Failed to submit claim" },
       { status: 500 },

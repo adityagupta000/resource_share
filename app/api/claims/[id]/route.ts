@@ -1,9 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { requireAuth, UnauthorizedError } from "@/lib/auth/middleware";
 import { transaction } from "@/lib/database/client";
+import { withAuthenticatedRateLimit } from "@/lib/api-utils";
 import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
+import { validateUUID } from "@/lib/authorization";
+import { claimDecisionSchema } from "@/lib/validation";
+import { logSafeError } from "@/lib/logger";
 
 const handlePATCH = withCSRFProtection(
   async (
@@ -12,17 +15,40 @@ const handlePATCH = withCSRFProtection(
   ) => {
     try {
       const { id: claimId } = await context.params;
-      const user = await requireAuth(request);
-
-      const { action } = await request.json();
-      if (action !== "approve" && action !== "reject") {
+      try {
+        validateUUID(claimId);
+      } catch {
         return NextResponse.json(
-          { error: "Action must be 'approve' or 'reject'" },
+          { error: "Invalid claim ID" },
           { status: 400 },
         );
       }
 
-      const updatedClaim = await transaction(async (client) => {
+      const parsed = claimDecisionSchema.safeParse(
+        await request.json().catch(() => null),
+      );
+      if (!parsed.success) {
+        return NextResponse.json(
+          {
+            error: parsed.error.issues[0]?.message || "Invalid claim decision",
+            fieldErrors: parsed.error.flatten().fieldErrors,
+          },
+          { status: 400 },
+        );
+      }
+      const { action } = parsed.data;
+
+      const rateLimit = await withAuthenticatedRateLimit(
+        request,
+        "claim-decision",
+        20,
+      );
+      if (!rateLimit.success) {
+        return rateLimit.response!;
+      }
+      const userId = rateLimit.userId!;
+
+      const decision = await transaction(async (client) => {
         const claimReference = await client.query(
           "SELECT item_id FROM public.claims WHERE id = $1",
           [claimId],
@@ -43,7 +69,7 @@ const handlePATCH = withCSRFProtection(
         if (!item) {
           throw new Error("CLAIM_NOT_FOUND");
         }
-        if (item.user_id !== user.id) {
+        if (item.user_id !== userId) {
           throw new Error("CLAIM_FORBIDDEN");
         }
 
@@ -62,7 +88,7 @@ const handlePATCH = withCSRFProtection(
 
         const newStatus = action === "approve" ? "approved" : "rejected";
         if (claim.claim_status === newStatus) {
-          return claim;
+          return { claim, rejectedClaimerIds: [] as string[] };
         }
         if (claim.claim_status !== "pending") {
           throw new Error("CLAIM_CONFLICT");
@@ -87,6 +113,20 @@ const handlePATCH = withCSRFProtection(
           }
         }
 
+        let rejectedClaimerIds: string[] = [];
+        if (action === "approve") {
+          const rejectedClaims = await client.query<{ claimer_id: string }>(
+            `UPDATE public.claims
+             SET claim_status = 'rejected', resolved_at = NOW()
+             WHERE item_id = $1
+               AND id <> $2
+               AND claim_status = 'pending'
+             RETURNING claimer_id`,
+            [item.id, claimId],
+          );
+          rejectedClaimerIds = rejectedClaims.rows.map(({ claimer_id }) => claimer_id);
+        }
+
         const updateResult = await client.query(
           `UPDATE public.claims
            SET claim_status = $1, resolved_at = NOW()
@@ -96,9 +136,26 @@ const handlePATCH = withCSRFProtection(
         );
         if (action === "approve") {
           await client.query(
-            `UPDATE public.lost_items SET status = 'claimed' WHERE id = $1`,
+            `UPDATE public.lost_items
+             SET status = 'claimed',
+                 claimed_at = COALESCE(claimed_at, NOW()),
+                 expires_at = NOW() + INTERVAL '24 hours'
+             WHERE id = $1`,
             [item.id],
           );
+          for (const claimerId of rejectedClaimerIds) {
+            await client.query(
+              `INSERT INTO public.item_messages
+               (item_id, sender_id, receiver_id, message_text)
+               VALUES ($1, $2, $3, $4)`,
+              [
+                item.id,
+                userId,
+                claimerId,
+                `Your claim for "${item.title}" was not approved because another claimant was selected.`,
+              ],
+            );
+          }
         }
         const replyText =
           action === "approve"
@@ -108,25 +165,24 @@ const handlePATCH = withCSRFProtection(
           `INSERT INTO public.item_messages
            (item_id, sender_id, receiver_id, message_text)
            VALUES ($1, $2, $3, $4)`,
-          [item.id, user.id, claim.claimer_id, replyText],
+          [item.id, userId, claim.claimer_id, replyText],
         );
-        return updateResult.rows[0];
+        return {
+          claim: updateResult.rows[0],
+          rejectedClaimerIds,
+        };
       });
 
       revalidateTag(CACHE_TAGS.LOST_ITEMS, {});
-      revalidateTag(`lost-item-${updatedClaim.item_id}`, {});
+      revalidateTag(`lost-item-${decision.claim.item_id}`, {});
       revalidateTag(CACHE_TAGS.CLAIMS, {});
-      revalidateTag(`claims-${updatedClaim.claimer_id}`, {});
-
-      return NextResponse.json(updatedClaim, { status: 200 });
-    } catch (error: any) {
-      console.error("[API] Claim update error:", error);
-      if (error instanceof UnauthorizedError) {
-        return NextResponse.json(
-          { error: "Unauthorized" },
-          { status: 401, headers: { "Cache-Control": "private, no-store" } },
-        );
+      revalidateTag(`claims-${decision.claim.claimer_id}`, {});
+      for (const claimerId of decision.rejectedClaimerIds) {
+        revalidateTag(`claims-${claimerId}`, {});
       }
+
+      return NextResponse.json(decision.claim, { status: 200 });
+    } catch (error: any) {
       if (error instanceof Error) {
         if (error.message === "CLAIM_NOT_FOUND") {
           return NextResponse.json({ error: "Claim not found" }, { status: 404 });
@@ -153,6 +209,10 @@ const handlePATCH = withCSRFProtection(
           );
         }
       }
+      logSafeError("claim.decision.failed", error, {
+        operation: "resolve_claim",
+        stage: "database_transaction",
+      });
       return NextResponse.json(
         { error: "Failed to update claim" },
         { status: 500 },
