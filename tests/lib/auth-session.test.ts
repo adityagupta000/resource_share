@@ -23,9 +23,21 @@ describe("createUserSession IP metadata", () => {
     process.env.JWT_SECRET = TEST_JWT_SECRET;
     clientQueryMock
       .mockReset()
+      .mockResolvedValueOnce({ rows: [{ id: "user-id" }] })
       .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [{}] });
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: "session-id",
+            user_id: "user-id",
+            token: "synthetic-token",
+            expires_at: new Date(),
+            created_at: new Date(),
+            ip_address: null,
+            user_agent: null,
+          },
+        ],
+      });
     transactionMock.mockReset();
     transactionMock.mockImplementation(async (callback) =>
       callback(mockedClient),
@@ -53,7 +65,9 @@ describe("createUserSession IP metadata", () => {
 
     expect(clientQueryMock.mock.calls.map(([sql]) => sql)).toEqual([
       "SELECT id FROM auth.users WHERE id = $1 FOR UPDATE",
-      "SELECT suspended_at FROM auth.account_access WHERE user_id = $1",
+      expect.stringMatching(
+        /SELECT suspended_at\s+FROM auth\.account_access\s+WHERE user_id = \$1/,
+      ),
       expect.stringContaining("INSERT INTO auth.sessions"),
     ]);
 

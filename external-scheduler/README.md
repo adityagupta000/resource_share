@@ -1,8 +1,10 @@
 # CampusConnect external workflow scheduler
 
 This Cloudflare Worker is a reviewable alternative to GitHub's native cron
-triggers. It dispatches the existing maintenance workflows on `main`; it does
-not implement backup, cleanup, or freshness checks itself.
+triggers for cleanup and backup freshness. It dispatches the existing
+workflows on `main`; it does not implement cleanup or freshness checks itself.
+Backup is deliberately manual-only: it has no native cron and no Worker cron
+mapping. Operators launch it from GitHub Actions → Hosted encrypted backup.
 
 ## Safe defaults
 
@@ -13,9 +15,21 @@ not implement backup, cleanup, or freshness checks itself.
   only the event, UTC timestamp, and commit SHA.
 - Production dispatches require both GitHub repository variables:
   `ENABLE_HOSTED_SCHEDULES=true` and `HOSTED_SCHEDULER_MODE=external`.
-- The existing maintenance workflows also enforce those variables for
-  automated `workflow_dispatch` events. Their ordinary operator dispatches
-  retain their previous behavior.
+- Cleanup has an independent fail-closed repository variable,
+  `ENABLE_HOSTED_CLEANUP`. Keep it unset or `false` until cleanup policy and
+  scope are explicitly resolved. Both the Worker and cleanup workflow require
+  it to equal `true`; it does not enable audit-log purge.
+- External Worker cron mappings are only:
+  - Cleanup: `47 3 * * *` UTC (09:17 IST), held off by
+    `ENABLE_HOSTED_CLEANUP` until separately approved.
+  - Freshness: `*/15 * * * *` UTC, read-only and alerts when no complete valid
+    backup pair meets the 26-hour age limit.
+- The backup workflow retains its operator `workflow_dispatch`, but its native
+  `schedule` trigger and Cloudflare dispatch mapping are removed.
+- Cleanup and freshness workflows enforce the schedule/cutover gates for
+  Worker-originated `workflow_dispatch` events. Direct backup dispatch remains
+  a GitHub operator action; direct cleanup still requires the cleanup gate and
+  explicit full-scope confirmation.
 - Every dispatch targets `main`, carries a safe request ID, and is polled for
   a matching Actions run. A repeated timer event recognizes a run with the
   same request ID rather than dispatching it again; a missing run is reported
@@ -62,26 +76,44 @@ repository-scoped App credential is provisioned and the Worker is deployed.
 ## Production cutover (approval required)
 
 Do not perform these steps until the PR is reviewed and the owner explicitly
-approves activation.
+approves external scheduling and activation.
 
-1. Confirm the production gate is intentionally `true`, all three existing
-   maintenance workflows are enabled on `main`, and no corresponding
-   maintenance run is queued or in progress.
-2. Update the Worker schedule to the existing UTC times:
-   - Backup: `17 2 * * *`
+1. Deploy the reviewed workflow gate code to `main`. Confirm the cleanup gate
+   is absent or false, `ENABLE_HOSTED_SCHEDULES=true`, the cleanup and
+   freshness workflows are active, and no corresponding maintenance run is
+   queued or in progress. Missing cleanup gate fails closed. Backup remains a
+   manual GitHub workflow.
+2. Deploy the Worker with cleanup and freshness UTC triggers only:
    - Cleanup: `47 3 * * *`
    - Freshness: `*/15 * * * *`
-3. Deploy with `SCHEDULER_MODE=external` while
-   `HOSTED_SCHEDULER_MODE` is not `external`. The Worker will not dispatch
-   production jobs yet; native schedules remain active.
-4. At a quiet point outside all three schedule windows, recheck for queued or
-   running maintenance actions, then set the repository variable
-   `HOSTED_SCHEDULER_MODE=external`. This is the cutover: native scheduled jobs
-   skip, and Worker-dispatched jobs run only while
-   `ENABLE_HOSTED_SCHEDULES=true`.
-5. Observe one successful backup, cleanup, and freshness dispatch on `main`.
-   Verify each workflow's normal production target checks and resulting
-   evidence before considering the cutover complete.
+   Keep the Worker in `probe` mode while deploying these triggers.
+3. Verify that native schedule events are behaving as expected and that no
+   maintenance action is queued or running. The Dec 3 scheduled backup and
+   cleanup events were skipped despite the previously reported enabled gate;
+   investigate the current repository-variable values before cutover.
+4. At a quiet point outside all three schedule windows, deploy/set
+   `SCHEDULER_MODE=external` while `HOSTED_SCHEDULER_MODE` is not `external`.
+   The Worker remains unable to dispatch production jobs, so native schedules
+   remain the only active scheduler. Confirm no Worker dispatch and drain any
+   queued/running work before proceeding.
+5. Recheck cleanup and freshness queues/runs. Set
+   `HOSTED_SCHEDULER_MODE=external` only after that check. This is the
+   cutover: native schedule jobs skip and the Worker may dispatch freshness
+   while `ENABLE_HOSTED_SCHEDULES=true`. The Worker has no backup mapping and
+   cannot schedule it. Cleanup remains skipped until
+   `ENABLE_HOSTED_CLEANUP=true`; that value requires separate scope and
+   execution approval.
+6. For accepted scheduling proof, correlate each cleanup/freshness timer's
+   `dispatch_confirmed` request ID and scheduled timestamp with the matching
+   GitHub `workflow_dispatch` run ID on `main`. Verify workflow success,
+   SHA, target checks, and freshness result/alert behavior. Cleanup has no
+   dispatch proof while its gate is false. Backup proof is a separate
+   operator-initiated `workflow_dispatch`; verify the resulting pair and
+   protected retention. Once cleanup policy and exact scope are approved,
+   repeat fresh preflight and obtain separate execution approval before
+   enabling cleanup and verifying its row/object effects and survivors. A
+   timer correlation plus `workflow_dispatch` is proof only if the owner
+   accepts Cloudflare as the recurring scheduler.
 
 The backup/cleanup concurrency group remains non-cancelling with `queue: max`;
 the backup's protected pair, production target checks, cleanup's disabled audit
@@ -89,12 +121,17 @@ purge, and freshness notification behavior are unchanged.
 
 ## Rollback
 
-1. Pause the Worker or deploy it in `probe` mode and confirm that no production
-   dispatch is queued or in progress.
+1. Pause the Worker or restore `SCHEDULER_MODE=probe` and the probe-only cron.
+   Confirm that no Worker dispatch is queued and no corresponding GitHub run
+   is queued or in progress. A dispatch already accepted by GitHub is not
+   canceled by pausing the Worker.
 2. Set `HOSTED_SCHEDULER_MODE` to a value other than `external`. This disables
-   Worker production dispatches and re-enables native scheduled jobs.
+   subsequent Worker production dispatches and re-enables native scheduled
+   jobs. Keep `ENABLE_HOSTED_CLEANUP` false until separately approved.
 3. Leave `ENABLE_HOSTED_SCHEDULES` unchanged unless a separate operator
-   decision requires pausing all scheduled production maintenance.
+   decision requires pausing all scheduled production maintenance. Wait for
+   any already queued shared-concurrency work to finish or be skipped before
+   declaring rollback complete.
 
 Do not enable both production schedulers concurrently. If native GitHub cron
 resumes during external mode, the workflow-level mode gate prevents its
@@ -102,5 +139,6 @@ maintenance job from running.
 
 ## Local checks
 
-Run `npm run test:external-scheduler` to exercise safe dispatch, gate, duplicate
-recognition, and missed-run behavior without contacting GitHub or production.
+Run `npm run test:external-scheduler` to exercise safe dispatch, global and
+cleanup-specific gates, duplicate recognition, and missed-run behavior without
+contacting GitHub or production.

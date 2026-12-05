@@ -21,7 +21,10 @@ export default function Error({
   useEffect(() => {
     // Log error to console in development
     if (process.env.NODE_ENV === "development") {
-      console.error("Page error:", error);
+      console.error(
+        "Page render failed",
+        error.digest ? { digest: error.digest } : undefined,
+      );
     }
   }, [error]);
 

@@ -5,6 +5,18 @@ import { JwtConfigurationError } from './jwt-secret';
 
 const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || 'campusconnect_session';
 
+function getSessionCookieOptions() {
+  return {
+    httpOnly: true,
+    secure:
+      process.env.SESSION_COOKIE_SECURE === "true" ||
+      (process.env.SESSION_COOKIE_SECURE !== "false" &&
+        process.env.NODE_ENV === "production"),
+    sameSite: (process.env.SESSION_COOKIE_SAMESITE as 'lax' | 'strict' | 'none') || 'lax',
+    path: '/',
+  };
+}
+
 /**
  * Get session token from request cookies
  */
@@ -29,10 +41,7 @@ export function setSessionCookie(
           Buffer.from(segments[1], 'base64url').toString('utf8'),
         ) as { exp?: unknown };
         if (typeof payload.exp === 'number') {
-          effectiveMaxAge = Math.max(
-            0,
-            payload.exp - Math.floor(Date.now() / 1000),
-          );
+          effectiveMaxAge = Math.max(0, Math.floor(payload.exp - Date.now() / 1000));
         }
       }
     } catch {
@@ -40,14 +49,8 @@ export function setSessionCookie(
     }
   }
   response.cookies.set(SESSION_COOKIE_NAME, token, {
-    httpOnly: true,
-    secure:
-      process.env.SESSION_COOKIE_SECURE === "true" ||
-      (process.env.SESSION_COOKIE_SECURE !== "false" &&
-        process.env.NODE_ENV === "production"),
-    sameSite: (process.env.SESSION_COOKIE_SAMESITE as 'lax' | 'strict' | 'none') || 'lax',
+    ...getSessionCookieOptions(),
     maxAge: effectiveMaxAge ?? 30 * 24 * 60 * 60,
-    path: '/',
   });
 }
 
@@ -55,7 +58,11 @@ export function setSessionCookie(
  * Delete session cookie
  */
 export function deleteSessionCookie(response: NextResponse): void {
-  response.cookies.delete(SESSION_COOKIE_NAME);
+  response.cookies.set(SESSION_COOKIE_NAME, '', {
+    ...getSessionCookieOptions(),
+    expires: new Date(0),
+    maxAge: 0,
+  });
 }
 
 export class UnauthorizedError extends Error {

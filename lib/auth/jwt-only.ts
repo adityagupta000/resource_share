@@ -1,10 +1,11 @@
 /**
- * JWT-only validation for Edge Runtime (middleware)
- * Does NOT access database - only verifies JWT signature
+ * Edge JWT precheck for the Next.js proxy.
+ * Does not access the database or validate a live auth.sessions row.
  */
 
 import { jwtVerify } from 'jose';
 import { getJwtSecret, JwtConfigurationError } from './jwt-secret';
+import { getSafeErrorCategory, logSafeError } from '@/lib/logger';
 
 export interface EdgeUser {
   id: string;
@@ -14,7 +15,7 @@ export interface EdgeUser {
 }
 
 /**
- * Verify JWT token (Edge-compatible, no database access)
+ * Verify JWT signature and required claims without a database lookup.
  */
 export async function verifyJWTOnly(token: string): Promise<EdgeUser | null> {
   try {
@@ -41,7 +42,11 @@ export async function verifyJWTOnly(token: string): Promise<EdgeUser | null> {
     if (error instanceof JwtConfigurationError) {
       throw error;
     }
-    console.error('JWT verification failed:', error);
+    logSafeError('auth.jwt_verification.failed', error, {
+      operation: 'verify_jwt',
+      stage: 'edge_signature_verification',
+      errorCategory: getSafeErrorCategory(error),
+    });
     return null;
   }
 }

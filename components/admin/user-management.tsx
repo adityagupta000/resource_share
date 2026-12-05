@@ -54,8 +54,8 @@ export function UserManagement({
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [selectedRoles, setSelectedRoles] = useState(() => getRoleMap(users));
-  const [reasons, setReasons] = useState<Record<string, string>>({});
-  const [busyUserId, setBusyUserId] = useState<string | null>(null);
+  const [actionReasons, setActionReasons] = useState<Record<string, string>>({});
+  const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedRoles(getRoleMap(users));
@@ -74,8 +74,10 @@ export function UserManagement({
     user: AdminUser,
     action: { role: RoleSelection } | { action: "suspend" | "restore" },
   ) => {
-    const reason = reasons[user.account_ref]?.trim() ?? "";
-    if (!user.user_id || !reason) return;
+    const reason = actionReasons[user.account_ref]?.trim() ?? "";
+    if (!user.user_id || !reason) {
+      return;
+    }
     if (
       user.user_id === currentAdminId &&
       ("action" in action
@@ -91,9 +93,11 @@ export function UserManagement({
           ? null
           : { role: action.role, reason }
         : { action: action.action, reason };
-    if (!body) return;
+    if (!body) {
+      return;
+    }
 
-    setBusyUserId(user.user_id);
+    setUpdatingUserId(user.user_id);
     try {
       const response = await fetchWithCSRF(
         `/api/admin/users/${encodeURIComponent(user.user_id)}`,
@@ -116,7 +120,7 @@ export function UserManagement({
             ? "Account access suspended"
             : "Account access restored",
       );
-      setReasons((current) => ({
+      setActionReasons((current) => ({
         ...current,
         [user.account_ref]: "",
       }));
@@ -126,7 +130,7 @@ export function UserManagement({
         error instanceof Error ? error.message : "Failed to update user access",
       );
     } finally {
-      setBusyUserId(null);
+      setUpdatingUserId(null);
     }
   };
 
@@ -181,10 +185,10 @@ export function UserManagement({
       <div className="grid gap-3">
         {filteredUsers.map((user) => {
           const roleColor = getRoleBadgeColor(user.role ?? "unassigned");
-          const reason = reasons[user.account_ref] ?? "";
           const selectedRole = selectedRoles[user.account_ref] ?? "unassigned";
+          const reason = actionReasons[user.account_ref] ?? "";
           const isSelf = user.user_id === currentAdminId;
-          const isBusy = busyUserId === user.user_id;
+          const isBusy = updatingUserId === user.user_id;
           return (
             <Card
               key={user.account_ref}
@@ -234,7 +238,7 @@ export function UserManagement({
                       maxLength={500}
                       value={reason}
                       onChange={(event) =>
-                        setReasons((current) => ({
+                        setActionReasons((current) => ({
                           ...current,
                           [user.account_ref]: event.target.value,
                         }))

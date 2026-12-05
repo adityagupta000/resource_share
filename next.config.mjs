@@ -3,16 +3,7 @@ const nextConfig = {
   typescript: {
     ignoreBuildErrors: false,
   },
-  // ✅ PERFORMANCE: Enable image optimization for LCP improvement
   images: {
-    // Use default remote pattern handling
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "*.supabase.co",
-      },
-    ],
-    // Optimize images automatically
     formats: ["image/avif", "image/webp"],
   },
   output: "standalone",

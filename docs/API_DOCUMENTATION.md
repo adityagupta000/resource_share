@@ -1,12 +1,25 @@
 # API Documentation
 
+- [Authentication Endpoints](#authentication-endpoints) · [Resources Endpoints](#resources-endpoints) · [Assignments Endpoints](#assignments-endpoints)
+- [Lost Items Endpoints](#lost-items-endpoints) · [Claims Endpoints](#claims-endpoints) · [Feedback Endpoints](#feedback-endpoints)
+- [Upload Endpoint](#upload-endpoint) · [Admin Endpoints](#admin-endpoints) · [Health Endpoint](#health-endpoint)
+- [Error Responses](#error-responses)
+
 > RESTful API reference for CampusConnect
 
 **Base URL:** `http://localhost:3000/api` (development) / `https://your-domain.edu/api` (production)
 
-**Authentication:** JWT stored in `httpOnly` cookie (`campusconnect_session`)
+**Authentication:** Protected handlers use the JWT in the `httpOnly`
+`campusconnect_session` cookie and check the live database session where
+required. Public auth and health handlers have their own route-specific
+requirements.
 
-**CSRF:** All POST/PUT/PATCH/DELETE endpoints require an `x-csrf-token` header matching the `csrf_token` cookie value
+**CSRF:** Only routes wrapped with `withCSRFProtection()` enforce a token on
+mutations. The client sends the readable `csrf_token_value` cookie as
+`x-csrf-token`; the route compares it with the HttpOnly `csrf_token` cookie.
+The proxy provisions cookies but does not validate mutation headers. See
+[SECURITY.md](SECURITY.md#api-security) for public-route and handler-order
+examples.
 
 **Response format:** JSON — `{ success: true, data: ... }` or `{ error: "message" }`
 
@@ -36,11 +49,22 @@ Create a new user account. Rate limited: 3 per hour per IP.
 ```json
 {
   "success": true,
-  "message": "Account created. Check your email to confirm your address."
+  "message": "Account created! Please check your email to confirm your account before signing in.",
+  "user": { "id": "uuid", "email": "student@example.com" },
+  "requires_confirmation": true
 }
 ```
 
-**Notes:** Email confirmation required before login (`EMAIL_CONFIRMATION_REQUIRED=true`).
+**Notes:** Email confirmation is required before login
+(`EMAIL_CONFIRMATION_REQUIRED=true`) and verifies access to the supplied
+mailbox only. Registration accepts any address supported by signup validation;
+it does not verify campus affiliation.
+
+Duplicate email or roll-number conflicts return `409` with a generic error.
+This helps users correct an account conflict but reveals that one of those
+values is already registered. The current contract is preserved; changing to an
+enumeration-resistant success response would hide whether signup succeeded and
+requires a separate UX/product decision.
 
 ---
 
@@ -64,11 +88,19 @@ Authenticate and create a session. Rate limited: 5 per 15 minutes per IP.
   "success": true,
   "user": {
     "id": "uuid",
-    "email": "student@example.com",
-    "role": "student"
-  }
+    "email": "student@example.com"
+  },
+  "message": "Login successful"
 }
 ```
+
+**Response 401:** `{ "error": "Invalid email or password" }` for both an
+unknown address and an incorrect password.
+
+**Response 403:** `{ "error": "Email confirmation required", "resend_available": true }`
+only after the supplied password is verified for an unconfirmed account. This
+is an intentional recovery affordance and reveals confirmation state only to
+someone who also knows the correct password.
 
 ---
 
@@ -83,6 +115,13 @@ Destroy session. Deletes the `auth.sessions` row and clears the cookie.
 ### GET /api/auth/session
 
 Returns current session user. Does not refresh the session.
+
+The response retains the legacy `reputation_score` number-or-null field for
+compatibility. No scoring policy or automatic score updates are implemented;
+a value of `0` is the database default, not an earned score. Clients should not
+present this field as a rating or reputation measure. The same legacy field is
+returned by `GET /api/lost-items/[id]` and within the profile returned by
+`PATCH /api/profile`.
 
 **Response 200:**
 
@@ -137,7 +176,21 @@ Request a password reset email. Rate limited: 3 per hour per IP.
 
 **Request:** `{ "email": "student@example.com" }`
 
-**Response 200:** Always returns success (prevents email enumeration).
+**Response 200:** Returns the same generic response for existing and
+nonexistent accounts. A reset email is attempted only for an existing account;
+delivery failures are logged internally without changing the public response.
+
+---
+
+### POST /api/auth/resend-confirmation
+
+Request a new confirmation email. Rate limited: 5 per 15 minutes per IP.
+
+**Request:** `{ "email": "student@example.com" }`
+
+**Response 200:** Returns the same generic response for confirmed, pending, and
+nonexistent accounts. A message is sent only for a pending account; delivery
+failures are logged internally without changing the public response.
 
 ---
 
@@ -151,32 +204,42 @@ Confirm password reset with token.
 
 ---
 
+### POST /api/auth/change-password
+
+Change the authenticated user's password. Requires a valid session and CSRF
+token; limited to 5 attempts per user per minute.
+
+**Request:**
+
+```json
+{
+  "current_password": "CurrentSecurePass123!",
+  "new_password": "NewSecurePass456!"
+}
+```
+
+The new password must meet the same policy as signup and recovery. A successful
+change clears any pending recovery token, revokes all sessions (including the
+current device), and clears the current session cookie. The user must sign in
+again.
+
+---
+
 ## Resources Endpoints
 
 All write operations require auth + CSRF token.
 
-### GET /api/resources
-
-List resources with optional filters.
-
-**Query params:** `category`, `semester`, `branch`, `search`, `sort` (`date`|`downloads`|`rating`), `page`, `limit`
-
-**Response 200:**
-
-```json
-{
-  "resources": [...],
-  "total": 42,
-  "page": 1,
-  "limit": 20
-}
-```
+Browsing resources is provided by the authenticated server-rendered
+`GET /resources` page, not an API endpoint. Its query parameters include
+`category`, `semester`, `branch`, `search`, `uploaded`, `page`, and `pageSize`.
 
 ---
 
 ### POST /api/resources
 
 Create a resource record after uploading the file.
+Use the reference returned by `POST /api/upload`; remote storage URLs are not
+accepted.
 
 **Request:**
 
@@ -188,7 +251,7 @@ Create a resource record after uploading the file.
   "subject": "Data Structures",
   "semester": 3,
   "branch": "CSE",
-  "file_url": "https://storage.supabase.co/..."
+  "file_url": "/api/files/00000000-0000-4000-8000-000000000001"
 }
 ```
 
@@ -200,7 +263,15 @@ Get a single resource by ID.
 
 ---
 
-### PUT /api/resources/[id]
+### POST /api/resources/[id]/view
+
+Record one successfully loaded, authenticated resource-detail visit. This
+includes visits by the uploader and page refreshes; metadata/prefetch requests,
+failed detail reads, and document previews do not increment the count.
+
+---
+
+### PATCH /api/resources/[id]
 
 Update resource (owner or admin only).
 
@@ -258,7 +329,7 @@ Create assignment.
 }
 ```
 
-### GET/PUT/DELETE /api/assignments/[id]
+### GET/PATCH/DELETE /api/assignments/[id]
 
 Read, update, or delete an assignment (owner only).
 
@@ -287,7 +358,7 @@ Post a new lost or found item.
 }
 ```
 
-### GET/PUT/DELETE /api/lost-items/[id]
+### GET/PATCH/DELETE /api/lost-items/[id]
 
 Read, update (owner only), or delete (owner/admin only).
 
@@ -315,7 +386,7 @@ Submit a claim on an item.
 
 **Request:** `{ "item_id": "uuid", "message": "This is my wallet, it has initials JD." }`
 
-### PUT /api/claims/[id]
+### PATCH /api/claims/[id]
 
 Update claim status (item owner only).
 
@@ -325,10 +396,6 @@ Update claim status (item owner only).
 
 ## Feedback Endpoints
 
-### GET /api/feedback
-
-List feedback. Students see own; admins see all.
-
 ### POST /api/feedback
 
 Submit feedback.
@@ -337,15 +404,28 @@ Submit feedback.
 
 ```json
 {
-  "title": "Search not working on mobile",
-  "description": "...",
-  "category": "bug"
+  "type": "bug",
+  "subject": "Search not working on mobile",
+  "description": "Search results do not update on mobile.",
+  "priority": "medium"
 }
 ```
 
-### GET/PUT/DELETE /api/feedback/[id]
+Students can view their own submissions at `/feedback`; admins and moderators
+can review all submissions there and in the admin panel.
 
-Read, update, or delete feedback (owner or admin).
+### PUT /api/admin/feedback/[id]
+
+Resolve feedback. Requires an authenticated admin or moderator session and
+CSRF protection.
+
+**Request:** `{ "status": "resolved" }`
+
+Only `open` and `in-progress` feedback can transition to `resolved`. Repeating
+the request for an already resolved item is an idempotent success; `closed`
+feedback cannot be reopened. The update preserves the author's submission and
+emits a best-effort staff action in the security audit log. Students continue
+to see the current status of their own submissions on `/feedback`.
 
 ---
 
@@ -380,19 +460,44 @@ file signatures, MIME types, extensions, and size.
 
 ## Admin Endpoints
 
-All require `role = 'admin'`.
+Feedback resolution accepts an authenticated admin or moderator. User-role
+and account-access actions are admin-only.
 
-### GET/PUT /api/admin/resources/[id]
+### PUT /api/admin/users/[id]
 
-Review and verify/reject resource uploads.
+Admin-only, CSRF-protected role and account-access actions. Role changes require
+`{ "role": "student" | "moderator" | "admin", "reason": "..." }`;
+suspension/restoration require
+`{ "action": "suspend" | "restore", "reason": "..." }`. Reasons are trimmed and
+must contain 1–500 characters. A successful response returns the target ID,
+role, and suspension state. Reapplying the current role or suspension state is
+an idempotent no-op, still recorded in the audit log. An existing profile with
+no assigned role may be set to one of the supported values.
 
-### GET/PUT /api/admin/users/[id]
+Student and moderator requests are forbidden. Self-suspension and
+self-demotion return `409`; removing the last usable administrator also
+returns `409`. Suspension revokes all current sessions in the same transaction
+and blocks sign-in and session creation until restoration. Restoration does
+not revive old sessions; the user must sign in again. Successful actions are
+recorded in `public.security_audit_log` transactionally, including actor,
+target, reason, and before/after state. The shared app database role cannot
+execute the privileged function or directly change role/suspension state.
 
-List users and update roles.
+The `20261203_admin_account_actions.sql` migration is required before deploying
+the updated route. Configure the dedicated
+`DB_ADMIN_ACTIONS_USER=campusconnect_admin_actions_login` and
+`DB_ADMIN_ACTIONS_PASSWORD` for every web instance. During a mixed-version
+deployment, older instances cannot update roles after the database revokes
+their direct write privilege; deploy the migration and credential before the
+new app version. Older instances fail closed for role writes during overlap.
+A rollback to a version that does not check suspension state is unsafe while
+suspended accounts exist; use a compatible rollback release or restore the
+affected accounts through the authorized path first. Do not expose the new
+controls until every serving instance enforces suspension state.
 
-### GET/PUT /api/admin/feedback/[id]
+### PUT /api/admin/feedback/[id]
 
-Review feedback and add admin notes.
+`PUT` resolves an open or in-progress feedback item as described above.
 
 ---
 
@@ -402,9 +507,20 @@ Review feedback and add admin notes.
 
 ### GET /api/health
 
-No auth required.
+Unauthenticated liveness check. Does not access the database.
 
 **Response 200:** `{ "status": "ok" }`
+
+### GET /api/health/ready
+
+Unauthenticated readiness check for deployment health checks. Returns ready
+only when the database migration state is marked complete and accessible to the
+application runtime role. The check uses a single-row query with a 1.5-second
+PostgreSQL statement timeout.
+
+**Response 200:** `{ "status": "ready" }`
+
+**Response 503:** `{ "status": "not_ready" }`
 
 ---
 

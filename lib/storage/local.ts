@@ -18,6 +18,7 @@ import {
   RESOURCE_FILE_EXTENSIONS,
   RESOURCE_MIME_TYPES,
 } from '../file-validation';
+import { getSafeErrorCategory, logSafeError } from '../logger';
 
 // Storage directory (inside public for serving static files)
 const STORAGE_ROOT = path.join(process.cwd(), 'public', 'uploads');
@@ -97,7 +98,11 @@ export async function deleteFile(filePath: string): Promise<void> {
   try {
     await fs.unlink(fullPath);
   } catch (error) {
-    console.error('[Storage] Failed to delete file:', error);
+    logSafeError('storage.local.delete_failed', error, {
+      operation: 'delete_private_file',
+      stage: 'unlink',
+      errorCategory: getSafeErrorCategory(error),
+    });
     // Don't throw - file might already be deleted
   }
 }

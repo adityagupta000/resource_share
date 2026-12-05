@@ -7,8 +7,10 @@ import {
   updateResourceSchema,
   createAssignmentSchema,
   createFeedbackSchema,
+  resolveFeedbackSchema,
   updateFeedbackSchema,
   createLostItemSchema,
+  updateLostItemSchema,
   createClaimSchema,
   claimDecisionSchema,
   createLostItemMessageSchema,
@@ -110,6 +112,12 @@ describe("createResourceSchema", () => {
     expect(() =>
       createResourceSchema.parse({ ...validResource, file_url: "not-a-url" }),
     ).toThrow();
+    expect(() =>
+      createResourceSchema.parse({
+        ...validResource,
+        file_url: "https://unrelated.example/file.pdf",
+      }),
+    ).toThrow();
   });
 });
 
@@ -122,19 +130,80 @@ describe("updateResourceSchema", () => {
       updateResourceSchema.parse({ title: "New Title" }),
     ).not.toThrow();
     expect(() => updateResourceSchema.parse({ category: "pyq" })).not.toThrow();
-    expect(() => updateResourceSchema.parse({})).not.toThrow();
+    expect(() => updateResourceSchema.parse({})).toThrow();
   });
 
-  it("should not allow file_url, file_name, file_size, file_type updates", () => {
-    // These are omitted from updateResourceSchema
-    const result = updateResourceSchema.parse({
-      title: "Updated",
-      file_url: "https://evil.com/file.pdf",
-    } as any);
-    expect(result).not.toHaveProperty("file_url");
-    expect(result).not.toHaveProperty("file_name");
-    expect(result).not.toHaveProperty("file_size");
-    expect(result).not.toHaveProperty("file_type");
+  it("allows nullable database fields and rejects server-managed fields", () => {
+    expect(
+      updateResourceSchema.parse({
+        description: null,
+        semester: null,
+        branch: null,
+        tags: null,
+      }),
+    ).toEqual({
+      description: null,
+      semester: null,
+      branch: null,
+      tags: null,
+    });
+    expect(() =>
+      updateResourceSchema.parse({
+        title: "Updated",
+        file_url: "/api/files/00000000-0000-4000-8000-000000000001",
+      }),
+    ).toThrow();
+    expect(() =>
+      updateResourceSchema.parse({ verified: "true" }),
+    ).toThrow();
+  });
+});
+
+describe("write endpoint schemas", () => {
+  it("validates partial lost-item updates while preserving nullable fields", () => {
+    expect(
+      updateLostItemSchema.parse({
+        reward_offered: null,
+        date_lost: null,
+        item_image_url: null,
+      }),
+    ).toEqual({
+      reward_offered: null,
+      date_lost: null,
+      item_image_url: null,
+    });
+    expect(
+      updateLostItemSchema.parse({
+        item_image_url:
+          "/uploads/lost-items/123e4567-e89b-12d3-a456-426614174000/legacy.png",
+      }),
+    ).toMatchObject({
+      item_image_url:
+        "/uploads/lost-items/123e4567-e89b-12d3-a456-426614174000/legacy.png",
+    });
+    expect(() =>
+      updateLostItemSchema.parse({
+        item_image_url: "https://unrelated.example/image.png",
+      }),
+    ).toThrow();
+    expect(() => updateLostItemSchema.parse({ status: "pending" })).toThrow();
+    expect(() => updateLostItemSchema.parse({})).toThrow();
+  });
+
+  it("validates claim decisions and bounded non-empty messages", () => {
+    expect(claimDecisionSchema.parse({ action: "approve" })).toEqual({
+      action: "approve",
+    });
+    expect(() =>
+      claimDecisionSchema.parse({ action: "approved" }),
+    ).toThrow();
+    expect(() =>
+      createLostItemMessageSchema.parse({
+        itemId: "00000000-0000-4000-8000-000000000001",
+        receiverId: "00000000-0000-4000-8000-000000000002",
+        messageText: "   ",
+      }),
+    ).toThrow();
   });
 });
 
@@ -263,6 +332,23 @@ describe("updateFeedbackSchema", () => {
         admin_notes: "Fixed in v2",
       }),
     ).not.toThrow();
+  });
+});
+
+describe("resolveFeedbackSchema", () => {
+  it("accepts only a resolution action", () => {
+    expect(resolveFeedbackSchema.parse({ status: "resolved" })).toEqual({
+      status: "resolved",
+    });
+    expect(resolveFeedbackSchema.safeParse({ status: "closed" }).success).toBe(
+      false,
+    );
+    expect(
+      resolveFeedbackSchema.safeParse({
+        status: "resolved",
+        admin_notes: "not part of this action",
+      }).success,
+    ).toBe(false);
   });
 });
 

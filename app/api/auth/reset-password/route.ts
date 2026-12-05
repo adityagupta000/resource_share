@@ -9,12 +9,31 @@ import { sendPasswordResetEmail } from "@/lib/email/service";
 import { query } from "@/lib/database/client";
 import { z } from "zod";
 import { withRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { emailAddressSchema } from "@/lib/auth/email-normalization";
+import { randomUUID } from "node:crypto";
+import {
+  getSafeErrorCategory,
+  logSafeError,
+} from "@/lib/logger";
 
 const resetRequestSchema = z.object({
-  email: z.string().email("Invalid email address"),
+  email: emailAddressSchema,
 });
 
+function genericResetResponse() {
+  return NextResponse.json(
+    {
+      success: true,
+      message: "If an account with that email exists, a password reset link has been sent.",
+    },
+    { status: 200 },
+  );
+}
+
 async function handleResetRequest(request: NextRequest) {
+  const requestId = randomUUID();
+  let stage = "request_validation";
+
   try {
     // Parse request body
     const body = await request.json();
@@ -34,56 +53,54 @@ async function handleResetRequest(request: NextRequest) {
 
     const { email } = validationResult.data;
 
-    console.log("[Auth] Password reset requested for:", email);
-
     // Request password reset
+    stage = "token_generation";
     const result = await requestPasswordReset(email);
 
     if (!result) {
-      // Security: Don't reveal if email exists or not
-      // Always return success to prevent email enumeration
-      console.log("[Auth] Email not found, but returning success");
-      return NextResponse.json(
-        {
-          success: true,
-          message: "If an account with that email exists, a password reset link has been sent.",
-        },
-        { status: 200 },
-      );
+      return genericResetResponse();
     }
 
     const { token, user } = result;
 
-    // Get user name from profile
-    const profileResult = await query(
-      "SELECT name FROM profiles WHERE id = $1",
-      [user.id]
-    );
-
-    const userName = profileResult.rows[0]?.name || 'User';
-
-    // Send password reset email
+    let userName = "User";
     try {
-      await sendPasswordResetEmail(email, userName, token);
-      console.log("[Auth] Password reset email sent to:", email);
-    } catch (emailError) {
-      console.error("[Auth] Failed to send password reset email:", emailError);
-      return NextResponse.json(
-        { error: "Failed to send reset email. Please try again later." },
-        { status: 500 },
+      stage = "profile_lookup";
+      const profileResult = await query(
+        "SELECT name FROM profiles WHERE id = $1",
+        [user.id],
       );
+      userName = profileResult.rows[0]?.name || userName;
+    } catch (profileError) {
+      logSafeError("auth.password_reset.profile_lookup_failed", profileError, {
+        requestId,
+        operation: "request_password_reset",
+        stage,
+        errorCategory: getSafeErrorCategory(profileError),
+      });
     }
 
-    // Return success (generic message for security)
-    return NextResponse.json(
-      {
-        success: true,
-        message: "If an account with that email exists, a password reset link has been sent.",
-      },
-      { status: 200 },
-    );
+    stage = "reset_email";
+    try {
+      await sendPasswordResetEmail(user.email, userName, token);
+    } catch (emailError) {
+      logSafeError("auth.password_reset.email_delivery_failed", emailError, {
+        requestId,
+        operation: "request_password_reset",
+        stage,
+        errorCategory: getSafeErrorCategory(emailError),
+        count: 1,
+      });
+    }
+
+    return genericResetResponse();
   } catch (error) {
-    console.error("[Auth] Password reset request failed:", error);
+    logSafeError("auth.password_reset.request_failed", error, {
+      requestId,
+      operation: "request_password_reset",
+      stage,
+      errorCategory: getSafeErrorCategory(error),
+    });
 
     return NextResponse.json(
       { error: "Failed to process password reset request" },

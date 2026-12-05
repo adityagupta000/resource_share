@@ -1,8 +1,17 @@
 /** @jest-environment node */
 
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "fs/promises";
 import os from "os";
 import path from "path";
+import { deleteFile } from "@/lib/storage/local";
+import { logger } from "@/lib/logger";
 import { deletePrivateStorageFile } from "../../scripts/private-file-storage";
 
 describe("private file cleanup", () => {
@@ -77,6 +86,30 @@ describe("private file cleanup", () => {
         undefined,
       ),
     ).rejects.toThrow("Private storage root is not configured");
+  });
+
+  it("redacts private paths and provider details from local delete logs", async () => {
+    const marker = "synthetic-private-object-marker";
+    const logError = jest.spyOn(logger, "error").mockImplementation(() => {});
+
+    try {
+      await deleteFile(`${marker}.pdf`);
+
+      expect(logError).toHaveBeenCalledWith(
+        "storage.local.delete_failed",
+        expect.any(Error),
+        expect.objectContaining({
+          operation: "delete_private_file",
+          stage: "unlink",
+          errorCategory: "ENOENT",
+        }),
+      );
+      const output = JSON.stringify(logError.mock.calls);
+      expect(output).not.toContain(marker);
+      expect(output).not.toContain("C:\\private");
+    } finally {
+      logError.mockRestore();
+    }
   });
 
   it("refuses to follow a category symlink outside the storage root", async () => {

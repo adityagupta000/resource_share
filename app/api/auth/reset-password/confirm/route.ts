@@ -9,6 +9,12 @@ import { getCanonicalAppUrl } from "@/lib/email/service";
 import { validatePasswordStrength } from "@/lib/auth/password-validation";
 import { z } from "zod";
 import { withRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { randomUUID } from "node:crypto";
+import {
+  getSafeErrorCategory,
+  logSafeError,
+  logger,
+} from "@/lib/logger";
 
 const resetConfirmSchema = z.object({
   token: z.string().min(32, "Invalid reset token"),
@@ -43,6 +49,9 @@ export async function GET(request: NextRequest) {
  * POST handler - processes the password reset
  */
 async function handleResetConfirmation(request: NextRequest) {
+  const requestId = randomUUID();
+  let stage = "request_validation";
+
   try {
     // Parse request body
     const body = await request.json();
@@ -62,9 +71,8 @@ async function handleResetConfirmation(request: NextRequest) {
 
     const { token, password } = validationResult.data;
 
-    console.log("[Auth] Attempting password reset");
-
     // Reset password
+    stage = "password_update";
     const user = await resetPassword(token, password);
 
     if (!user) {
@@ -74,7 +82,11 @@ async function handleResetConfirmation(request: NextRequest) {
       );
     }
 
-    console.log("[Auth] Password reset successful for user:", user.id);
+    logger.info("auth.password_reset.completed", {
+      requestId,
+      operation: "confirm_password_reset",
+      stage: "complete",
+    });
 
     // Return success
     return NextResponse.json(
@@ -85,7 +97,12 @@ async function handleResetConfirmation(request: NextRequest) {
       { status: 200 },
     );
   } catch (error) {
-    console.error("[Auth] Password reset confirmation failed:", error);
+    logSafeError("auth.password_reset.confirmation_failed", error, {
+      requestId,
+      operation: "confirm_password_reset",
+      stage,
+      errorCategory: getSafeErrorCategory(error),
+    });
 
     return NextResponse.json(
       { error: "Password reset failed. Please request a new link and try again." },

@@ -7,7 +7,7 @@ export interface Profile {
   branch: string | null
   role: "student" | "admin" | "moderator"
   profile_picture: string | null
-  reputation_score: number
+  reputation_score: number | null
   created_at: string
   last_login: string
 }

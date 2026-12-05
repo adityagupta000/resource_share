@@ -39,7 +39,7 @@ describe("suspension-aware session creation", () => {
 
   it("locks the user and checks suspension before inserting a session", async () => {
     mockClientQuery
-      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ id: "user-id" }] })
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [{ id: "session-id" }] });
 
@@ -51,14 +51,16 @@ describe("suspension-aware session creation", () => {
 
     expect(mockClientQuery.mock.calls.map(([sql]) => sql)).toEqual([
       "SELECT id FROM auth.users WHERE id = $1 FOR UPDATE",
-      "SELECT suspended_at FROM auth.account_access WHERE user_id = $1",
+      expect.stringMatching(
+        /SELECT suspended_at\s+FROM auth\.account_access\s+WHERE user_id = \$1/,
+      ),
       expect.stringContaining("INSERT INTO auth.sessions"),
     ]);
   });
 
   it("does not create a session for a suspended account", async () => {
     mockClientQuery
-      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ id: "user-id" }] })
       .mockResolvedValueOnce({ rows: [{ suspended_at: new Date() }] });
 
     await expect(

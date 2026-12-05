@@ -84,7 +84,7 @@ describe("Integration: Resource Upload Flow", () => {
       title: "AB",
       category: "notes",
       subject: "DS",
-      file_url: "https://storage.supabase.co/file.pdf",
+      file_url: "/api/files/00000000-0000-4000-8000-000000000001",
       file_name: "notes.pdf",
       file_size: 1024,
       file_type: "application/pdf",

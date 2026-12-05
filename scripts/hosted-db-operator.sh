@@ -189,7 +189,7 @@ SQL
           db_password=${DB_BACKUP_PASSWORD:?DB_BACKUP_PASSWORD must be set}
           ;;
         admin_actions)
-          db_user=campusconnect_admin_actions_login
+          db_user=${DB_ADMIN_ACTIONS_USER:-campusconnect_admin_actions_login}
           db_password=${DB_ADMIN_ACTIONS_PASSWORD:?DB_ADMIN_ACTIONS_PASSWORD must be set}
           ;;
       esac

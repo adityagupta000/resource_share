@@ -3,10 +3,12 @@ const fs = require("node:fs");
 const REQUIRED_POSTGRES_SUITES = [
   "tests/integration/auth-session-revocation.integration.test.ts",
   "tests/integration/auth-token-lifecycle.integration.test.ts",
+  "tests/integration/auth-signup-preservation.integration.test.ts",
   "tests/integration/phase03-database-roles.integration.test.ts",
   "tests/integration/admin-account-actions.integration.test.ts",
   "tests/integration/phase07-conversations-postgres.integration.test.ts",
   "tests/integration/private-uploads-postgres.integration.test.ts",
+  "tests/integration/server-page-access.integration.test.ts",
 ];
 
 function getRequiredSuiteResultErrors(report) {

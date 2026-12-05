@@ -21,6 +21,7 @@ Students upload and share study materials: notes, past papers (PYQs), assignment
 - PDF preview with custom viewer
 - Admin verification for quality control
 - Download tracking
+- View counts increment once per successfully loaded authenticated resource-detail visit, including uploader visits and refreshes; prefetches, failed reads, and document previews do not count.
 
 ---
 
@@ -66,11 +67,13 @@ Bug reports and feature requests from students and staff.
 
 **Capabilities:**
 
-- Submit feedback with title, description, category (bug / feature / general)
+- Submit feedback with type (`bug`, `feature`, `report`, or `other`), subject,
+  and description
 - Students see only their own submissions
-- Admins see all feedback and can add admin notes
-- Status tracking (open / in-review / resolved / closed)
-- CSRF-protected submissions
+- Admins and moderators review all feedback; students see their own status
+- Staff can resolve feedback from `open` or `in-progress`; `resolved` is
+  idempotent and `closed` feedback cannot be reopened
+- CSRF-protected feedback mutations
 
 ---
 
@@ -82,7 +85,9 @@ User profiles with role-based access control.
 
 **Profile fields:** name, roll number, semester, branch, bio, avatar
 
-Admins can promote/demote users and view security audit log activity.
+Admins can assign the supported user roles and view security audit log
+activity. Moderators can view the limited user directory but cannot change
+roles. An administrator cannot demote the last usable administrator.
 
 ---
 
@@ -94,7 +99,7 @@ Fully self-hosted — no Supabase Auth.
 - **JWT (HS256)** sessions stored in PostgreSQL; `JWT_EXPIRY` defaults to 30 days and requests do not extend expiry
 - **Email confirmation** required before first login
 - **Password reset** via email link (1-hour token, single-use, revokes all sessions)
-- **CSRF protection** on all mutating endpoints
+- **CSRF protection** on selected authenticated mutations; public auth and Web Vitals routes are exceptions
 - **Rate limiting** on signin, signup, and reset endpoints
 
 ---
@@ -103,11 +108,14 @@ Fully self-hosted — no Supabase Auth.
 
 Role-gated (`/admin/*`) — admin and moderator roles only.
 
-- **User management** — view all accounts, change roles
+- **User management** — administrators can change roles and suspend/restore
+  accounts with an audited reason; moderators have a limited, read-only
+  directory view
 - **Resource management** — verify or remove uploaded materials
 - **Lost & Found management** — view and moderate all posts
-- **Feedback management** — review submissions, add admin notes, change status
-- **Security Audit Log** — view the last 200 auth/CSRF events from `security_audit_log`; filter by severity (low / medium / high / critical) and event type; search by IP, user, or message
+- **Feedback management** — review submissions and resolve open or in-progress
+  feedback
+- **Security Audit Log** — admins and moderators can view up to the 200 newest rows, with no date filter. Admins see actor ID, email, IP, display name, and message; moderators see display name and a stable pseudonymous account reference, but not email, raw ID, IP, or message. Neither UI receives user-agent or metadata. Filters include severity and event type; the 90-day SQL cleanup helper is not scheduled or enabled. See [SECURITY.md](SECURITY.md#security-audit-log).
 - **Archived Items** — view the last 100 entries from `lost_items_archive`; filter by status and archive reason (expired / claimed & expired / manual)
 
 ---
@@ -118,7 +126,7 @@ Handled by the `cron` Docker Compose service:
 
 - Clean up expired sessions (`auth.sessions`)
 - Archive expired lost items to `lost_items_archive`
-- Delete old security audit log entries (90-day retention)
+- Audit-log purge is a separately gated worker stage and remains disabled; see [SECURITY.md](SECURITY.md#security-audit-log).
 - Run daily at 02:00 UTC by the Compose cron worker, which performs both database archival and private-file cleanup.
 
 ---
@@ -142,4 +150,4 @@ System-aware theme (light / dark / system) with manual toggle via the navigation
 
 - [Lost & Found](LOST_AND_FOUND.md) — detailed Lost & Found documentation
 - [API Documentation](API_DOCUMENTATION.md) — all endpoints
-- [Security Features](SECURITY_FEATURES.md) — security details
+- [Security Features](SECURITY.md) — security details

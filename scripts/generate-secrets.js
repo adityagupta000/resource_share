@@ -40,6 +40,7 @@ function generateEnvironment() {
     `DB_ADMIN_ACTIONS_PASSWORD=${secret()}`,
     `DB_CRON_PASSWORD=${secret()}`,
     `DB_BACKUP_PASSWORD=${secret()}`,
+    `DB_ADMIN_ACTIONS_PASSWORD=${secret()}`,
     "DB_SSL=false",
     `JWT_SECRET=${jwtSecret()}`,
     "JWT_EXPIRY=30d",
@@ -69,8 +70,9 @@ function main() {
     writeFileSync(descriptor, generateEnvironment(), { encoding: "utf8" });
   } catch (error) {
     if (error && error.code === "EEXIST") {
-      throw new Error(
-        `Refusing to overwrite ${envFile}. Preserve existing credentials and choose another path.`,
+      throw Object.assign(
+        new Error("Refusing to overwrite an existing environment file."),
+        { code: "OUTPUT_FILE_EXISTS" },
       );
     }
     throw error;
@@ -86,6 +88,16 @@ function main() {
 try {
   main();
 } catch (error) {
-  console.error(error instanceof Error ? error.message : "Secret generation failed.");
+  const code = error && error.code === "OUTPUT_FILE_EXISTS"
+    ? "OUTPUT_FILE_EXISTS"
+    : "SECRET_FILE_WRITE_FAILED";
+  console.error(JSON.stringify({
+    event: "secret_generation_failed",
+    operation: "create_environment_file",
+    code,
+  }));
+  if (code === "OUTPUT_FILE_EXISTS") {
+    console.error("Choose another output file; the existing file was preserved.");
+  }
   process.exitCode = 1;
 }

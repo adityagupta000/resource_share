@@ -9,10 +9,6 @@ const WORKFLOWS = Object.freeze({
     file: "hosted-scheduler-probe.yml",
     title: "CampusConnect scheduler probe",
   },
-  backup: {
-    file: "hosted-backup.yml",
-    title: "Hosted encrypted backup",
-  },
   cleanup: {
     file: "hosted-cleanup.yml",
     title: "Hosted cleanup",
@@ -24,7 +20,6 @@ const WORKFLOWS = Object.freeze({
 });
 
 const EXTERNAL_CRONS = new Map([
-  ["17 2 * * *", "backup"],
   ["47 3 * * *", "cleanup"],
   ["*/15 * * * *", "freshness"],
 ]);
@@ -406,6 +401,17 @@ export async function runScheduledEvent(controller, env, dependencies = {}) {
     );
     if (schedulerMode !== "external") {
       return { status: "skipped", reason: "external_cutover_inactive" };
+    }
+  }
+  if (plan.kind === "cleanup") {
+    const cleanupEnabled = await readVariable(
+      fetchImpl,
+      token,
+      repository,
+      "ENABLE_HOSTED_CLEANUP",
+    );
+    if (cleanupEnabled !== "true") {
+      return { status: "skipped", reason: "cleanup_gate_disabled" };
     }
   }
 

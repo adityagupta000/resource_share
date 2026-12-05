@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS auth.users (
   raw_user_meta_data JSONB DEFAULT '{}'::jsonb,
 
   -- Constraints
-  CONSTRAINT email_format CHECK (email ~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}$'),
+  CONSTRAINT email_format CHECK (email ~* '^[A-Za-z0-9._%''+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}$'),
   CONSTRAINT confirmation_token_length CHECK (confirmation_token IS NULL OR length(confirmation_token) >= 32),
   CONSTRAINT recovery_token_length CHECK (recovery_token IS NULL OR length(recovery_token) >= 32)
 );

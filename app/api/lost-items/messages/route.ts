@@ -1,10 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { withCSRFProtection } from "@/lib/csrf.server";
 import { UnauthorizedError } from "@/lib/auth/middleware";
-import { query, transaction } from "@/lib/database/client";
 import { withAuthenticatedRateLimit } from "@/lib/api-utils";
+import { query, transaction } from "@/lib/database/client";
 import { createLostItemMessageSchema } from "@/lib/validation";
-import { logSafeError } from "@/lib/logger";
+import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 import { validateUUID } from "@/lib/authorization";
 
 export async function GET(request: NextRequest) {
@@ -111,6 +111,7 @@ export async function GET(request: NextRequest) {
     logSafeError("lost_item.messages_read.failed", error, {
       operation: "read_item_messages",
       stage: "database_read",
+      errorCategory: getSafeErrorCategory(error),
     });
     return NextResponse.json(
       { error: "Failed to fetch messages" },
@@ -142,7 +143,6 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
     if (!rateLimit.success) {
       return rateLimit.response!;
     }
-
     const userId = rateLimit.userId!;
     const { itemId, receiverId, messageText } = parsed.data;
 
@@ -249,6 +249,7 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
     logSafeError("lost_item.message_send.failed", error, {
       operation: "send_item_message",
       stage: "database_transaction",
+      errorCategory: getSafeErrorCategory(error),
     });
     return NextResponse.json(
       { error: "Failed to send message" },

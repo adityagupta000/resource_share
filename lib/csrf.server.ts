@@ -21,7 +21,7 @@ const CSRF_HEADER_NAME = "x-csrf-token"; // header from client
 export async function validateCSRFToken(
   request: NextRequest,
 ): Promise<boolean> {
-  // Get token from httpOnly cookie (set by middleware)
+  // Get token from the httpOnly cookie provisioned by the proxy.
   const cookieToken = request.cookies.get(CSRF_TOKEN_NAME)?.value;
 
   // Get token from request header (sent by client)

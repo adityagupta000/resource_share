@@ -6,6 +6,16 @@ download path; the bucket must not grant anonymous reads or website hosting.
 Resource documents, lost-item images, profile pictures, and temporary objects
 use the same private backend.
 
+```mermaid
+flowchart TD
+    C["Browser"] --> R["Authenticated file route"]
+    R --> M["Check PostgreSQL file metadata and access"]
+    M --> L["Read local private volume"]
+    M --> S["Read private S3 object"]
+    L --> B["Stream response"]
+    S --> B
+```
+
 ## Local Compose
 
 `UPLOAD_STORAGE_BACKEND=local` is the default and stores objects under
@@ -17,14 +27,14 @@ behavior does not require S3 credentials.
 
 Set `UPLOAD_STORAGE_BACKEND=s3` and provide these server-side settings:
 
-| Variable | Purpose |
-| --- | --- |
-| `S3_ENDPOINT` | HTTPS service endpoint, without a bucket or path suffix |
-| `S3_REGION` | Region required by the object-storage service |
-| `S3_BUCKET` | Private bucket name |
-| `S3_ACCESS_KEY_ID` | Neon branch-scoped storage credential ID |
-| `S3_SECRET_ACCESS_KEY` | Secret for that credential |
-| `S3_FORCE_PATH_STYLE` | Optional; defaults to `true` |
+| Variable               | Purpose                                                 |
+| ---------------------- | ------------------------------------------------------- |
+| `S3_ENDPOINT`          | HTTPS service endpoint, without a bucket or path suffix |
+| `S3_REGION`            | Region required by the object-storage service           |
+| `S3_BUCKET`            | Private bucket name                                     |
+| `S3_ACCESS_KEY_ID`     | Neon branch-scoped storage credential ID                |
+| `S3_SECRET_ACCESS_KEY` | Secret for that credential                              |
+| `S3_FORCE_PATH_STYLE`  | Optional; defaults to `true`                            |
 
 For the local Windows checkout, keep these values in the ignored
 `.env.neon-storage.local` file, not in source files or chat. Start Compose with

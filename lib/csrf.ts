@@ -7,7 +7,7 @@
  *    - csrf_token (httpOnly) - Server validates this
  *    - csrf_token_value (readable) - Client reads and sends in header
  * 2. Both must match for validation to succeed
- * 3. SameSite=Strict prevents CSRF attacks
+ * 3. SameSite=Lax is defense in depth; route handlers still validate the token
  * 4. Secure flag in production ensures HTTPS-only
  */
 

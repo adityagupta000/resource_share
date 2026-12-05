@@ -24,34 +24,11 @@ export default async function ResourcePreviewPage({
     [id]
   );
 
-  let resource = resourceResult.rows[0];
+  const resource = resourceResult.rows[0];
 
   if (!resource) {
     notFound();
   }
-
-  // Increment view count
-  await query(
-    `UPDATE resources SET views = views + 1 WHERE id = $1`,
-    [id]
-  );
-
-  // ✅ CRITICAL FIX: Fetch updated resource to get incremented view count
-  const updatedResult = await query(
-    `SELECT
-      r.*,
-      p.id as profile_id,
-      p.name as profile_name,
-      p.profile_picture,
-      p.semester as profile_semester,
-      p.branch as profile_branch
-    FROM resources r
-    LEFT JOIN profiles p ON r.uploaded_by = p.id
-    WHERE r.id = $1`,
-    [id]
-  );
-
-  resource = updatedResult.rows[0] || resource;
 
   const previewUrl = `/api/resources/${resource.id}/preview`;
 

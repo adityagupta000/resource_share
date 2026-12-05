@@ -6,6 +6,7 @@ import { withAuthenticatedRateLimit } from "@/lib/api-utils";
 import { validateUUID } from "@/lib/authorization";
 import { getFileIdFromReference, getResourceFileAsset } from "@/lib/storage/assets";
 import { servePrivateFile } from "@/lib/storage/server";
+import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 
 export const runtime = "nodejs";
 
@@ -63,13 +64,17 @@ const handlePOST = withCSRFProtection(
       );
       return response;
     } catch (error) {
-      console.error("[Download Error]:", error);
       if (error instanceof UnauthorizedError) {
         return NextResponse.json(
           { error: "Unauthorized" },
           { status: 401, headers: { "Cache-Control": "private, no-store" } },
         );
       }
+      logSafeError("resource.download.failed", error, {
+        operation: "download_resource_file",
+        stage: "database_or_storage",
+        errorCategory: getSafeErrorCategory(error),
+      });
       return NextResponse.json(
         { error: "Failed to process download" },
         { status: 500, headers: { "Cache-Control": "private, no-store" } },

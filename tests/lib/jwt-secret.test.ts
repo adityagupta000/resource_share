@@ -10,10 +10,13 @@ jest.mock("@/lib/security/csrf-tokens", () => ({
 }));
 
 jest.mock("@/lib/security/headers", () => ({
+  createContentSecurityPolicy: jest.fn(() => "default-src 'self'"),
   setSecurityHeaders: jest.fn(),
 }));
 
 jest.mock("@/lib/logger", () => ({
+  getSafeErrorCategory: jest.fn(() => "Error"),
+  logSafeError: jest.fn(),
   logger: {
     performanceMetric: jest.fn(),
     error: jest.fn(),

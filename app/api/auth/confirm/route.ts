@@ -14,7 +14,17 @@ import {
   sendWelcomeEmail,
 } from "@/lib/email/service";
 import { query } from "@/lib/database/client";
-import { withRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import {
+  getTrustedClientIp,
+  withRateLimit,
+  RATE_LIMITS,
+} from "@/lib/security/rate-limit";
+import { randomUUID } from "node:crypto";
+import {
+  getSafeErrorCategory,
+  logSafeError,
+  logger,
+} from "@/lib/logger";
 
 function confirmationFailure(
   request: NextRequest,
@@ -47,6 +57,8 @@ export async function GET(request: NextRequest) {
 
 async function handleConfirmation(request: NextRequest) {
   let confirmationSucceeded = false;
+  const requestId = randomUUID();
+  let stage = "token_verification";
   const appUrl = getCanonicalAppUrl();
 
   try {
@@ -60,8 +72,6 @@ async function handleConfirmation(request: NextRequest) {
       );
     }
 
-    console.log("[Auth] Confirming email with token");
-
     // Confirm email
     const user = await confirmEmail(token);
 
@@ -74,7 +84,7 @@ async function handleConfirmation(request: NextRequest) {
     }
 
     confirmationSucceeded = true;
-    console.log("[Auth] Email confirmed for user:", user.id);
+    stage = "profile_lookup";
 
     // Get user profile for name
     const profileResult = await query(
@@ -85,11 +95,16 @@ async function handleConfirmation(request: NextRequest) {
     const userName = profileResult.rows[0]?.name || 'User';
 
     // Send welcome email
+    stage = "welcome_email";
     try {
       await sendWelcomeEmail(user.email, userName);
-      console.log("[Auth] Welcome email sent to:", user.email);
     } catch (emailError) {
-      console.error("[Auth] Failed to send welcome email:", emailError);
+      logSafeError("auth.confirmation.welcome_email_failed", emailError, {
+        requestId,
+        operation: "confirm_email",
+        stage,
+        errorCategory: getSafeErrorCategory(emailError),
+      });
     }
 
     // Auto-login: Get password from database and sign in
@@ -97,10 +112,11 @@ async function handleConfirmation(request: NextRequest) {
     // Or we can create a session directly...
 
     // Create session directly
-    const ipAddress = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || undefined;
+    const ipAddress = getTrustedClientIp(request);
     const userAgent = request.headers.get('user-agent') || undefined;
 
     // We need to create a session manually since we don't have the password
+    stage = "session_creation";
     const { token: jwt } = await createUserSession(
       user.id,
       user.email,
@@ -116,9 +132,20 @@ async function handleConfirmation(request: NextRequest) {
     // Set session cookie
     setSessionCookie(response, jwt);
 
+    logger.info("auth.email_confirmation.completed", {
+      requestId,
+      operation: "confirm_email",
+      stage: "complete",
+    });
+
     return response;
   } catch (error) {
-    console.error("[Auth] Email confirmation failed:", error);
+    logSafeError("auth.email_confirmation.failed", error, {
+      requestId,
+      operation: "confirm_email",
+      stage,
+      errorCategory: getSafeErrorCategory(error),
+    });
 
     if (confirmationSucceeded) {
       return NextResponse.redirect(

@@ -5,6 +5,7 @@ jest.mock("@/lib/api-utils", () => ({
     handler: (userId: string, request: unknown) => Promise<unknown>,
     request: unknown,
   ) => handler("user-1", request),
+  withAccountRateLimit: jest.fn(async () => ({ success: true })),
 }));
 jest.mock("@/lib/authorization", () => ({
   verifyResourceOwnershipOrAdmin: jest.fn(),
@@ -25,8 +26,9 @@ jest.mock("next/cache", () => ({
   revalidateTag: jest.fn(),
 }));
 
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { query, transaction } from "@/lib/database/client";
+import { withAccountRateLimit } from "@/lib/api-utils";
 import { deletePrivateFile } from "@/lib/storage/local";
 import { DELETE } from "@/app/api/resources/[id]/route";
 
@@ -72,5 +74,33 @@ describe("DELETE /api/resources/[id] private file cleanup", () => {
     expect(transactionQuery).toHaveBeenCalledTimes(4);
     expect(query).toHaveBeenCalledTimes(1);
     expect(JSON.parse(await response.text())).toEqual({ success: true });
+  });
+
+  it("does not query or delete storage after the account limit is reached", async () => {
+    jest.mocked(withAccountRateLimit).mockResolvedValueOnce({
+      success: false,
+      response: NextResponse.json(
+        { error: "Too many requests. Please try again later." },
+        { status: 429, headers: { "Retry-After": "60" } },
+      ),
+    });
+
+    const response = await DELETE(
+      new NextRequest(
+        "http://localhost/api/resources/00000000-0000-4000-8000-000000000003",
+        { method: "DELETE" },
+      ),
+      {
+        params: Promise.resolve({
+          id: "00000000-0000-4000-8000-000000000003",
+        }),
+      },
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("60");
+    expect(transaction).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+    expect(deletePrivateFile).not.toHaveBeenCalled();
   });
 });

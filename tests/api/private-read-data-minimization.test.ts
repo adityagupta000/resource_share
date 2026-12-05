@@ -98,5 +98,6 @@ describe("private item read data minimization", () => {
     expect(selectedColumns).not.toContain("li.*");
     expect(body).not.toHaveProperty("user_id");
     expect(body).not.toHaveProperty("email");
+    expect(body.reputation_score).toBe(1);
   });
 });

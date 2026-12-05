@@ -6,7 +6,7 @@ import { revalidateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
 import { validateUUID } from "@/lib/authorization";
 import { createRatingSchema, updateRatingSchema } from "@/lib/validation";
-import { logSafeError } from "@/lib/logger";
+import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 
 type RatingResourceAccessError = {
   status: 403 | 404;
@@ -67,7 +67,7 @@ const handlePOST = withCSRFProtection(
           10,
         );
         if (!rateLimit.success) {
-          return rateLimit.response;
+          return rateLimit.response!;
         }
 
         const accessError = await getRatingResourceAccessError(
@@ -130,6 +130,7 @@ const handlePOST = withCSRFProtection(
         logSafeError("resource.rating_create.failed", error, {
           operation: "create_rating",
           stage: "request_handler",
+          errorCategory: getSafeErrorCategory(error),
         });
         if (
           typeof error === "object" &&
@@ -196,7 +197,7 @@ const handlePATCH = withCSRFProtection(
           10,
         );
         if (!rateLimit.success) {
-          return rateLimit.response;
+          return rateLimit.response!;
         }
 
         const accessError = await getRatingResourceAccessError(
@@ -252,6 +253,7 @@ const handlePATCH = withCSRFProtection(
         logSafeError("resource.rating_update.failed", error, {
           operation: "update_rating",
           stage: "request_handler",
+          errorCategory: getSafeErrorCategory(error),
         });
         return NextResponse.json(
           { error: "Failed to update rating" },

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import { query } from "@/lib/database/client";
+import { headers } from "next/headers";
+import { performance } from "node:perf_hooks";
+import { query, type QueryTelemetryContext } from "@/lib/database/client";
 import { ResourceList } from "@/components/resources/resource-list";
 import { ResourceFilters } from "@/components/resources/resource-filters";
 import { Button } from "@/components/ui/button";
@@ -7,6 +9,8 @@ import { Plus, CheckCircle } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { escapeLikePattern } from "@/lib/sanitize";
+import { isSafeRequestId, logger } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -27,7 +31,22 @@ export default async function ResourcesPage({
     pageSize?: string;
   }>;
 }) {
+  const requestHeaders = await headers();
+  const requestId = requestHeaders.get("x-request-id");
+  const telemetryRequestId =
+    requestHeaders.get("x-telemetry-route") === "resource_search" &&
+    isSafeRequestId(requestId)
+      ? requestId
+      : undefined;
+  const startedAt = performance.now();
   const params = await searchParams;
+  const telemetry: QueryTelemetryContext | undefined = telemetryRequestId
+    ? {
+        requestId: telemetryRequestId,
+        route: "resource_search",
+        label: "resource_search_count",
+      }
+    : undefined;
 
   const filters: string[] = [];
   const filterParams: unknown[] = [];
@@ -49,16 +68,16 @@ export default async function ResourcesPage({
 
   if (params.search) {
     filters.push(
-      `(r.title ILIKE $${filterParams.length + 1} OR r.description ILIKE $${filterParams.length + 1} OR r.subject ILIKE $${filterParams.length + 1})`,
+      `(r.title ILIKE $${filterParams.length + 1} ESCAPE chr(92) OR r.description ILIKE $${filterParams.length + 1} ESCAPE chr(92) OR r.subject ILIKE $${filterParams.length + 1} ESCAPE chr(92))`,
     );
-    filterParams.push(`%${params.search}%`);
+    filterParams.push(`%${escapeLikePattern(params.search)}%`);
   }
 
   const whereClause = filters.length ? `WHERE ${filters.join(" AND ")}` : "";
-  const countResult = await query(
-    `SELECT COUNT(*) AS count FROM resources r ${whereClause}`,
-    filterParams,
-  );
+  const countQuery = `SELECT COUNT(*) AS count FROM resources r ${whereClause}`;
+  const countResult = telemetry
+    ? await query(countQuery, filterParams, telemetry)
+    : await query(countQuery, filterParams);
   const totalCount = Number(countResult.rows[0]?.count || 0);
 
   const requestedPage = Number(params.page);
@@ -74,8 +93,7 @@ export default async function ResourcesPage({
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const currentPage = Math.min(page, totalPages);
   const pageParams = [...filterParams, pageSize, (currentPage - 1) * pageSize];
-  const result = await query(
-    `SELECT
+  const resultQuery = `SELECT
       r.*,
       p.id as profile_id,
       p.name as profile_name,
@@ -86,9 +104,22 @@ export default async function ResourcesPage({
     LEFT JOIN profiles p ON r.uploaded_by = p.id
     ${whereClause}
     ORDER BY r.created_at DESC, r.id ASC
-    LIMIT $${filterParams.length + 1} OFFSET $${filterParams.length + 2}`,
-    pageParams,
-  );
+    LIMIT $${filterParams.length + 1} OFFSET $${filterParams.length + 2}`;
+  const resultTelemetry = telemetry
+    ? { ...telemetry, label: "resource_search_results" as const }
+    : undefined;
+  const result = resultTelemetry
+    ? await query(resultQuery, pageParams, resultTelemetry)
+    : await query(resultQuery, pageParams);
+
+  if (telemetry) {
+    logger.info("performance.resource_search.page_data_complete", {
+      requestId: telemetry.requestId,
+      route: "resource_search",
+      serverElapsedMs: Number((performance.now() - startedAt).toFixed(3)),
+      queryCount: 2,
+    });
+  }
 
   return (
     <div className="space-y-6">

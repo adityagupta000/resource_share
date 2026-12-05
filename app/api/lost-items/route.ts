@@ -8,6 +8,7 @@ import { revalidateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
 import { getFileIdFromReference } from "@/lib/storage/assets";
 import { createLostItemSchema } from "@/lib/validation";
+import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 
 class UnattachableLostItemImageError extends Error {}
 
@@ -96,15 +97,19 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
         { status: 404, headers: { "Cache-Control": "private, no-store" } },
       );
     }
-    console.error("[API] Create lost item error:", error);
     if (error instanceof UnauthorizedError) {
       return NextResponse.json(
         { error: "Unauthorized" },
         { status: 401, headers: { "Cache-Control": "private, no-store" } },
       );
     }
+    logSafeError("lost_item.create.failed", error, {
+      operation: "create_lost_item",
+      stage: "database_transaction",
+      errorCategory: getSafeErrorCategory(error),
+    });
     return NextResponse.json(
-      { error: error.message || "Internal server error" },
+      { error: "Failed to create lost item" },
       { status: 500 },
     );
   }

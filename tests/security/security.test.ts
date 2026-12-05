@@ -302,9 +302,12 @@ describe("Security: Rate Limiting", () => {
     limiter.destroy();
   });
 
-  it("should extract IP correctly from x-forwarded-for", () => {
+  it("should extract client IP from the trusted ingress header", () => {
     const request = new NextRequest("http://localhost:3000/api/test", {
-      headers: { "x-forwarded-for": "10.0.0.1, 192.168.1.1" },
+      headers: {
+        "x-campusconnect-client-ip": "10.0.0.1",
+        "x-forwarded-for": "192.168.1.1",
+      },
     });
     const id = getRequestIdentifier(request);
     expect(id).toBe("ip:10.0.0.1");

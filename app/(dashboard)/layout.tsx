@@ -1,7 +1,10 @@
 import type React from "react";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
+import { performance } from "node:perf_hooks";
 import { getDashboardProfile, getUser } from "@/lib/auth/server";
 import { Sidebar } from "@/components/dashboard/sidebar";
+import { isSafeRequestId, logger } from "@/lib/logger";
 
 // ✅ PERFORMANCE: Cache layout for 5 minutes
 export const revalidate = 300;
@@ -11,14 +14,46 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const requestHeaders = await headers();
+  const requestId = requestHeaders.get("x-request-id");
+  const telemetryHeader = requestHeaders.get("x-telemetry-route");
+  const telemetryRequestId = isSafeRequestId(requestId)
+    ? requestId
+    : undefined;
+  const telemetryRoute =
+    telemetryHeader === "resource_search" ||
+    telemetryHeader === "resource_detail" ||
+    telemetryHeader === "admin_dashboard"
+      ? telemetryHeader
+      : undefined;
+  const shouldMeasure = telemetryRequestId !== undefined && telemetryRoute !== undefined;
+  const startedAt = performance.now();
+
   // Get authenticated user
-  const { user, error } = await getUser();
+  const { user, error } = shouldMeasure
+    ? await getUser(telemetryRequestId, telemetryRoute)
+    : await getUser();
 
   if (error || !user) {
     redirect("/auth/login");
   }
 
-  const profile = await getDashboardProfile(user.id);
+  const profile = shouldMeasure
+    ? await getDashboardProfile(
+        user.id,
+        telemetryRequestId,
+        telemetryRoute,
+      )
+    : await getDashboardProfile(user.id);
+
+  if (shouldMeasure) {
+    logger.info(`performance.${telemetryRoute}.layout_complete`, {
+      requestId: telemetryRequestId,
+      route: telemetryRoute,
+      serverElapsedMs: Number((performance.now() - startedAt).toFixed(3)),
+      queryCount: 2,
+    });
+  }
 
   return (
     <div className="min-h-svh bg-background">

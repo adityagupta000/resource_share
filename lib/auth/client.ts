@@ -46,7 +46,7 @@ export async function signOut() {
     // Redirect to login page
     window.location.href = '/auth/login';
   } catch (error) {
-    console.error('Sign out error:', error);
+    console.error('Sign out failed.');
     throw error;
   }
 }

@@ -6,6 +6,24 @@ const {
 
 const STORAGE_KEY_PATTERN =
   /^(resources|lost-items|profiles)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:-[0-9a-f]{16}-[a-z0-9._-]+)?\.[a-z0-9]{1,10}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function validateNamedAssetIds(assetIds) {
+  if (
+    !Array.isArray(assetIds) ||
+    assetIds.length !== 2 ||
+    assetIds.some((id) => typeof id !== "string" || !UUID_PATTERN.test(id)) ||
+    new Set(assetIds.map((id) => id.toLowerCase())).size !== 2
+  ) {
+    const error = new Error(
+      "Named cleanup requires exactly two distinct asset IDs.",
+    );
+    error.code = "INVALID_NAMED_CLEANUP_SCOPE";
+    throw error;
+  }
+  return assetIds.map((id) => id.toLowerCase());
+}
 
 function samePath(left, right) {
   const normalizedLeft = path.normalize(left);
@@ -91,39 +109,88 @@ async function deletePrivateStorageFile(storageKey, storageRoot) {
   await fs.unlink(filePath);
 }
 
-async function cleanupExpiredPrivateFiles(client, storageRoot, batchSize = 100) {
+async function cleanupExpiredPrivateFiles(
+  client,
+  storageRoot,
+  batchSize = 100,
+  namedAssetIds,
+) {
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 1000) {
     throw new Error("Private file cleanup batch size is invalid");
   }
+  const scopedAssetIds =
+    namedAssetIds === undefined
+      ? undefined
+      : validateNamedAssetIds(namedAssetIds);
 
   await client.query("BEGIN");
   try {
-    await client.query(
-      `UPDATE public.file_assets AS f
-       SET status = 'pending_deletion', expires_at = NULL
-       WHERE f.purpose = 'lost_item'
-         AND f.status = 'active'
-         AND (
-           f.lost_item_id IS NULL
-           OR NOT EXISTS (
+    if (!scopedAssetIds) {
+      await client.query(
+        `UPDATE public.file_assets AS f
+         SET status = 'pending_deletion', expires_at = NULL
+         WHERE f.purpose = 'lost_item'
+           AND f.status = 'active'
+           AND NOT EXISTS (
              SELECT 1
              FROM public.lost_items li
-             WHERE li.id = f.lost_item_id
-               AND li.item_image_url = ('/api/files/' || f.id::text)
-           )
-         )`,
-    );
+             WHERE li.item_image_url = ('/api/files/' || f.id::text)
+           )`,
+      );
+    }
 
-    const result = await client.query(
-      `SELECT id, storage_key
-       FROM public.file_assets
-       WHERE status = 'pending_deletion'
-          OR (status = 'temporary' AND expires_at <= NOW())
-       ORDER BY created_at
-       LIMIT $1
-       FOR UPDATE SKIP LOCKED`,
-      [batchSize],
-    );
+    const result = scopedAssetIds
+      ? await client.query(
+          `SELECT f.id, f.storage_key
+           FROM public.file_assets AS f
+           WHERE f.id = ANY($2::uuid[])
+             AND f.status = 'pending_deletion'
+             AND NOT (
+               f.purpose = 'lost_item'
+               AND EXISTS (
+                 SELECT 1
+                 FROM public.lost_items li
+                 WHERE li.item_image_url = ('/api/files/' || f.id::text)
+               )
+             )
+           ORDER BY f.created_at
+           LIMIT $1
+           FOR UPDATE SKIP LOCKED`,
+          [batchSize, scopedAssetIds],
+        )
+      : await client.query(
+          `SELECT id, storage_key
+           FROM public.file_assets
+           WHERE (
+             status = 'pending_deletion'
+             OR (status = 'temporary' AND expires_at <= NOW())
+           )
+           AND NOT (
+             purpose = 'lost_item'
+             AND EXISTS (
+               SELECT 1
+               FROM public.lost_items li
+               WHERE li.item_image_url = ('/api/files/' || file_assets.id::text)
+             )
+           )
+           ORDER BY created_at
+           LIMIT $1
+           FOR UPDATE SKIP LOCKED`,
+          [batchSize],
+        );
+    if (
+      scopedAssetIds &&
+      (result.rows.length !== scopedAssetIds.length ||
+        new Set(result.rows.map((asset) => asset.id.toLowerCase())).size !==
+          scopedAssetIds.length)
+    ) {
+      const error = new Error(
+        "Named cleanup identities are no longer all eligible and unreferenced.",
+      );
+      error.code = "NAMED_CLEANUP_SCOPE_CHANGED";
+      throw error;
+    }
+
     const assetIds = [];
     for (const asset of result.rows) {
       await deletePrivateStorageFile(asset.storage_key, storageRoot);
@@ -131,13 +198,28 @@ async function cleanupExpiredPrivateFiles(client, storageRoot, batchSize = 100) 
     }
 
     if (assetIds.length > 0) {
-      const deleted = await client.query(
-        `DELETE FROM public.file_assets
-         WHERE id = ANY($1::uuid[])
-           AND (status = 'pending_deletion'
-             OR (status = 'temporary' AND expires_at <= NOW()))`,
-        [assetIds],
-      );
+      const deleted = scopedAssetIds
+        ? await client.query(
+            `DELETE FROM public.file_assets AS f
+             WHERE f.id = ANY($1::uuid[])
+               AND f.status = 'pending_deletion'
+               AND NOT (
+                 f.purpose = 'lost_item'
+                 AND EXISTS (
+                   SELECT 1
+                   FROM public.lost_items li
+                   WHERE li.item_image_url = ('/api/files/' || f.id::text)
+                 )
+               )`,
+            [assetIds],
+          )
+        : await client.query(
+            `DELETE FROM public.file_assets
+             WHERE id = ANY($1::uuid[])
+               AND (status = 'pending_deletion'
+                 OR (status = 'temporary' AND expires_at <= NOW()))`,
+            [assetIds],
+          );
       if (deleted.rowCount !== assetIds.length) {
         throw new Error("Private file cleanup inventory changed unexpectedly");
       }
@@ -158,4 +240,8 @@ async function cleanupExpiredPrivateFiles(client, storageRoot, batchSize = 100) 
   }
 }
 
-module.exports = { cleanupExpiredPrivateFiles, deletePrivateStorageFile };
+module.exports = {
+  cleanupExpiredPrivateFiles,
+  deletePrivateStorageFile,
+  validateNamedAssetIds,
+};

@@ -1,7 +1,9 @@
 import { getDashboardProfile, getUser } from "@/lib/auth/server";
 import { query } from "@/lib/database/client";
+import { headers } from "next/headers";
 import { createHash } from "node:crypto";
 import { redirect } from "next/navigation";
+import { isSafeRequestId } from "@/lib/logger";
 import {
   ShieldAlert,
   ShieldCheck,
@@ -11,8 +13,8 @@ import {
   MessageSquare,
 } from "lucide-react";
 import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { AdminTabs } from "@/components/admin/admin-tabs";
 import { AdminStats } from "@/components/admin/admin-stats";
+import { AdminTabs } from "@/components/admin/admin-tabs";
 import { UserManagement } from "@/components/admin/user-management";
 import { ResourceManagement } from "@/components/admin/resource-management";
 import { FeedbackManagement } from "@/components/admin/feedback-management";
@@ -134,16 +136,25 @@ async function AdminContent({
 }: {
   searchParams: Promise<AdminPageSearchParams>;
 }) {
-  const { user } = await getUser();
+  const requestHeaders = await headers();
+  const telemetryRequestId =
+    requestHeaders.get("x-telemetry-route") === "admin_dashboard" &&
+    isSafeRequestId(requestHeaders.get("x-request-id"))
+      ? requestHeaders.get("x-request-id")!
+      : undefined;
+
+  const { user } = telemetryRequestId
+    ? await getUser(telemetryRequestId, "admin_dashboard")
+    : await getUser();
 
   if (!user) {
     redirect("/auth/login");
   }
 
-  // Get user profile
-  const profile = await getDashboardProfile(user.id);
+  const profile = telemetryRequestId
+    ? await getDashboardProfile(user.id, telemetryRequestId, "admin_dashboard")
+    : await getDashboardProfile(user.id);
 
-  // Check if user is admin or moderator
   if (!profile || (profile.role !== "admin" && profile.role !== "moderator")) {
     redirect("/dashboard");
   }
@@ -151,20 +162,31 @@ async function AdminContent({
 
   const { tab: requestedTab } = await searchParams;
   const activeTab = isAdminTab(requestedTab) ? requestedTab : "users";
+  const adminQuery = (
+    text: string,
+    label: "admin_dashboard_list" | "admin_dashboard_totals",
+  ) =>
+    telemetryRequestId
+      ? query(text, undefined, {
+          requestId: telemetryRequestId,
+          route: "admin_dashboard",
+          label,
+        })
+      : query(text);
   const [listResult, totalsResult] = await Promise.all([
-    query(getAdminListQuery(activeTab, isAdmin)),
-    query(`
-      SELECT
-        (SELECT COUNT(*) FROM public.profiles)::text AS total_users,
-        (SELECT COUNT(*) FROM public.resources)::text AS total_resources,
-        (SELECT COUNT(*) FROM public.feedback)::text AS total_feedback,
-        (SELECT COUNT(*) FROM public.lost_items)::text AS total_lost_items,
-        (SELECT COUNT(*) FROM public.feedback WHERE status = 'open')::text
-          AS pending_feedback,
-        (SELECT COUNT(*) FROM public.assignments)::text AS total_assignments
-    `),
+    adminQuery(getAdminListQuery(activeTab, isAdmin), "admin_dashboard_list"),
+    adminQuery(
+      `SELECT
+         (SELECT COUNT(*) FROM public.profiles)::text AS total_users,
+         (SELECT COUNT(*) FROM public.resources)::text AS total_resources,
+         (SELECT COUNT(*) FROM public.lost_items)::text AS total_lost_items,
+         (SELECT COUNT(*) FROM public.feedback)::text AS total_feedback,
+         (SELECT COUNT(*) FROM public.feedback WHERE status = 'open')::text
+           AS pending_feedback,
+         (SELECT COUNT(*) FROM public.assignments)::text AS total_assignments`,
+      "admin_dashboard_totals",
+    ),
   ]);
-
   const rows = listResult.rows;
   const users =
     activeTab === "users"
@@ -248,7 +270,6 @@ async function AdminContent({
 
   return (
     <div className="space-y-8">
-      {/* Admin Header */}
       <div className="space-y-4">
         <div className="flex items-center gap-3 rounded-lg ">
           <div>

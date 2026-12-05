@@ -6,7 +6,7 @@ import { revalidateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
 import { validateUUID } from "@/lib/authorization";
 import { claimDecisionSchema } from "@/lib/validation";
-import { logSafeError } from "@/lib/logger";
+import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 
 const handlePATCH = withCSRFProtection(
   async (
@@ -212,6 +212,7 @@ const handlePATCH = withCSRFProtection(
       logSafeError("claim.decision.failed", error, {
         operation: "resolve_claim",
         stage: "database_transaction",
+        errorCategory: getSafeErrorCategory(error),
       });
       return NextResponse.json(
         { error: "Failed to update claim" },

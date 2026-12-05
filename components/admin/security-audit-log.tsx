@@ -129,7 +129,8 @@ export function SecurityAuditLog({
       </div>
 
       <p className="text-sm text-muted-foreground">
-        Showing {filtered.length} of {logs.length} entries (last 90 days)
+        Showing {filtered.length} of {logs.length} loaded entries (up to 200
+        most recent; no date filter)
       </p>
 
       {filtered.length === 0 ? (

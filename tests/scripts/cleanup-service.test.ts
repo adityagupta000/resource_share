@@ -133,6 +133,7 @@ describe("one-shot cleanup", () => {
   });
 
   it("fails after exhausting retries instead of returning success-shaped output", async () => {
+    const marker = "postgresql://cron-user:cron-password@private-db";
     const { runCleanupOnce } = require("../../scripts/cleanup-service") as {
       runCleanupOnce: (options: Record<string, unknown>) => Promise<unknown>;
     };
@@ -152,7 +153,7 @@ describe("one-shot cleanup", () => {
             failed = true;
             throw new Error("synthetic transient query failure");
           }
-          throw new Error("synthetic permanent query failure");
+          throw new Error(`synthetic permanent query failure ${marker}`);
         }
         return { rows: [] };
       }),
@@ -171,6 +172,7 @@ describe("one-shot cleanup", () => {
       stage: "private_files",
       code: "CLEANUP_OPERATION_FAILED",
       attempts: 2,
+      message: expect.not.stringContaining(marker),
     });
   });
 
@@ -346,5 +348,101 @@ describe("one-shot cleanup", () => {
       auditCleanup: "enabled",
     });
     expect(auditCleanupCalls).toBe(1);
+  });
+
+  it("deletes only two named pending assets and skips all other cleanup stages", async () => {
+    const approvedAssets = [createAsset(401), createAsset(402)];
+    const queries: Array<{ sql: string; values?: unknown[] }> = [];
+    const clientFactory = () => ({
+      connect: jest.fn().mockResolvedValue(undefined),
+      end: jest.fn().mockResolvedValue(undefined),
+      query: jest.fn(async (sql: string, values?: unknown[]) => {
+        queries.push({ sql, values });
+        if (sql.includes("SELECT f.id, f.storage_key")) {
+          expect(sql).toContain("f.id = ANY($2::uuid[])");
+          expect(sql).toContain("f.status = 'pending_deletion'");
+          return { rows: approvedAssets };
+        }
+        if (sql.startsWith("DELETE FROM public.file_assets AS f")) {
+          expect(sql).toContain("f.id = ANY($1::uuid[])");
+          expect(sql).toContain("f.status = 'pending_deletion'");
+          return { rowCount: approvedAssets.length };
+        }
+        return { rows: [] };
+      }),
+    });
+    const { deletePrivateObject } = require("../../scripts/private-object-storage");
+    deletePrivateObject.mockClear();
+    deletePrivateObject.mockResolvedValue(undefined);
+    const { runCleanupOnce } = require("../../scripts/cleanup-service") as {
+      runCleanupOnce: (options: Record<string, unknown>) => Promise<{
+        archived: number;
+        sessionsDeleted: number;
+        auditLogsDeleted: number;
+        privateFilesDeleted: number;
+        auditCleanup: string;
+      }>;
+    };
+
+    await expect(
+      runCleanupOnce({
+        clientFactory,
+        storageConfig: { backend: "s3" },
+        namedAssetIds: approvedAssets.map((asset) => asset.id),
+        enableAuditLogCleanup: true,
+        batchSize: 2,
+        attempts: 1,
+      }),
+    ).resolves.toMatchObject({
+      archived: 0,
+      sessionsDeleted: 0,
+      auditLogsDeleted: 0,
+      privateFilesDeleted: 2,
+      auditCleanup: "disabled",
+    });
+
+    const sqlStatements = queries.map(({ sql }) => sql);
+    expect(
+      sqlStatements.some(
+        (sql) =>
+          sql.includes("cleanup_expired_items") ||
+          sql.includes("auth.cleanup_expired_sessions") ||
+          sql.includes("cleanup_old_audit_logs") ||
+          sql.includes("UPDATE public.file_assets"),
+      ),
+    ).toBe(false);
+    expect(queries.find(({ sql }) => sql.includes("SELECT f.id, f.storage_key"))?.values)
+      .toEqual([2, approvedAssets.map((asset) => asset.id)]);
+    expect(
+      queries.find(({ sql }) =>
+        sql.startsWith("DELETE FROM public.file_assets AS f"),
+      )?.values,
+    ).toEqual([approvedAssets.map((asset) => asset.id)]);
+    expect(deletePrivateObject).toHaveBeenCalledTimes(2);
+    expect(deletePrivateObject).toHaveBeenCalledWith(
+      approvedAssets[0].storage_key,
+      { backend: "s3" },
+    );
+  });
+
+  it("rejects malformed or duplicate named cleanup scopes before connecting", async () => {
+    const asset = createAsset(403);
+    const clientFactory = jest.fn();
+    const { runCleanupOnce } = require("../../scripts/cleanup-service") as {
+      runCleanupOnce: (options: Record<string, unknown>) => Promise<unknown>;
+    };
+
+    await expect(
+      runCleanupOnce({
+        clientFactory,
+        storageConfig: { backend: "local", root: storageRoot },
+        namedAssetIds: [asset.id, asset.id],
+      }),
+    ).rejects.toMatchObject({
+      name: "CleanupFailure",
+      stage: "configuration",
+      code: "INVALID_NAMED_CLEANUP_SCOPE",
+    });
+    expect(clientFactory).not.toHaveBeenCalled();
   });
 });

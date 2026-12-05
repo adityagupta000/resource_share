@@ -18,6 +18,7 @@ import { BookOpen, Loader2, Shield } from "lucide-react";
 import { toast } from "sonner";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { getApiFieldErrors } from "@/lib/api-field-errors";
+import { getPostLoginDestination } from "@/lib/auth/redirect-destination";
 
 export function LoginForm() {
   const {
@@ -52,7 +53,6 @@ export function LoginForm() {
 
     try {
       // Sign in with self-hosted auth API
-      console.log("[Login] Signing in...");
       const response = await fetch("/api/auth/signin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -72,27 +72,21 @@ export function LoginForm() {
           setIsLoading(false);
           return;
         }
-        console.error("[Login] Auth failed:", result.error);
         toast.error(result.error || "Login failed. Please try again.");
         setIsLoading(false);
         return;
       }
 
-      console.log("[Login] Auth successful, user:", result.user?.id);
       clearDraft();
 
-      // Get redirect destination
-      const redirectTo = searchParams.get("redirectTo");
-      const destination =
-        redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//")
-          ? redirectTo
-          : "/dashboard";
-
-      console.log("[Login] Redirecting to:", destination);
+      const destination = getPostLoginDestination(
+        searchParams.get("redirectTo"),
+        window.location.origin,
+        window.location.hash,
+      );
       // Use full page navigation so the server layout re-reads fresh cookies
       window.location.href = destination;
     } catch (error: unknown) {
-      console.error("[Login] Unexpected error:", error);
       toast.error(
         error instanceof Error
           ? error.message
@@ -166,7 +160,7 @@ export function LoginForm() {
                     <Input
                       id="email"
                       type="email"
-                      placeholder="your.email@college.edu"
+                      placeholder="you@example.com"
                       required
                       value={email}
                       onChange={(e) => {

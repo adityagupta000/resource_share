@@ -18,6 +18,7 @@ jest.mock("@/lib/api-utils", () => ({
     (userId: string, request: NextRequest) => Promise<Response>,
     NextRequest,
   ])),
+  withAccountRateLimit: jest.fn(async () => ({ success: true })),
 }));
 jest.mock("@/lib/csrf.server", () => ({
   withCSRFProtection: (handler: unknown) => handler,
@@ -132,5 +133,19 @@ describe("assignment and profile validation", () => {
       }),
     );
     expect(duplicate.status).toBe(409);
+  });
+
+  it.each([
+    ["empty update", {}],
+    ["invalid semester", { semester: 0 }],
+    ["invalid branch", { branch: "AI" }],
+    ["unknown field", { role: "admin" }],
+  ])("rejects a profile %s before querying", async (_label, body) => {
+    const response = await patchProfile(
+      request("http://localhost/api/profile", "PATCH", body),
+    );
+
+    expect(response.status).toBe(400);
+    expect(mockQuery).not.toHaveBeenCalled();
   });
 });

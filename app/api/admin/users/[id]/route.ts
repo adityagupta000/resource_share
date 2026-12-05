@@ -9,7 +9,7 @@ import {
 } from "@/lib/database/client";
 import { validateUUID } from "@/lib/authorization";
 import { adminUserActionSchema } from "@/lib/validation";
-import { logSafeError } from "@/lib/logger";
+import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -112,6 +112,8 @@ const handlePUT = withCSRFProtection(
     } catch (error) {
       logSafeError("admin.user_action.failed", error, {
         operation: "manage_user_access",
+        stage: "database_action",
+        errorCategory: getSafeErrorCategory(error),
       });
       return NextResponse.json(
         { error: "Failed to update user access" },

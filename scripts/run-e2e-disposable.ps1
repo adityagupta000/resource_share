@@ -1,6 +1,10 @@
 param(
     [string]$Grep,
-    [switch]$KeepTempOnFailure
+    [switch]$KeepTempOnFailure,
+    [switch]$CaptureResourceSearchTelemetry,
+    [switch]$CaptureResourceDetailTelemetry,
+    [switch]$CaptureAdminDashboardTelemetry,
+    [switch]$RunServerPageAccessIntegration
 )
 
 $ErrorActionPreference = "Stop"
@@ -34,10 +38,13 @@ $trackedEnvironment = @(
     "DB_PASSWORD",
     "DB_APP_USER",
     "DB_APP_PASSWORD",
+    "DB_ADMIN_ACTIONS_USER",
+    "DB_ADMIN_ACTIONS_PASSWORD",
     "JWT_SECRET",
     "PHASE08_DATABASE_E2E",
     "PHASE07_DATABASE_E2E",
     "PRIVATE_UPLOADS_DATABASE_E2E",
+    "ACCESS_MATRIX_INTEGRATION_DB",
     "UPLOAD_STORAGE_DIR"
 )
 $savedEnvironment = @{}
@@ -125,7 +132,7 @@ try {
     for ($attempt = 0; $attempt -lt 90; $attempt++) {
         try {
             $response = Invoke-WebRequest `
-                -Uri "$appUrl/api/health" `
+                -Uri "$appUrl/api/health/ready" `
                 -UseBasicParsing `
                 -TimeoutSec 5
             if ($response.StatusCode -eq 200) {
@@ -155,6 +162,8 @@ try {
     $env:DB_PASSWORD = $parsedEnvironment["DB_PASSWORD"]
     $env:DB_APP_USER = "campusconnect_app_login"
     $env:DB_APP_PASSWORD = $parsedEnvironment["DB_APP_PASSWORD"]
+    $env:DB_ADMIN_ACTIONS_USER = "campusconnect_admin_actions_login"
+    $env:DB_ADMIN_ACTIONS_PASSWORD = $parsedEnvironment["DB_ADMIN_ACTIONS_PASSWORD"]
     $env:JWT_SECRET = $parsedEnvironment["JWT_SECRET"]
     $env:PHASE08_DATABASE_E2E = "true"
     $env:PHASE07_DATABASE_E2E = "true"
@@ -174,6 +183,66 @@ try {
     }
     & npx playwright @playwrightArgs
     $exitCode = $LASTEXITCODE
+    if ($RunServerPageAccessIntegration -and $exitCode -eq 0) {
+        $env:ACCESS_MATRIX_INTEGRATION_DB = "true"
+        Write-Host "Running the server-page access integration suite."
+        & npm test -- --runTestsByPath tests/integration/server-page-access.integration.test.ts
+        $exitCode = $LASTEXITCODE
+    }
+    if (
+        ($CaptureResourceSearchTelemetry -or $CaptureResourceDetailTelemetry -or $CaptureAdminDashboardTelemetry) -and
+        $exitCode -eq 0
+    ) {
+        $telemetryLines = & docker compose @composePrefix logs --no-color app 2>&1
+        $telemetryEvents = @(
+            foreach ($line in $telemetryLines) {
+                $jsonMatch = [System.Text.RegularExpressions.Regex]::Match(
+                    [string]$line,
+                    '\{.*\}$'
+                )
+                if (-not $jsonMatch.Success) {
+                    continue
+                }
+
+                try {
+                    $entry = $jsonMatch.Value | ConvertFrom-Json -ErrorAction Stop
+                } catch {
+                    continue
+                }
+                if (
+                    ($CaptureResourceSearchTelemetry -and $entry.message -match '^performance\.resource_search\.') -or
+                    ($CaptureResourceDetailTelemetry -and $entry.message -match '^performance\.resource_detail(?:_view)?\.') -or
+                    ($CaptureAdminDashboardTelemetry -and $entry.message -match '^performance\.admin_dashboard\.')
+                ) {
+                    $context = $entry.context
+                    [PSCustomObject]@{
+                        message = $entry.message
+                        requestId = $context.requestId
+                        route = $context.route
+                        label = $context.label
+                        operation = $context.operation
+                        queryCount = $context.queryCount
+                        serverElapsedMs = $context.serverElapsedMs
+                        poolCheckoutWaitMs = $context.poolCheckoutWaitMs
+                        sqlExecutionMs = $context.sqlExecutionMs
+                        ratingCount = $context.ratingCount
+                        uploaderPresent = $context.uploaderPresent
+                    }
+                } else {
+                    continue
+                }
+            }
+        )
+        if ($CaptureResourceSearchTelemetry) {
+            Write-Host "RESOURCE_SEARCH_SERVER_TELEMETRY $($telemetryEvents | ConvertTo-Json -Compress)"
+        }
+        if ($CaptureResourceDetailTelemetry) {
+            Write-Host "RESOURCE_DETAIL_SERVER_TELEMETRY $($telemetryEvents | ConvertTo-Json -Compress)"
+        }
+        if ($CaptureAdminDashboardTelemetry) {
+            Write-Host "ADMIN_DASHBOARD_SERVER_TELEMETRY $($telemetryEvents | ConvertTo-Json -Compress)"
+        }
+    }
 } catch {
     Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
     $exitCode = 1
@@ -182,7 +251,7 @@ try {
         try {
             $logText = (& docker compose @composePrefix logs --no-color app 2>&1 |
                 Out-String)
-            foreach ($name in @("DB_PASSWORD", "DB_APP_PASSWORD", "JWT_SECRET")) {
+            foreach ($name in @("DB_PASSWORD", "DB_APP_PASSWORD", "DB_ADMIN_ACTIONS_PASSWORD", "JWT_SECRET")) {
                 $secret = $parsedEnvironment[$name]
                 if ($secret) {
                     $logText = $logText.Replace($secret, "[REDACTED]")

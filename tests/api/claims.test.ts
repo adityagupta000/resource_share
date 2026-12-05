@@ -236,6 +236,25 @@ describe("transactional claims API", () => {
     await expect(response.json()).resolves.toMatchObject(approvedClaim);
   });
 
+  it("rejects invalid decision bodies and claim IDs before authentication or SQL", async () => {
+    const { PATCH } = await import("@/app/api/claims/[id]/route");
+    const invalidBody = await PATCH(
+      new NextRequest("http://localhost/api/claims/00000000-0000-4000-8000-000000000004", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "approved" }),
+      }),
+      { params: Promise.resolve({ id: "00000000-0000-4000-8000-000000000004" }) },
+    );
+    const invalidId = await PATCH(decisionRequest("approve"), {
+      params: Promise.resolve({ id: "not-a-uuid" }),
+    });
+
+    expect([invalidBody.status, invalidId.status]).toEqual([400, 400]);
+    expect(mockRequireAuth).not.toHaveBeenCalled();
+    expect(mockTransaction).not.toHaveBeenCalled();
+  });
+
   it("does not change an expired item's pending claim", async () => {
     const clientQuery = jest
       .fn()

@@ -13,13 +13,46 @@ import {
 import { setSessionCookie } from "@/lib/auth/middleware";
 import { loginSchema } from "@/lib/validation";
 import { query } from "@/lib/database/client";
-import { withRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import {
+  getTrustedClientIp,
+  withRateLimit,
+  RATE_LIMITS,
+} from "@/lib/security/rate-limit";
 import { SecurityLog } from "@/lib/security/audit-log";
+import { randomUUID } from "node:crypto";
+import {
+  getSafeErrorCategory,
+  logSafeError,
+} from "@/lib/logger";
+
+async function writeAuditBestEffort(
+  eventType: string,
+  write: () => Promise<void>,
+  requestId: string,
+) {
+  try {
+    await write();
+  } catch (error) {
+    logSafeError("auth.login.audit_telemetry_failed", error, {
+      requestId,
+      operation: "signin",
+      stage: "audit_write",
+      eventType,
+      errorCategory: getSafeErrorCategory(error),
+    });
+  }
+}
 
 async function handleSignIn(request: NextRequest) {
+  const requestId = randomUUID();
+  const ipAddress = getTrustedClientIp(request);
+  const userAgent = request.headers.get("user-agent") || undefined;
+  let auditEmail: string | undefined;
+  let bodyParsed = false;
+
   try {
-    // Parse request body
     const body = await request.json();
+    bodyParsed = true;
 
     // Validate inputs using schema
     const validationResult = loginSchema.safeParse(body);
@@ -35,26 +68,29 @@ async function handleSignIn(request: NextRequest) {
     }
 
     const { email, password } = validationResult.data;
-
-    console.log("[Auth] Attempting login for:", email);
-
-    // Get IP address and user agent for session tracking
-    const ipAddress = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || undefined;
-    const userAgent = request.headers.get('user-agent') || undefined;
+    auditEmail = email;
 
     // Sign in with self-hosted auth
     const { user, token } = await signIn(email, password, ipAddress, userAgent);
 
-    console.log("[Auth] Login successful for user:", user.id);
-
-    // Security audit log - login success
-    await SecurityLog.loginSuccess(user.id, ipAddress, userAgent);
+    await writeAuditBestEffort(
+      "login_success",
+      () => SecurityLog.loginSuccess(user.id, ipAddress, userAgent),
+      requestId,
+    );
 
     // Update last login timestamp in profiles (fire and forget)
     query(
       "UPDATE profiles SET last_login = NOW() WHERE id = $1",
       [user.id]
-    ).catch((err) => console.warn("[Auth] Failed to update last login:", err));
+    ).catch((error) =>
+      logSafeError("auth.login.last_login_update_failed", error, {
+        requestId,
+        operation: "signin",
+        stage: "last_login_update",
+        errorCategory: getSafeErrorCategory(error),
+      }),
+    );
 
     // Create response with session cookie
     const response = NextResponse.json(
@@ -74,33 +110,42 @@ async function handleSignIn(request: NextRequest) {
 
     return response;
   } catch (error) {
-    console.error("[Auth] Login failed:", {
-      type: error instanceof Error ? error.name : "UnknownError",
+    logSafeError("auth.login.failed", error, {
+      requestId,
+      operation: "signin",
+      stage: "authentication",
+      errorCategory: getSafeErrorCategory(error),
     });
 
-    // Get IP for audit log
-    const ipAddress = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || undefined;
-
-    // Security audit log - login failed
-    let email = "unknown";
-    try {
-      const body = await request.clone().json() as { email?: unknown };
-      if (typeof body.email === "string") email = body.email;
-    } catch {}
-
-    await SecurityLog.loginFailed(
-      email,
-      ipAddress,
-      error instanceof Error ? error.name : "UnknownError",
-    );
+    if (!bodyParsed) {
+      await writeAuditBestEffort(
+        "login_request_invalid",
+        () => SecurityLog.loginRequestInvalid(ipAddress),
+        requestId,
+      );
+      return NextResponse.json(
+        { error: "Authentication service unavailable" },
+        { status: 503 },
+      );
+    }
 
     if (error instanceof InvalidCredentialsError) {
+      await writeAuditBestEffort(
+        "login_failed",
+        () => SecurityLog.loginFailed(auditEmail, ipAddress, "invalid_credentials"),
+        requestId,
+      );
       return NextResponse.json(
         { error: "Invalid email or password" },
         { status: 401 },
       );
     }
     if (error instanceof EmailNotConfirmedError) {
+      await writeAuditBestEffort(
+        "login_failed",
+        () => SecurityLog.loginFailed(auditEmail, ipAddress, "email_not_confirmed"),
+        requestId,
+      );
       return NextResponse.json(
         {
           error: "Email confirmation required",
@@ -110,11 +155,25 @@ async function handleSignIn(request: NextRequest) {
       );
     }
     if (error instanceof AuthenticationDatabaseError) {
+      await writeAuditBestEffort(
+        "login_database_failure",
+        () => SecurityLog.loginDatabaseFailure(auditEmail, ipAddress),
+        requestId,
+      );
       return NextResponse.json(
         { error: "Authentication service unavailable" },
         { status: 503 },
       );
     }
+
+    await writeAuditBestEffort("login_service_failure", () =>
+      SecurityLog.loginServiceFailure(
+        auditEmail,
+        ipAddress,
+        getSafeErrorCategory(error),
+      ),
+      requestId,
+    );
     return NextResponse.json(
       { error: "Authentication service unavailable" },
       { status: 503 },

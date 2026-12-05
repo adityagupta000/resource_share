@@ -188,18 +188,104 @@ class Logger {
 // Export singleton instance
 export const logger = new Logger();
 
+export function isSafeRequestId(value: string | null | undefined): value is string {
+  return (
+    typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      value,
+    )
+  );
+}
+
+export function getSafeErrorCategory(error: unknown): string {
+  if (!error || typeof error !== "object") {
+    return "UnknownError";
+  }
+
+  const record = error as { code?: unknown; name?: unknown };
+  if (
+    typeof record.code === "string" &&
+    (/^[0-9A-Z]{5}$/.test(record.code) ||
+      /^E[A-Z][A-Z0-9_]{1,31}$/.test(record.code) ||
+      /^ERR_[A-Z0-9_]{1,32}$/.test(record.code))
+  ) {
+    return record.code;
+  }
+
+  return typeof record.name === "string" &&
+    /^[A-Za-z][A-Za-z0-9]{0,39}$/.test(record.name)
+    ? record.name
+    : "UnknownError";
+}
+
 export function logSafeError(
   message: string,
   error: unknown,
   context?: LogContext,
 ): void {
   const safeContext: LogContext = {};
+  const safeLabel = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
   if (context) {
     for (const [key, value] of Object.entries(context)) {
-      if (!["sql", "params", "query", "binds"].includes(key)) {
+      if (
+        ["operation", "stage", "eventType"].includes(key) &&
+        typeof value === "string" &&
+        safeLabel.test(value)
+      ) {
+        safeContext[key] = value;
+      } else if (
+        key === "errorCategory" &&
+        typeof value === "string" &&
+        /^[A-Za-z0-9_.-]{1,64}$/.test(value)
+      ) {
+        safeContext[key] = value;
+      } else if (
+        key === "requestId" &&
+        isSafeRequestId(value)
+      ) {
+        safeContext[key] = value;
+      } else if (
+        ["errorCode", "providerErrorCode"].includes(key) &&
+        typeof value === "string" &&
+        /^[A-Za-z0-9_.-]{1,80}$/.test(value)
+      ) {
+        safeContext[key] = value;
+      } else if (
+        key === "databaseConstraint" &&
+        typeof value === "string" &&
+        /^[A-Za-z0-9_.-]{1,120}$/.test(value)
+      ) {
+        safeContext[key] = value;
+      } else if (
+        key === "providerHttpStatus" &&
+        typeof value === "number" &&
+        Number.isInteger(value) &&
+        value >= 100 &&
+        value <= 599
+      ) {
+        safeContext[key] = value;
+      } else if (
+        key === "backend" &&
+        (value === "local" || value === "s3")
+      ) {
+        safeContext[key] = value;
+      } else if (
+        key === "appCredentialPairConfigured" &&
+        typeof value === "boolean"
+      ) {
+        safeContext[key] = value;
+      } else if (
+        ["count", "duration", "durationMs"].includes(key) &&
+        typeof value === "number" &&
+        Number.isFinite(value) &&
+        value >= 0
+      ) {
         safeContext[key] = value;
       }
     }
+  }
+  if (!safeContext.errorCategory) {
+    safeContext.errorCategory = getSafeErrorCategory(error);
   }
   logger.error(
     message,

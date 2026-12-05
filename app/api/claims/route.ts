@@ -6,7 +6,7 @@ import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
 import { createClaimSchema } from "@/lib/validation";
-import { logSafeError } from "@/lib/logger";
+import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 
 const handlePOST = withCSRFProtection(async (request: NextRequest) => {
   try {
@@ -27,7 +27,6 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
     if (!rateLimit.success) {
       return rateLimit.response!;
     }
-
     const userId = rateLimit.userId!;
     const { item_id, claim_description } = parsed.data;
 
@@ -128,6 +127,7 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
     logSafeError("claim.create.failed", error, {
       operation: "create_claim",
       stage: "database_transaction",
+      errorCategory: getSafeErrorCategory(error),
     });
     return NextResponse.json(
       { error: "Failed to submit claim" },

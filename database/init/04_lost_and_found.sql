@@ -203,20 +203,23 @@ DECLARE
   item_expires_at TIMESTAMPTZ;
   sender_claim_status VARCHAR(50);
 BEGIN
+  -- Serialize the per-item message count with concurrent inserts.
   SELECT user_id, status, expires_at
   INTO item_owner_id, item_status, item_expires_at
-  FROM lost_items
+  FROM public.lost_items
   WHERE id = NEW.item_id
   FOR UPDATE;
 
-  IF NOT FOUND OR item_owner_id IS NULL THEN
+  IF item_owner_id IS NULL THEN
     RAISE EXCEPTION 'Lost item does not exist';
   END IF;
+
   IF item_status = 'expired'
      OR (item_expires_at IS NOT NULL AND item_expires_at <= NOW()) THEN
     RAISE EXCEPTION 'CONVERSATION_EXPIRED';
   END IF;
 
+  -- The owner may reply to existing threads after claims are resolved.
   IF NEW.sender_id = item_owner_id THEN
     SELECT claim_status
     INTO sender_claim_status
@@ -231,26 +234,27 @@ BEGIN
     RETURN NEW;
   END IF;
 
+  SELECT claim_status INTO sender_claim_status
+  FROM public.claims
+  WHERE item_id = NEW.item_id AND claimer_id = NEW.sender_id
+  FOR UPDATE;
+
+  IF sender_claim_status IS NULL THEN
+    RAISE EXCEPTION 'CONVERSATION_FORBIDDEN';
+  END IF;
+
   IF NEW.receiver_id <> item_owner_id THEN
     RAISE EXCEPTION 'CONVERSATION_FORBIDDEN';
   END IF;
 
-  SELECT claim_status
-  INTO sender_claim_status
-  FROM claims
-  WHERE item_id = NEW.item_id
-    AND claimer_id = NEW.sender_id
-  FOR UPDATE;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'CONVERSATION_FORBIDDEN';
-  END IF;
   IF sender_claim_status = 'rejected'
      OR (item_status = 'claimed' AND sender_claim_status <> 'approved') THEN
     RAISE EXCEPTION 'CONVERSATION_CLOSED';
   END IF;
 
+  -- Count how many messages this sender has already sent for this item
   SELECT COUNT(*) INTO sender_message_count
-  FROM item_messages
+  FROM public.item_messages
   WHERE item_id = NEW.item_id
     AND sender_id = NEW.sender_id;
 

@@ -4,6 +4,10 @@
  * For production, migrate to Redis using @upstash/ratelimit
  */
 
+import { createHash } from "node:crypto";
+import type { NextRequest } from "next/server";
+import { getTrustedClientIp } from "@/lib/security/rate-limit";
+
 type RateLimitStore = Map<string, { count: number; resetAt: number }>;
 
 const rateLimitStore: RateLimitStore = new Map();
@@ -35,14 +39,31 @@ export class RateLimiter {
   async check(
     identifier: string,
     limit: number
-  ): Promise<{ success: boolean; remaining: number }> {
+  ): Promise<{ success: boolean; remaining: number; retryAfter?: number }> {
     const now = Date.now();
-    const key = `${identifier}`;
+    const key = this.getKey(identifier);
 
     const record = rateLimitStore.get(key);
 
-    if (!record || record.resetAt < now) {
-      // Create new record
+    if (!record || record.resetAt <= now) {
+      this.cleanupExpired(now);
+      if (
+        !rateLimitStore.has(key) &&
+        rateLimitStore.size >= this.config.uniqueTokenPerInterval
+      ) {
+        const nextResetAt =
+          rateLimitStore.size > 0
+            ? Math.min(
+                ...Array.from(rateLimitStore.values(), ({ resetAt }) => resetAt),
+              )
+            : now + this.config.interval;
+        return {
+          success: false,
+          remaining: 0,
+          retryAfter: Math.max(1, Math.ceil((nextResetAt - now) / 1000)),
+        };
+      }
+
       rateLimitStore.set(key, {
         count: 1,
         resetAt: now + this.config.interval,
@@ -51,7 +72,11 @@ export class RateLimiter {
     }
 
     if (record.count >= limit) {
-      return { success: false, remaining: 0 };
+      return {
+        success: false,
+        remaining: 0,
+        retryAfter: Math.max(1, Math.ceil((record.resetAt - now) / 1000)),
+      };
     }
 
     record.count++;
@@ -62,11 +87,14 @@ export class RateLimiter {
    * ✅ FIXED: Deterministic cleanup of expired records
    */
   private cleanup(): void {
-    const now = Date.now();
+    this.cleanupExpired(Date.now());
+  }
+
+  private cleanupExpired(now: number): void {
     let cleaned = 0;
 
     for (const [key, record] of rateLimitStore.entries()) {
-      if (record.resetAt < now) {
+      if (record.resetAt <= now) {
         rateLimitStore.delete(key);
         cleaned++;
       }
@@ -77,18 +105,25 @@ export class RateLimiter {
     }
   }
 
+  private getKey(identifier: string): string {
+    if (identifier.length <= 256) {
+      return identifier;
+    }
+    return `sha256:${createHash("sha256").update(identifier).digest("hex")}`;
+  }
+
   /**
    * Reset rate limit for identifier
    */
   reset(identifier: string): void {
-    rateLimitStore.delete(identifier);
+    rateLimitStore.delete(this.getKey(identifier));
   }
 
   /**
    * Get current status
    */
   getStatus(identifier: string): { count: number; resetAt: number } | null {
-    return rateLimitStore.get(identifier) || null;
+    return rateLimitStore.get(this.getKey(identifier)) || null;
   }
 
   /**
@@ -162,24 +197,19 @@ export const authLimiter = new RateLimiter({
 // Helper: Get identifier from request
 // ============================================
 
-import { NextRequest } from "next/server";
-
 export function getRequestIdentifier(
   request: NextRequest,
   userId?: string
-): string {
-  // Prefer user ID for authenticated requests
+): string | null {
   if (userId) {
     return `user:${userId}`;
   }
 
-  // The deployment proxy must overwrite x-campusconnect-client-ip.
-  // Direct fallback headers are retained for local/single-host development.
-  const ip =
-    request.headers.get("x-campusconnect-client-ip")?.trim() ||
-    request.headers.get("x-real-ip")?.trim() ||
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    "unknown";
-
-  return `ip:${ip}`;
+  const ip = getTrustedClientIp(request);
+  if (ip) {
+    return `ip:${ip}`;
+  }
+  return process.env.NODE_ENV === "production"
+    ? null
+    : "ip:local-development";
 }

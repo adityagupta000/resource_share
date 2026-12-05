@@ -28,6 +28,10 @@ jest.mock("@/lib/auth/server", () => ({
     mockGetDashboardProfile(...args),
 }));
 
+jest.mock("next/headers", () => ({
+  headers: async () => new Headers(),
+}));
+
 jest.mock("next/navigation", () => ({
   redirect: (destination: string): never => {
     throw new Error(`PAGE_REDIRECT:${destination}`);

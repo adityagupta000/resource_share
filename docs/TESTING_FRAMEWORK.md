@@ -5,6 +5,16 @@ end-to-end tests. Test files are grouped under `tests/api/`, `tests/lib/`,
 `tests/components/`, `tests/integration/`, `tests/security/`,
 `tests/performance/`, `tests/regression/`, `tests/smoke/`, and `tests/uat/`.
 
+## Choose a check
+
+| Suite        | Scope                                  | Entry point                                            |
+| ------------ | -------------------------------------- | ------------------------------------------------------ |
+| Jest         | Unit and integration groups            | `npm run test:ci` produces coverage and Jest reports   |
+| Auth runtime | Runtime-specific authentication tests  | `npm run test:auth-runtime`                            |
+| Chromium     | Browser flows with an app and database | Windows disposable stack or configured E2E environment |
+| Security     | Route checks and expected outcomes     | [Security testing](SECURITY_TESTING.md)                |
+| Performance  | Local comparisons and measurements     | [Performance evidence](LOAD_TESTING_PERFORMANCE.md)    |
+
 ## Requirements
 
 - Node.js 22.13 or newer
@@ -52,3 +62,16 @@ project or its volumes.
 `npm run test:ci` writes coverage and Jest reports under `test-reports/`.
 Generated reports and build output are not source files and are excluded from
 linting.
+
+## Release commands
+
+```bash
+npm ci
+npm audit --audit-level=low
+npm run lint
+npm run typecheck
+npm run test:ci
+npm run test:auth-runtime
+npm run build
+docker compose -f compose.yaml config --quiet
+```

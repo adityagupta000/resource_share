@@ -1,12 +1,13 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { withAuth } from "@/lib/api-utils";
+import { withAccountRateLimit, withAuth } from "@/lib/api-utils";
 import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag, revalidatePath } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
 import { query, transaction } from "@/lib/database/client";
 import { getFileIdFromReference } from "@/lib/storage/assets";
 import { updateProfileSchema } from "@/lib/validation";
+import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 
 class UnattachableProfilePictureError extends Error {}
 
@@ -14,7 +15,9 @@ class UnattachableProfilePictureError extends Error {}
 const handlePATCH = withCSRFProtection(async (request: NextRequest) => {
   return withAuth(async (userId, req) => {
     try {
-      const parsed = updateProfileSchema.safeParse(await req.json());
+      const parsed = updateProfileSchema.safeParse(
+        await req.json().catch(() => null),
+      );
       if (!parsed.success) {
         return NextResponse.json(
           {
@@ -58,6 +61,11 @@ const handlePATCH = withCSRFProtection(async (request: NextRequest) => {
           { error: "No fields to update" },
           { status: 400 }
         );
+      }
+
+      const rateLimit = await withAccountRateLimit(userId, "profile-update", 30);
+      if (!rateLimit.success) {
+        return rateLimit.response!;
       }
 
       fields.push(`updated_at = NOW()`);
@@ -144,7 +152,6 @@ const handlePATCH = withCSRFProtection(async (request: NextRequest) => {
           { status: 404, headers: { "Cache-Control": "private, no-store" } },
         );
       }
-      console.error("[API] Profile update error:", error);
       if (
         typeof error === "object" &&
         error !== null &&
@@ -156,6 +163,11 @@ const handlePATCH = withCSRFProtection(async (request: NextRequest) => {
           { status: 409 },
         );
       }
+      logSafeError("profile.update.failed", error, {
+        operation: "update_profile",
+        stage: "database_write",
+        errorCategory: getSafeErrorCategory(error),
+      });
       return NextResponse.json(
         { error: "Failed to update profile" },
         { status: 500 }

@@ -6,8 +6,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromToken, getUserProfile } from "@/lib/auth/self-hosted";
 import { getSessionToken } from "@/lib/auth/middleware";
+import { randomUUID } from "node:crypto";
+import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 
 export async function GET(request: NextRequest) {
+  const requestId = randomUUID();
+
   try {
     // Get session token from cookie
     const token = getSessionToken(request);
@@ -59,7 +63,12 @@ export async function GET(request: NextRequest) {
       { status: 200 },
     );
   } catch (error) {
-    console.error("[Auth] Session validation failed:", error);
+    logSafeError("auth.session_validation.failed", error, {
+      requestId,
+      operation: "validate_session",
+      stage: "session_lookup",
+      errorCategory: getSafeErrorCategory(error),
+    });
 
     return NextResponse.json(
       { error: "Session validation failed" },

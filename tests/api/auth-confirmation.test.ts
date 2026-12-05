@@ -72,7 +72,10 @@ describe("/api/auth/confirm", () => {
       updated_at: new Date(),
       last_sign_in_at: null,
       raw_user_meta_data: { name: "Test Student" },
-    });
+      encrypted_password: "synthetic-password-hash",
+      confirmation_token: "synthetic-confirmation-digest",
+      recovery_token: "synthetic-recovery-digest",
+    } as never);
     queryMock.mockResolvedValueOnce({
       command: "SELECT",
       rowCount: 1,
@@ -117,6 +120,11 @@ describe("/api/auth/confirm", () => {
       "synthetic-session",
     );
     expect(response.headers.get("x-test-session")).toBe("synthetic-session");
+    const body = await response.text();
+    expect(body).not.toContain("synthetic-password-hash");
+    expect(body).not.toContain("synthetic-confirmation-digest");
+    expect(body).not.toContain("synthetic-recovery-digest");
+    expect(body).not.toContain("synthetic-session");
   });
 
   it("returns expired or reused browser links to the confirmation page", async () => {
@@ -146,7 +154,9 @@ describe("/api/auth/confirm", () => {
       updated_at: new Date(),
       last_sign_in_at: null,
       raw_user_meta_data: { name: "Test Student" },
-    });
+      encrypted_password: "synthetic-password-hash",
+      recovery_token: "synthetic-recovery-digest",
+    } as never);
     queryMock.mockResolvedValueOnce({
       command: "SELECT",
       rowCount: 1,
@@ -171,5 +181,31 @@ describe("/api/auth/confirm", () => {
       "https://demo.example.test/auth/sign-up-success?confirmed=1",
     );
     expect(setSessionCookieMock).not.toHaveBeenCalled();
+  });
+
+  it("does not log submitted confirmation tokens or provider error details", async () => {
+    const marker = "synthetic-confirmation-token-marker";
+    confirmEmailMock.mockRejectedValueOnce(
+      new Error(`confirmation lookup failed for token ${marker}`),
+    );
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const response = await POST(
+        request(
+          "POST",
+          `https://demo.example.test/api/auth/confirm?token=${marker}`,
+          "text/html",
+        ),
+      );
+
+      expect(response.status).toBe(303);
+      const output = JSON.stringify(errorSpy.mock.calls);
+      expect(output).toContain("auth.email_confirmation.failed");
+      expect(output).not.toContain(marker);
+      expect(output).not.toContain("confirmation lookup failed");
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

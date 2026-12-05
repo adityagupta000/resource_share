@@ -3,6 +3,8 @@
  * Centralizes error reporting to external services (Sentry, etc.)
  */
 
+import { getSafeErrorCategory } from "@/lib/logger";
+
 interface ErrorReportingOptions {
   userId?: string;
   context?: Record<string, any>;
@@ -18,16 +20,21 @@ async function reportError(
   error: Error | string,
   options: ErrorReportingOptions = {},
 ) {
-  const message = typeof error === "string" ? error : error.message;
-  const stack = error instanceof Error ? error.stack : undefined;
+  const errorCategory = getSafeErrorCategory(error);
+  const component =
+    typeof options.context?.component === "string" &&
+    /^[A-Za-z][A-Za-z0-9_.-]{0,80}$/.test(options.context.component)
+      ? options.context.component
+      : undefined;
+  const report = {
+    errorCategory,
+    ...(component ? { component } : {}),
+    timestamp: new Date().toISOString(),
+  };
 
   // Log to console in development
   if (process.env.NODE_ENV === "development") {
-    console.error("Error Report:", {
-      message,
-      stack,
-      ...options,
-    });
+    console.error("Error Report:", report);
   }
   // Send to error reporting service (Sentry, LogRocket, etc.)
   // This is where you'd integrate with your error tracking service
@@ -35,13 +42,7 @@ async function reportError(
     const response = await fetch("/api/debug/error-report", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message,
-        stack,
-        url: typeof window !== "undefined" ? window.location.href : undefined,
-        timestamp: new Date().toISOString(),
-        ...options,
-      }),
+      body: JSON.stringify(report),
     }).catch(() => {
       // Silently fail if the endpoint doesn't exist
       return null;
@@ -50,9 +51,9 @@ async function reportError(
     if (response && !response.ok) {
       console.warn("Failed to report error to service");
     }
-  } catch (err) {
+  } catch {
     // Ignore errors in error reporting to avoid infinite loops
-    console.warn("Error reporting failed:", err);
+    console.warn("Error reporting failed");
   }
 }
 

@@ -8,19 +8,29 @@ import {
   signUp,
   SignupConflictError,
 } from "@/lib/auth/self-hosted";
+import { emailAddressSchema } from "@/lib/auth/email-normalization";
 import {
   sendConfirmationEmail,
   validateConfirmationEmailConfiguration,
 } from "@/lib/email/service";
 import { z } from "zod";
-import { withRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import {
+  getTrustedClientIp,
+  withRateLimit,
+  RATE_LIMITS,
+} from "@/lib/security/rate-limit";
 import { SecurityEventType, SecuritySeverity, logSecurityEvent } from "@/lib/security/audit-log";
-import { sanitizeEmail, sanitizeUserInput } from "@/lib/security/sanitize";
 import { validatePasswordStrength } from "@/lib/auth/password-validation";
+import { randomUUID } from "node:crypto";
+import {
+  getSafeErrorCategory,
+  logSafeError,
+  logger,
+} from "@/lib/logger";
 
 // Signup validation schema
 const signupSchema = z.object({
-  email: z.string().email("Invalid email address"),
+  email: emailAddressSchema,
   password: z
     .string()
     .min(8, "Password must be at least 8 characters")
@@ -35,6 +45,9 @@ const signupSchema = z.object({
 });
 
 async function handleSignUp(request: NextRequest) {
+  const requestId = randomUUID();
+  let stage = "request_validation";
+
   try {
     const requireConfirmation =
       process.env.EMAIL_CONFIRMATION_REQUIRED !== "false";
@@ -65,26 +78,21 @@ async function handleSignUp(request: NextRequest) {
       );
     }
 
-    // Sanitize inputs to prevent XSS
-    const email = sanitizeEmail(validationResult.data.email);
-    const name = sanitizeUserInput(validationResult.data.name);
-    const roll_number = validationResult.data.roll_number
-      ? sanitizeUserInput(validationResult.data.roll_number)
-      : undefined;
-    const branch = validationResult.data.branch
-      ? sanitizeUserInput(validationResult.data.branch)
-      : undefined;
-    const { password, semester } = validationResult.data;
-
-    console.log("[Auth] Attempting signup for:", email);
+    const {
+      email,
+      password,
+      name,
+      roll_number,
+      branch,
+      semester,
+    } = validationResult.data;
 
     // Get IP address and user agent for security audit
-    const ipAddress = request.headers.get('x-forwarded-for')
-      || request.headers.get('x-real-ip')
-      || undefined;
+    const ipAddress = getTrustedClientIp(request);
     const userAgent = request.headers.get('user-agent') || undefined;
 
     // Create user with email confirmation token
+    stage = "account_creation";
     const { user, confirmation_token } = await signUp(email, password, {
       name,
       roll_number,
@@ -92,7 +100,7 @@ async function handleSignUp(request: NextRequest) {
       semester,
     });
 
-    console.log("[Auth] User created:", user.id);
+    stage = "signup_audit";
 
     // Security audit log - signup success
     await logSecurityEvent({
@@ -101,15 +109,27 @@ async function handleSignUp(request: NextRequest) {
       userId: user.id,
       ipAddress,
       userAgent,
-      message: `New user registered: ${email}`,
+      message: `New user registered: ${user.email}`,
     });
 
     if (requireConfirmation) {
+      stage = "confirmation_email";
       try {
-        await sendConfirmationEmail(email, name, confirmation_token);
-        console.log("[Auth] Confirmation email sent to:", email);
+        await sendConfirmationEmail(user.email, name, confirmation_token);
+        logger.info("auth.signup.confirmation_email_sent", {
+          requestId,
+          operation: "signup",
+          stage,
+          count: 1,
+        });
       } catch (emailError) {
-        console.error("[Auth] Failed to send confirmation email:", emailError);
+        logSafeError("auth.signup.confirmation_email_failed", emailError, {
+          requestId,
+          operation: "signup",
+          stage,
+          errorCategory: getSafeErrorCategory(emailError),
+          count: 1,
+        });
         return NextResponse.json(
           {
             error: "Account created, but confirmation email could not be sent",
@@ -119,6 +139,12 @@ async function handleSignUp(request: NextRequest) {
         );
       }
     }
+
+    logger.info("auth.signup.completed", {
+      requestId,
+      operation: "signup",
+      stage: "complete",
+    });
 
     // Return success (user must confirm email before signing in)
     return NextResponse.json(
@@ -136,22 +162,25 @@ async function handleSignUp(request: NextRequest) {
       { status: 201 },
     );
   } catch (error) {
-    console.error("[Auth] Signup failed:", error);
+    logSafeError("auth.signup.failed", error, {
+      requestId,
+      operation: "signup",
+      stage,
+      errorCategory: getSafeErrorCategory(error),
+    });
 
     // Get IP for audit log
-    const ipAddress = request.headers.get('x-forwarded-for')
-      || request.headers.get('x-real-ip')
-      || undefined;
+    const ipAddress = getTrustedClientIp(request);
 
     // Security audit log - signup failed
-    const errorMessage = error instanceof Error ? error.message : "An unexpected error occurred";
+    const errorCategory = getSafeErrorCategory(error);
 
     await logSecurityEvent({
       eventType: SecurityEventType.SIGNUP,
       severity: SecuritySeverity.MEDIUM,
       ipAddress,
-      metadata: { error: errorMessage },
-      message: `Signup failed: ${errorMessage}`,
+      metadata: { errorCategory },
+      message: "Signup failed",
     });
 
     // Check for duplicate email

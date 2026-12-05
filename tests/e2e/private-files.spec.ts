@@ -788,7 +788,7 @@ test.describe("authenticated private-file delivery with disposable PostgreSQL", 
           async () => {
             try {
               return (
-                await memberContext.request.get(`${appBaseURL}/api/health`, {
+                await memberContext.request.get(`${appBaseURL}/api/health/ready`, {
                   timeout: 5000,
                 })
               ).status();

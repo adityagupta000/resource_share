@@ -31,7 +31,7 @@ export interface ArchivedItem {
 
 interface ArchivedItemsProps {
   items: ArchivedItem[];
-  showSensitiveDetails: boolean;
+  showSensitiveDetails?: boolean;
 }
 
 const REASON_LABELS: Record<string, string> = {
@@ -48,7 +48,7 @@ const STATUS_COLORS: Record<string, string> = {
 
 export function ArchivedItems({
   items,
-  showSensitiveDetails,
+  showSensitiveDetails = false,
 }: ArchivedItemsProps) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");

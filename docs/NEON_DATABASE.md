@@ -27,20 +27,31 @@ Set these variables:
 - `DB_CRON_USER=campusconnect_cron_login` and `DB_CRON_PASSWORD`: cleanup
   login created by the migration.
 - `DB_BACKUP_USER=campusconnect_backup_login` and `DB_BACKUP_PASSWORD`:
-  read-only backup login created by the migration. It has `SELECT` access to
-  `auth.account_access` so suspension state is included in backups; it cannot
-  modify that table or execute administrator actions.
-- `DB_ADMIN_ACTIONS_PASSWORD`: password for the dedicated administrator-action
-  login created by the account-actions migration. Keep this secret identical in
-  the operator environment and the Render web service. The login name is fixed
-  as `campusconnect_admin_actions_login`.
+  read-only backup login created by the migration.
+- `DB_ADMIN_ACTIONS_USER=campusconnect_admin_actions_login` and
+  `DB_ADMIN_ACTIONS_PASSWORD`: dedicated web-process credential that can execute
+  only the audited administrator-action function. It has no direct table
+  privileges; the shared app login cannot execute the function or write role
+  and suspension state.
+  The backup login has `SELECT` access to `auth.account_access` so suspension
+  state is included in backups; it cannot modify that table or execute
+  administrator actions. The admin-actions login name is fixed as
+  `campusconnect_admin_actions_login`.
 - `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and optionally `ADMIN_NAME`: credentials for
   the one-shot first-admin provisioner. Do not reuse the Neon owner password.
 
 The pooled URL must not contain credentials: this prevents the Neon owner
-password from entering the web process. The web app connects through that pool
-endpoint using only the restricted application login. Migrations and operator
-scripts use the direct endpoint and provide the role credentials separately.
+password from entering the web process. The shared app pool uses only the
+restricted application login; administrator actions use the separate
+function-only login. Migrations and operator scripts use the direct endpoint
+and provide role credentials separately.
+These are shared service identities, not per-student database identities.
+`auth.uid()` remains a NULL-returning compatibility stub, and per-student
+authorization must be enforced by server-side queries using the validated
+session user ID. RLS policies for the app role are permissive and do not provide
+student-to-student row isolation. See
+[Security](SECURITY.md#postgresql-roles-rls-and-student-data-boundaries) for
+the exact boundary and representative ownership tests.
 The operator command also checks that the direct and pooled hostnames belong to
 the same Neon endpoint and branch before it connects.
 Node `pg` verifies certificates with `rejectUnauthorized: true`; the
@@ -51,11 +62,14 @@ hostname-verified TLS.
 
 For the local web login/session check, use a separate ignored
 `.env.neon-app.local` containing only `NODE_ENV`, `PORT`, `APP_URL`,
-`DATABASE_URL`, `DB_APP_USER`, `DB_APP_PASSWORD`, `JWT_SECRET`, `JWT_EXPIRY`,
+`DATABASE_URL`, `DB_APP_USER`, `DB_APP_PASSWORD`,
+`DB_ADMIN_ACTIONS_USER`, `DB_ADMIN_ACTIONS_PASSWORD`, `JWT_SECRET`, `JWT_EXPIRY`,
 `SESSION_COOKIE_SECURE`, `SESSION_COOKIE_SAMESITE`, and
 `EMAIL_CONFIRMATION_REQUIRED`. Copy only the credential-free pooled endpoint
-and app-role password into this runtime file; never load `.env.neon.local`
-into the web process. The local test uses HTTP loopback and therefore a
+and role-specific passwords into this runtime file; never load
+`DB_OWNER_PASSWORD` or the whole `.env.neon.local` into the web process. The
+admin-actions credential is required only for the audited role/suspension
+actions and remains restricted to its database function. The local test uses HTTP loopback and therefore a
 test-only `SESSION_COOKIE_SECURE=false`; it is not a hosted cookie setting.
 
 ## Commands
@@ -87,7 +101,9 @@ Run one operation at a time from the repository root, with Docker available:
    cleanup operation, and a direct schema-only dump using the read-only backup
    role. It also verifies read-only access to suspension state, denial of
    administrator actions, and the `auth.uid()` stub. The stub returns `NULL`;
-   it does not identify a web user.
+   it does not identify a web user. The cron login has `auth` schema usage only
+   to call its granted session-cleanup function; it has no direct auth-table
+   access.
    Server-side application queries must continue to apply their own verified
    user-ID filters. The current database role policies intentionally grant the
    app role broad table access, so they are not a replacement for application

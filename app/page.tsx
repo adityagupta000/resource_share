@@ -159,7 +159,7 @@ export default function HomePage() {
                   </div>
                   <h3 className="mb-2 text-lg font-bold uppercase tracking-wide">Campus Community</h3>
                   <p className="text-sm font-mono text-muted-foreground">
-                    Connect with peers, rate resources, and build your reputation by contributing to the community.
+                    Connect with peers, rate resources, and share knowledge across the campus community.
                   </p>
                 </CardContent>
               </Card>

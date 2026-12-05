@@ -14,6 +14,11 @@ on:
         description: Safe scheduler correlation ID
         type: string
         required: false
+      confirm_full_scope:
+        description: For direct manual runs only, confirm cleanup of all currently eligible production records and files (not a named-pair test)
+        type: boolean
+        required: false
+        default: false
   schedule:
     - cron: "47 3 * * *"
 
@@ -31,11 +36,16 @@ jobs:
       ${{
         (github.event_name == 'schedule' &&
           vars.ENABLE_HOSTED_SCHEDULES == 'true' &&
+          vars.ENABLE_HOSTED_CLEANUP == 'true' &&
           vars.HOSTED_SCHEDULER_MODE != 'external') ||
         (github.event_name == 'workflow_dispatch' &&
-          (github.event.inputs.external_scheduler != 'true' ||
-            (vars.ENABLE_HOSTED_SCHEDULES == 'true' &&
-              vars.HOSTED_SCHEDULER_MODE == 'external')))
+          ((github.event.inputs.external_scheduler == 'true' &&
+            vars.ENABLE_HOSTED_SCHEDULES == 'true' &&
+            vars.ENABLE_HOSTED_CLEANUP == 'true' &&
+            vars.HOSTED_SCHEDULER_MODE == 'external') ||
+           (github.event.inputs.external_scheduler != 'true' &&
+            vars.ENABLE_HOSTED_CLEANUP == 'true' &&
+            github.event.inputs.confirm_full_scope == 'true')))
       }}
     runs-on: ubuntu-latest
     steps:
@@ -102,10 +112,10 @@ jobs:
         if: failure()
         run: |
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          echo "::error title=Hosted cleanup failed::run_id=$GITHUB_RUN_ID. Inspect the failed step and retry with workflow_dispatch."
+          echo "::error title=Hosted cleanup failed::run_id=$GITHUB_RUN_ID. Inspect the failed step and re-authorize the full eligible scope before a manual retry."
           {
             echo "### Hosted cleanup failure"
             echo "- Run: $run_url"
-            echo "- Retry: Actions → Hosted cleanup → Run workflow"
+            echo "- Retry only after reviewing scope and explicitly confirming a full-scope manual run."
             echo "- Database credentials and object details are not included here."
           } >> "$GITHUB_STEP_SUMMARY"

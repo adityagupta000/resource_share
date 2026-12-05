@@ -5,6 +5,8 @@
  */
 
 import { z } from "zod";
+import { emailAddressSchema } from "@/lib/auth/email-normalization";
+import { PRIVATE_FILE_REFERENCE_PATTERN } from "@/lib/private-file-reference";
 
 // ============================================
 // REUSABLE SCHEMAS
@@ -12,11 +14,7 @@ import { z } from "zod";
 
 const uuidSchema = z.string().uuid("Invalid ID format");
 
-const emailSchema = z
-  .string()
-  .email("Invalid email address")
-  .toLowerCase()
-  .trim();
+const emailSchema = emailAddressSchema;
 
 const semesterSchema = z
   .number()
@@ -37,9 +35,13 @@ const branchSchema = z.enum([
 
 const privateFileReferenceSchema = z
   .string()
+  .regex(PRIVATE_FILE_REFERENCE_PATTERN, "Invalid private file reference");
+
+const legacyLostItemImageReferenceSchema = z
+  .string()
   .regex(
-    /^\/api\/files\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
-    "Invalid private file reference",
+    /^\/uploads\/lost-items\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[^/\\?#]+$/i,
+    "Invalid legacy lost-item image reference",
   );
 
 // ============================================
@@ -65,7 +67,16 @@ export const createResourceSchema = z.object({
 
 export const updateResourceSchema = createResourceSchema
   .partial()
-  .omit({ file_url: true });
+  .omit({ file_url: true })
+  .extend({
+    description: z.string().max(1000, "Description too long").nullable().optional(),
+    tags: z.array(z.string().max(50)).max(10, "Too many tags").nullable().optional(),
+    verified: z.boolean().optional(),
+  })
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "At least one resource field must be provided",
+  });
 
 // ============================================
 // ASSIGNMENT SCHEMAS
@@ -119,6 +130,37 @@ export const updateFeedbackSchema = z.object({
   admin_notes: z.string().max(1000).optional(),
 });
 
+export const resolveFeedbackSchema = z.object({
+  status: z.literal("resolved"),
+}).strict();
+
+export const updateUserRoleSchema = z.object({
+  role: z.enum(["student", "moderator", "admin"]),
+}).strict();
+
+const adminActionReasonSchema = z
+  .string()
+  .trim()
+  .min(1, "A reason is required")
+  .max(500, "Reason must be 500 characters or fewer");
+
+export const adminUserActionSchema = z
+  .union([
+    z.object({
+      role: z.enum(["student", "moderator", "admin"]),
+      reason: adminActionReasonSchema,
+    }).strict(),
+    z.object({
+      action: z.enum(["suspend", "restore"]),
+      reason: adminActionReasonSchema,
+    }).strict(),
+  ])
+  .transform((value) =>
+    "role" in value
+      ? { action: "change_role" as const, role: value.role, reason: value.reason }
+      : value,
+  );
+
 // ============================================
 // LOST ITEM SCHEMAS
 // ============================================
@@ -145,7 +187,17 @@ export const createLostItemSchema = z.object({
 
 export const updateLostItemSchema = createLostItemSchema
   .partial()
-  .omit({ item_image_url: true });
+  .extend({
+    item_image_url: z
+      .union([privateFileReferenceSchema, legacyLostItemImageReferenceSchema])
+      .nullable()
+      .optional(),
+    status: z.enum(["lost", "found", "claimed"]).optional(),
+  })
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "At least one lost-item field must be provided",
+  });
 
 // ============================================
 // CLAIM SCHEMAS
@@ -160,10 +212,6 @@ export const createClaimSchema = z.object({
     .max(1000, "Description too long"),
 }).strict();
 
-export const updateClaimSchema = z.object({
-  claim_status: z.enum(["pending", "approved", "rejected"]),
-});
-
 export const claimDecisionSchema = z.object({
   action: z.enum(["approve", "reject"]),
 }).strict();
@@ -171,11 +219,10 @@ export const claimDecisionSchema = z.object({
 export const createLostItemMessageSchema = z.object({
   itemId: uuidSchema,
   receiverId: uuidSchema,
-  messageText: z
-    .string()
-    .trim()
-    .min(1, "Message cannot be empty")
-    .max(2000, "Message must be 2,000 characters or fewer"),
+  messageText: z.string().trim().min(1, "Message cannot be empty").max(
+    2000,
+    "Message must be 2,000 characters or fewer",
+  ),
 }).strict();
 
 // ============================================
@@ -202,28 +249,9 @@ export const updateProfileSchema = z.object({
   semester: semesterSchema.nullable().optional(),
   branch: branchSchema.nullable().optional(),
   profile_picture_asset_id: uuidSchema.optional(),
+}).strict().refine((data) => Object.keys(data).length > 0, {
+  message: "At least one profile field must be provided",
 });
-
-const adminActionReasonSchema = z
-  .string()
-  .trim()
-  .min(1, "A reason is required")
-  .max(500, "Reason cannot exceed 500 characters");
-
-export const adminUserActionSchema = z.union([
-  z
-    .object({
-      role: z.enum(["student", "moderator", "admin"]),
-      reason: adminActionReasonSchema,
-    })
-    .strict(),
-  z
-    .object({
-      action: z.enum(["suspend", "restore"]),
-      reason: adminActionReasonSchema,
-    })
-    .strict(),
-]);
 
 // ============================================
 // AUTH SCHEMAS

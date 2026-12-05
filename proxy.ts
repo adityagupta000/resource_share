@@ -1,18 +1,68 @@
 /**
- * Next.js Edge Middleware - Enterprise Grade Security
- * Runs on every request with authentication, CSRF tokens, and security headers
+ * Next.js Proxy: edge JWT precheck plus CSRF-cookie provisioning and headers.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { verifyJWTOnly } from '@/lib/auth/jwt-only';
 import { generateCSRFTokens } from '@/lib/security/csrf-tokens';
-import { setSecurityHeaders } from '@/lib/security/headers';
+import {
+  createContentSecurityPolicy,
+  setSecurityHeaders,
+} from '@/lib/security/headers';
 import { JwtConfigurationError } from '@/lib/auth/jwt-secret';
 
 const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || 'campusconnect_session';
 
+function continueWithSecurityHeaders(request: NextRequest, requestId: string) {
+  const nonce = randomBytes(18).toString('base64');
+  const contentSecurityPolicy = createContentSecurityPolicy(nonce);
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set('x-request-id', requestId);
+  requestHeaders.delete('x-telemetry-route');
+  if (request.method === 'GET' && request.nextUrl.pathname === '/admin') {
+    requestHeaders.set('x-telemetry-route', 'admin_dashboard');
+  } else if (request.method === 'GET' && request.nextUrl.pathname === '/resources') {
+    requestHeaders.set('x-telemetry-route', 'resource_search');
+  } else if (
+    request.method === 'GET' &&
+    /^\/resources\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      request.nextUrl.pathname,
+    )
+  ) {
+    requestHeaders.set('x-telemetry-route', 'resource_detail');
+  } else if (
+    request.method === 'POST' &&
+    /^\/api\/resources\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/view$/i.test(
+      request.nextUrl.pathname,
+    )
+  ) {
+    requestHeaders.set('x-telemetry-route', 'resource_detail_view');
+  }
+  requestHeaders.set('Content-Security-Policy', contentSecurityPolicy);
+  requestHeaders.set('x-nonce', nonce);
+
+  const response = NextResponse.next({
+    request: { headers: requestHeaders },
+  });
+  generateCSRFTokens(response, request);
+  setSecurityHeaders(response, contentSecurityPolicy);
+  response.headers.set('x-request-id', requestId);
+  return response;
+}
+
+function redirectToLogin(request: NextRequest) {
+  const loginUrl = new URL('/auth/login', request.url);
+  loginUrl.searchParams.set(
+    'redirectTo',
+    `${request.nextUrl.pathname}${request.nextUrl.search}`,
+  );
+  return NextResponse.redirect(loginUrl);
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const requestId = randomUUID();
   const isUploadUrl =
     pathname === '/uploads' ||
     pathname.startsWith('/uploads/') ||
@@ -22,7 +72,8 @@ export async function proxy(request: NextRequest) {
     return NextResponse.json({ error: 'Legacy public uploads are unavailable' }, { status: 404 });
   }
 
-  // Public routes that don't require authentication
+  // Paths that bypass the proxy JWT precheck. Handlers still enforce their
+  // own authentication or link-token requirements where applicable.
   const publicRoutes = [
     '/auth/login',
     '/auth/sign-up',
@@ -50,25 +101,17 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Allow public routes
+  // Continue allowlisted paths without an edge JWT precheck.
   const isPublicRoute =
     pathname === '/' ||
     publicRoutes.some((route) =>
       pathname === route || pathname.startsWith(`${route}/`),
     );
   if (isPublicRoute) {
-    const response = NextResponse.next();
-
-    // Generate CSRF tokens for public routes too (needed for signup/login forms)
-    generateCSRFTokens(response, request);
-
-    // Apply security headers
-    setSecurityHeaders(response);
-
-    return response;
+    return continueWithSecurityHeaders(request, requestId);
   }
 
-  // Check authentication for protected routes
+  // Run an edge JWT precheck for paths not on the proxy allowlist.
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
 
   if (!token) {
@@ -78,7 +121,7 @@ export async function proxy(request: NextRequest) {
         { status: 401, headers: { 'Cache-Control': 'private, no-store' } },
       );
     }
-    return NextResponse.redirect(new URL('/auth/login', request.url));
+    return redirectToLogin(request);
   }
 
   // Verify JWT (edge-compatible, no database query)
@@ -96,7 +139,8 @@ export async function proxy(request: NextRequest) {
         },
         { status: 503, headers: { 'x-request-id': requestId } },
       );
-      setSecurityHeaders(response);
+      const nonce = randomBytes(18).toString('base64');
+      setSecurityHeaders(response, createContentSecurityPolicy(nonce));
       return response;
     }
     throw error;
@@ -110,25 +154,15 @@ export async function proxy(request: NextRequest) {
       );
     }
     // Invalid token - redirect to login
-    const response = NextResponse.redirect(new URL('/auth/login', request.url));
+    const response = redirectToLogin(request);
     response.cookies.delete(SESSION_COOKIE_NAME);
     return response;
   }
 
-  // User is authenticated - continue with security enhancements
-  const response = NextResponse.next();
-
-  // Generate/refresh CSRF tokens
-  generateCSRFTokens(response, request);
-
-  // Apply security headers
-  setSecurityHeaders(response);
-
-  // Note: Full session validation (including database check) happens in API routes
-  return response;
+  return continueWithSecurityHeaders(request, requestId);
 }
 
-// Configure which routes use this middleware
+// Configure which paths are matched by the proxy.
 export const config = {
   matcher: [
     /*

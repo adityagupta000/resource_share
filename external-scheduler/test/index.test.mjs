@@ -31,6 +31,7 @@ function response(payload, status = 200, headers = {}) {
 function createHarness({
   mode = "external",
   gate = "true",
+  cleanupGate = "false",
   schedulerMode = "external",
   existingRun = false,
   reportRun = false,
@@ -56,6 +57,9 @@ function createHarness({
     if (parsedUrl.pathname === `/repos/${repo}/actions/variables/HOSTED_SCHEDULER_MODE`) {
       return response({ value: schedulerMode });
     }
+    if (parsedUrl.pathname === `/repos/${repo}/actions/variables/ENABLE_HOSTED_CLEANUP`) {
+      return response({ value: cleanupGate });
+    }
 
     const runsMatch = parsedUrl.pathname.match(
       new RegExp(`^/repos/${repo}/actions/workflows/([^/]+)/runs$`),
@@ -67,7 +71,12 @@ function createHarness({
       const shouldReport =
         (existingRun && count === 0) || (reportRun && count > 0);
       const kind = workflowFile.replace(/^hosted-(.*)\.yml$/, "$1");
-      const name = kind === "scheduler-probe" ? "probe" : kind;
+      const name =
+        kind === "scheduler-probe"
+          ? "probe"
+          : kind === "backup-freshness"
+            ? "freshness"
+            : kind;
       return response({
         workflow_runs: shouldReport
           ? [
@@ -252,11 +261,11 @@ test("external dispatches carry a correlation ID and freshness never simulates o
   );
 });
 
-test("external backup dispatch is gated, targets main, and confirms the matching run", async () => {
+test("external freshness dispatch is gated, targets main, and confirms the matching run", async () => {
   const harness = createHarness({ reportRun: true });
   let tokenCalls = 0;
   const result = await runScheduledEvent(
-    scheduledController("17 2 * * *"),
+    scheduledController("*/15 * * * *"),
     harness.env,
     {
       fetch: harness.fetch,
@@ -289,6 +298,7 @@ test("external backup dispatch is gated, targets main, and confirms the matching
     inputs: {
       external_scheduler: "true",
       scheduler_request_id: result.requestId,
+      simulate_overdue: "false",
     },
   });
   assert.ok(
@@ -306,7 +316,7 @@ test("external backup dispatch is gated, targets main, and confirms the matching
 test("external scheduler does not dispatch when the schedule gate is disabled", async () => {
   const harness = createHarness({ gate: "false" });
   const result = await runScheduledEvent(
-    scheduledController("17 2 * * *"),
+    scheduledController("47 3 * * *"),
     harness.env,
     { fetch: harness.fetch, getToken: async () => "test-token" },
   );
@@ -324,7 +334,7 @@ test("external scheduler does not dispatch when the schedule gate is disabled", 
 test("external scheduler remains inactive until the repository cutover variable is set", async () => {
   const harness = createHarness({ schedulerMode: "native" });
   const result = await runScheduledEvent(
-    scheduledController("17 2 * * *"),
+    scheduledController("47 3 * * *"),
     harness.env,
     { fetch: harness.fetch, getToken: async () => "test-token" },
   );
@@ -339,10 +349,58 @@ test("external scheduler remains inactive until the repository cutover variable 
   );
 });
 
+test("external cleanup remains gated until its separate cleanup variable is enabled", async () => {
+  const harness = createHarness({ cleanupGate: "false" });
+  const result = await runScheduledEvent(
+    scheduledController("47 3 * * *"),
+    harness.env,
+    { fetch: harness.fetch, getToken: async () => "test-token" },
+  );
+
+  assert.deepEqual(result, {
+    status: "skipped",
+    reason: "cleanup_gate_disabled",
+  });
+  assert.ok(
+    harness.calls.some((call) =>
+      call.url.pathname.endsWith("/actions/variables/ENABLE_HOSTED_CLEANUP"),
+    ),
+  );
+  assert.equal(
+    harness.calls.some((call) => call.options.method === "POST"),
+    false,
+  );
+});
+
+test("external cleanup dispatches only after both schedule and cleanup gates are enabled", async () => {
+  const harness = createHarness({
+    cleanupGate: "true",
+    reportRun: true,
+  });
+  const result = await runScheduledEvent(
+    scheduledController("47 3 * * *"),
+    harness.env,
+    {
+      fetch: harness.fetch,
+      getToken: async () => "test-token",
+      sleep: async () => {},
+      maxPollAttempts: 2,
+    },
+  );
+
+  assert.equal(result.status, "confirmed");
+  assert.equal(result.runId, 7001);
+  assert.ok(
+    harness.calls.some((call) =>
+      call.url.pathname.endsWith("/actions/variables/ENABLE_HOSTED_CLEANUP"),
+    ),
+  );
+});
+
 test("a retry recognizes an already-dispatched run instead of dispatching again", async () => {
   const harness = createHarness({ existingRun: true });
   const result = await runScheduledEvent(
-    scheduledController("17 2 * * *"),
+    scheduledController("*/15 * * * *"),
     harness.env,
     { fetch: harness.fetch, getToken: async () => "test-token" },
   );
@@ -358,7 +416,7 @@ test("a retry recognizes an already-dispatched run instead of dispatching again"
 test("a dispatched run missing from GitHub is reported as missed", async () => {
   const harness = createHarness();
   const result = await runScheduledEvent(
-    scheduledController("17 2 * * *"),
+    scheduledController("*/15 * * * *"),
     harness.env,
     {
       fetch: harness.fetch,
@@ -420,12 +478,18 @@ test("workflow gates and production protections remain explicit", async () => {
     "utf8",
   );
 
-  for (const workflow of [backup, cleanup, freshness]) {
+  for (const workflow of [cleanup, freshness]) {
     assert.match(workflow, /vars\.ENABLE_HOSTED_SCHEDULES == 'true'/);
     assert.match(workflow, /vars\.HOSTED_SCHEDULER_MODE == 'external'/);
     assert.match(workflow, /github\.event\.inputs\.external_scheduler != 'true'/);
     assert.match(workflow, /Verify the default branch/);
   }
+  assert.match(backup, /workflow_dispatch:/);
+  assert.doesNotMatch(backup, /schedule:/);
+  assert.doesNotMatch(backup, /external_scheduler/);
+  assert.equal(resolvePlan("17 2 * * *", "external"), null);
+  assert.equal(resolvePlan("47 3 * * *", "external").kind, "cleanup");
+  assert.equal(resolvePlan("*/15 * * * *", "external").kind, "freshness");
   for (const workflow of [backup, cleanup]) {
     assert.match(
       workflow,
@@ -442,6 +506,7 @@ test("workflow gates and production protections remain explicit", async () => {
   assert.match(backup, /Verify the production storage target/);
   assert.match(backup, /PROTECTED_BACKUP_FILE\.sha256/);
   assert.match(cleanup, /ENABLE_AUDIT_LOG_CLEANUP: "false"/);
+  assert.match(cleanup, /vars\.ENABLE_HOSTED_CLEANUP == 'true'/);
   assert.match(cleanup, /Verify the production storage target/);
   assert.match(freshness, /simulate_overdue:[\s\S]*?default: false/);
   assert.match(probe, /permissions: \{\}/);

@@ -18,6 +18,7 @@ services:
       DB_CRON_PASSWORD: ${DB_CRON_PASSWORD:?Set DB_CRON_PASSWORD in .env.neon.local}
       DB_BACKUP_USER: ${DB_BACKUP_USER:-campusconnect_backup_login}
       DB_BACKUP_PASSWORD: ${DB_BACKUP_PASSWORD:?Set DB_BACKUP_PASSWORD in .env.neon.local}
+      DB_ADMIN_ACTIONS_USER: ${DB_ADMIN_ACTIONS_USER:-campusconnect_admin_actions_login}
       DB_ADMIN_ACTIONS_PASSWORD: ${DB_ADMIN_ACTIONS_PASSWORD:?Set DB_ADMIN_ACTIONS_PASSWORD in .env.neon.local}
       PGSSLROOTCERT: /etc/ssl/certs/ca-certificates.crt
     volumes:

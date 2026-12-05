@@ -8,7 +8,7 @@ import {
 } from "@/lib/auth/middleware";
 import { type NextRequest, NextResponse } from "next/server";
 import { apiLimiter } from "@/lib/rate-limit";
-import { logger } from "@/lib/logger";
+import { getSafeErrorCategory, logger, logSafeError } from "@/lib/logger";
 
 /**
  * Authentication wrapper with logging
@@ -18,20 +18,22 @@ export async function withAuth<T>(
   request: NextRequest
 ): Promise<NextResponse> {
   const startTime = Date.now();
+  const requestId = crypto.randomUUID();
 
   try {
     const user = await requireAuth(request);
     const result = await handler(user.id, request);
     const duration = Date.now() - startTime;
     logger.performanceMetric("api_request_duration", duration, "ms", {
-      userId: user.id,
+      requestId,
     });
     return serializeProtectedResult(result);
   } catch (error: unknown) {
     const duration = Date.now() - startTime;
-    logger.error("API handler error", error instanceof Error ? error : new Error(String(error)), {
-      errorType: error instanceof Error ? error.name : "Error",
+    logSafeError("api.handler.failed", error, {
+      errorCategory: getSafeErrorCategory(error),
       duration,
+      requestId,
     });
     return mapAuthError(error);
   }
@@ -109,14 +111,10 @@ export async function withRateLimit(
   const result = await apiLimiter.check(identifier, limit);
 
   if (!result.success) {
-    const ip = request.headers.get("x-forwarded-for") || "unknown";
-
     // Log rate limit violation
     logger.securityEvent("Rate limit exceeded", {
-      identifier,
-      ip,
+      operation: "generic_api",
       limit,
-      path: request.nextUrl.pathname,
     });
 
     return {
@@ -128,7 +126,7 @@ export async function withRateLimit(
           headers: {
             "X-RateLimit-Limit": limit.toString(),
             "X-RateLimit-Remaining": "0",
-            "Retry-After": "60",
+            "Retry-After": (result.retryAfter ?? 60).toString(),
           },
         }
       ),
@@ -148,32 +146,8 @@ export async function withAuthenticatedRateLimit(
 ): Promise<{ success: boolean; response?: NextResponse; userId?: string }> {
   try {
     const user = await requireAuth(request);
-    const result = await apiLimiter.check(
-      `operation:${operation}:user:${user.id}`,
-      limit,
-    );
-    if (!result.success) {
-      logger.securityEvent("Rate limit exceeded", {
-        identifier: `${operation}:${user.id}`,
-        limit,
-        path: request.nextUrl.pathname,
-      });
-      return {
-        success: false,
-        response: NextResponse.json(
-          { error: "Too many requests. Please try again later." },
-          {
-            status: 429,
-            headers: {
-              "X-RateLimit-Limit": limit.toString(),
-              "X-RateLimit-Remaining": "0",
-              "Retry-After": "60",
-            },
-          },
-        ),
-      };
-    }
-    return { success: true, userId: user.id };
+    const result = await withAccountRateLimit(user.id, operation, limit);
+    return { ...result, userId: result.success ? user.id : undefined };
   } catch (error) {
     return {
       success: false,
@@ -182,6 +156,10 @@ export async function withAuthenticatedRateLimit(
   }
 }
 
+/**
+ * Apply the shared account/operation quota after a route has already
+ * authenticated the caller through withAuth.
+ */
 export async function withAccountRateLimit(
   userId: string,
   operation: string,
@@ -208,7 +186,7 @@ export async function withAccountRateLimit(
         headers: {
           "X-RateLimit-Limit": limit.toString(),
           "X-RateLimit-Remaining": "0",
-          "Retry-After": "60",
+          "Retry-After": (result.retryAfter ?? 60).toString(),
         },
       },
     ),
@@ -222,20 +200,24 @@ export async function withAdminAuth<T>(
   request: NextRequest
 ): Promise<NextResponse> {
   const startTime = Date.now();
+  const requestId = crypto.randomUUID();
   try {
     const user = await requireRole(request, ["admin", "moderator"]);
     const result = await handler(user.id, request);
     const duration = Date.now() - startTime;
     logger.info("Admin action completed", {
-      userId: user.id,
+      requestId,
+      operation: "admin_request",
       role: user.role,
       duration,
     });
     return serializeProtectedResult(result);
   } catch (error: unknown) {
     const duration = Date.now() - startTime;
-    logger.error("Admin API handler error", error instanceof Error ? error : new Error(String(error)), {
-      errorType: error instanceof Error ? error.name : "Error",
+    logSafeError("admin.api_handler.failed", error, {
+      requestId,
+      operation: "admin_request",
+      errorCategory: getSafeErrorCategory(error),
       duration,
     });
     return mapAuthError(error);
