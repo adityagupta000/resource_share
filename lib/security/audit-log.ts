@@ -1,14 +1,17 @@
 /**
- * Security Audit Logging - Enterprise Grade
- * Logs all security-relevant events for forensics and compliance
+ * Persistence helpers for selected security audit events.
  */
 
 import { query } from '@/lib/database/client';
+import { getSafeErrorCategory, logSafeError, logger } from '@/lib/logger';
 
 export enum SecurityEventType {
   // Authentication events
   LOGIN_SUCCESS = 'login_success',
   LOGIN_FAILED = 'login_failed',
+  LOGIN_DATABASE_FAILURE = 'login_database_failure',
+  LOGIN_REQUEST_INVALID = 'login_request_invalid',
+  LOGIN_SERVICE_FAILURE = 'login_service_failure',
   LOGOUT = 'logout',
   SIGNUP = 'signup',
   EMAIL_CONFIRMED = 'email_confirmed',
@@ -57,18 +60,10 @@ interface SecurityEvent {
  */
 export async function logSecurityEvent(event: SecurityEvent): Promise<void> {
   try {
-    // Log to console for immediate visibility
-    const emoji = {
-      [SecuritySeverity.LOW]: 'ℹ️',
-      [SecuritySeverity.MEDIUM]: '⚠️',
-      [SecuritySeverity.HIGH]: '🚨',
-      [SecuritySeverity.CRITICAL]: '🔥',
-    }[event.severity];
-
-    console.log(`${emoji} [SECURITY] ${event.eventType}:`, {
-      userId: event.userId,
-      ip: event.ipAddress,
-      message: event.message,
+    logger.info('security.audit_event', {
+      operation: 'write_audit_event',
+      eventType: event.eventType,
+      severity: event.severity,
     });
 
     // Store in database for audit trail
@@ -86,12 +81,18 @@ export async function logSecurityEvent(event: SecurityEvent): Promise<void> {
         event.message || null,
       ]
     ).catch(err => {
-      // Don't fail the request if logging fails, but log the error
-      console.error('[SECURITY] Failed to log security event to database:', err);
+      logSafeError('security.audit_persistence_failed', err, {
+        operation: 'insert_audit_event',
+        eventType: event.eventType,
+        errorCategory: getSafeErrorCategory(err),
+      });
     });
   } catch (error) {
-    // Never throw - logging failures shouldn't break the application
-    console.error('[SECURITY] Failed to log security event:', error);
+    logSafeError('security.audit_write_failed', error, {
+      operation: 'write_audit_event',
+      eventType: event.eventType,
+      errorCategory: getSafeErrorCategory(error),
+    });
   }
 }
 
@@ -109,13 +110,52 @@ export const SecurityLog = {
       message: 'User logged in successfully',
     }),
 
-  loginFailed: (email: string, ipAddress?: string, reason?: string) =>
+  loginFailed: (email?: string, ipAddress?: string, reason?: string) =>
     logSecurityEvent({
       eventType: SecurityEventType.LOGIN_FAILED,
       severity: SecuritySeverity.MEDIUM,
       ipAddress,
-      metadata: { email, reason },
-      message: `Login failed for ${email}: ${reason || 'Invalid credentials'}`,
+      metadata: {
+        ...(email ? { email } : {}),
+        ...(reason ? { reason } : {}),
+      },
+      message: email
+        ? `Login failed for ${email}: ${reason || 'Invalid credentials'}`
+        : `Login failed: ${reason || 'Invalid credentials'}`,
+    }),
+
+  loginDatabaseFailure: (email?: string, ipAddress?: string) =>
+    logSecurityEvent({
+      eventType: SecurityEventType.LOGIN_DATABASE_FAILURE,
+      severity: SecuritySeverity.MEDIUM,
+      ipAddress,
+      metadata: email ? { email } : undefined,
+      message: 'Authentication database unavailable during login',
+    }),
+
+  loginRequestInvalid: (ipAddress?: string) =>
+    logSecurityEvent({
+      eventType: SecurityEventType.LOGIN_REQUEST_INVALID,
+      severity: SecuritySeverity.LOW,
+      ipAddress,
+      metadata: { reason: 'malformed_json' },
+      message: 'Login request body could not be parsed',
+    }),
+
+  loginServiceFailure: (
+    email?: string,
+    ipAddress?: string,
+    errorType?: string,
+  ) =>
+    logSecurityEvent({
+      eventType: SecurityEventType.LOGIN_SERVICE_FAILURE,
+      severity: SecuritySeverity.MEDIUM,
+      ipAddress,
+      metadata: {
+        ...(email ? { email } : {}),
+        ...(errorType ? { errorType } : {}),
+      },
+      message: 'Login failed because the authentication service was unavailable',
     }),
 
   rateLimitExceeded: (endpoint: string, ipAddress?: string) =>

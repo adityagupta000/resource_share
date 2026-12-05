@@ -21,7 +21,7 @@ function generateSecureToken(): string {
 }
 
 /**
- * Generate and set CSRF tokens in cookies (for middleware)
+ * Generate and set CSRF token cookies for the Next.js proxy response.
  */
 export function generateCSRFTokens(
   response: NextResponse,

@@ -5,29 +5,33 @@
 
 import { NextResponse } from 'next/server';
 
-export function setSecurityHeaders(response: NextResponse): NextResponse {
-  const headers = response.headers;
-
-  // Content Security Policy - Prevents XSS attacks
-  // Relaxed for development (localhost)
-  const isDevelopment = process.env.NODE_ENV !== 'production';
-  const isProduction = !isDevelopment;
-
-  const csp = [
+export function createContentSecurityPolicy(
+  nonce: string,
+  isDevelopment = process.env.NODE_ENV !== 'production',
+): string {
+  return [
     "default-src 'self'",
-    `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ""} blob:`,
-    "worker-src 'self' blob:", // Allow Web Workers from blob URLs (PDF.js)
-    "style-src 'self' 'unsafe-inline'", // Tailwind requires unsafe-inline
-    "img-src 'self' data: https: http: blob:",
+    `script-src 'self' 'nonce-${nonce}'${isDevelopment ? " 'unsafe-eval'" : ""}`,
+    "worker-src 'self' blob:",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
     "font-src 'self' data:",
-    "connect-src 'self'" + (isProduction ? "" : " http://localhost:* ws://localhost:*"),
-    "frame-ancestors 'none'", // Prevent clickjacking
+    `connect-src 'self'${isDevelopment ? " http://localhost:* ws://localhost:*" : ""}`,
+    "object-src 'none'",
+    "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    ...(isProduction ? ["upgrade-insecure-requests"] : []) // Only upgrade in production
+    ...(!isDevelopment ? ["upgrade-insecure-requests"] : []),
   ].join('; ');
+}
 
-  headers.set('Content-Security-Policy', csp);
+export function setSecurityHeaders(
+  response: NextResponse,
+  contentSecurityPolicy: string,
+): NextResponse {
+  const headers = response.headers;
+
+  headers.set('Content-Security-Policy', contentSecurityPolicy);
 
   // Strict-Transport-Security - Force HTTPS
   headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');

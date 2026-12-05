@@ -25,8 +25,8 @@ async function sendToAnalytics(metric: {
       body,
       method: "POST",
       keepalive: true,
-    }).catch((err) => {
-      console.error("Failed to send vitals:", err);
+    }).catch(() => {
+      console.error("Web vitals delivery failed.");
     });
   }
 }
@@ -120,8 +120,8 @@ export function initializeWebVitals() {
     }
 
     console.log("Web Vitals monitoring initialized");
-  } catch (error) {
-    console.error("Failed to initialize web vitals:", error);
+  } catch {
+    console.error("Web vitals monitoring initialization failed.");
   }
 }
 

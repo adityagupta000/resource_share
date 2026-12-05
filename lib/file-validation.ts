@@ -4,6 +4,8 @@
  * Prevents malicious file uploads
  */
 
+import { getSafeErrorCategory, logSafeError } from './logger';
+
 export interface FileValidationResult {
   valid: boolean;
   error?: string;
@@ -295,7 +297,11 @@ export async function validateUploadedFile(
       }
     } catch (error) {
       // If we can't read the file, allow it but log
-      console.warn("Could not scan file content:", error);
+      logSafeError("file_validation.text_scan_failed", error, {
+        operation: "scan_uploaded_text",
+        stage: "read_content",
+        errorCategory: getSafeErrorCategory(error),
+      });
     }
   }
 

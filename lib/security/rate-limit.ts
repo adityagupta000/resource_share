@@ -3,84 +3,123 @@
  * Prevents brute force attacks and API abuse
  */
 
-import { NextRequest } from 'next/server';
+import { createHash } from "node:crypto";
+import { isIP } from "node:net";
+import type { NextRequest } from "next/server";
 
 interface RateLimitConfig {
   windowMs: number; // Time window in milliseconds
   maxRequests: number; // Max requests per window
 }
 
-interface RateLimitStore {
-  [key: string]: {
-    count: number;
-    resetAt: number;
-  };
+interface RateLimitRecord {
+  count: number;
+  resetAt: number;
 }
 
-// In-memory store (for production, use Redis)
-const store: RateLimitStore = {};
+export const MAX_RATE_LIMIT_ENTRIES = 10_000;
+const CLIENT_IP_HEADER = "x-campusconnect-client-ip";
+const MAX_PATH_KEY_LENGTH = 256;
+const store = new Map<string, RateLimitRecord>();
 
 // Clean up old entries every 5 minutes
 const cleanupInterval = setInterval(() => {
   const now = Date.now();
-  Object.keys(store).forEach(key => {
-    if (store[key].resetAt < now) {
-      delete store[key];
-    }
-  });
+  cleanupExpiredEntries(now);
 }, 5 * 60 * 1000);
-cleanupInterval.unref();
+cleanupInterval.unref?.();
 
-/**
- * Get client identifier from request
- */
-function getClientId(request: NextRequest): string {
-  // The edge proxy must overwrite x-campusconnect-client-ip.
-  // Do not trust raw forwarded chains or user-agent strings as quota identity.
-  const ip =
-    request.headers.get("x-campusconnect-client-ip")?.trim()
-    || request.headers.get("x-real-ip")?.trim()
-    || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    || "unknown";
-  return `ip:${ip}`.substring(0, 100);
+function cleanupExpiredEntries(now: number): void {
+  for (const [key, record] of store) {
+    if (record.resetAt <= now) {
+      store.delete(key);
+    }
+  }
 }
 
-/**
- * Check if request should be rate limited
- */
+export function getTrustedClientIp(request: NextRequest): string | undefined {
+  const value = request.headers.get(CLIENT_IP_HEADER)?.trim();
+  return value && isIP(value) ? value : undefined;
+}
+
+export interface RateLimitResult {
+  allowed: boolean;
+  remaining: number;
+  resetAt: number;
+  retryAfter?: number;
+  identityAvailable: boolean;
+  capacityExceeded?: boolean;
+}
+
 export function checkRateLimit(
   request: NextRequest,
   config: RateLimitConfig
-): { allowed: boolean; remaining: number; resetAt: number; retryAfter?: number } {
-  const clientId = getClientId(request);
-  const storeKey = `${request.nextUrl.pathname}:${clientId}`;
+): RateLimitResult {
   const now = Date.now();
+  const trustedIp = getTrustedClientIp(request);
+  const localDevelopment = process.env.NODE_ENV !== "production";
 
-  // Initialize or get existing record
-  if (!store[storeKey] || store[storeKey].resetAt < now) {
-    store[storeKey] = {
+  if (!trustedIp && !localDevelopment) {
+    return {
+      allowed: false,
+      remaining: 0,
+      resetAt: now,
+      identityAvailable: false,
+    };
+  }
+
+  const clientId = trustedIp ? `ip:${trustedIp}` : "local-development";
+  const pathname = request.nextUrl.pathname;
+  const routeKey =
+    pathname.length <= MAX_PATH_KEY_LENGTH
+      ? pathname
+      : createHash("sha256").update(pathname).digest("hex");
+  const storeKey = `${routeKey}:${clientId}`;
+  let record = store.get(storeKey);
+
+  if (!record || record.resetAt <= now) {
+    if (!store.has(storeKey) && store.size >= MAX_RATE_LIMIT_ENTRIES) {
+      cleanupExpiredEntries(now);
+      if (store.size >= MAX_RATE_LIMIT_ENTRIES) {
+        const nextResetAt = Math.min(
+          ...Array.from(store.values(), ({ resetAt }) => resetAt),
+        );
+        return {
+          allowed: false,
+          remaining: 0,
+          resetAt: nextResetAt,
+          retryAfter: Math.max(1, Math.ceil((nextResetAt - now) / 1000)),
+          identityAvailable: true,
+          capacityExceeded: true,
+        };
+      }
+    }
+
+    record = {
       count: 1,
       resetAt: now + config.windowMs,
     };
+    store.set(storeKey, record);
 
     return {
       allowed: true,
       remaining: config.maxRequests - 1,
-      resetAt: store[storeKey].resetAt,
+      resetAt: record.resetAt,
+      identityAvailable: true,
     };
   }
 
-  // Increment count
-  store[storeKey].count++;
+  record.count++;
 
-  const remaining = Math.max(0, config.maxRequests - store[storeKey].count);
-  const allowed = store[storeKey].count <= config.maxRequests;
+  const remaining = Math.max(0, config.maxRequests - record.count);
+  const allowed = record.count <= config.maxRequests;
 
   return {
     allowed,
     remaining,
-    resetAt: store[storeKey].resetAt,
-    retryAfter: allowed ? undefined : Math.ceil((store[storeKey].resetAt - now) / 1000),
+    resetAt: record.resetAt,
+    retryAfter: allowed ? undefined : Math.ceil((record.resetAt - now) / 1000),
+    identityAvailable: true,
   };
 }
 
@@ -105,7 +144,6 @@ export const RATE_LIMITS = {
     windowMs: 15 * 60 * 1000, // 15 minutes
     maxRequests: 5, // 5 attempts per 15 minutes
   },
-
   // API endpoints - moderate limits
   API_MUTATION: {
     windowMs: 60 * 1000, // 1 minute
@@ -132,6 +170,21 @@ export function withRateLimit(
 ) {
   return async (request: NextRequest, context?: any) => {
     const result = checkRateLimit(request, config);
+
+    if (!result.identityAvailable || result.capacityExceeded) {
+      return new Response(
+        JSON.stringify({ error: "Rate limiting is temporarily unavailable" }),
+        {
+          status: 503,
+          headers: {
+            "Content-Type": "application/json",
+            ...(result.retryAfter
+              ? { "Retry-After": result.retryAfter.toString() }
+              : {}),
+          },
+        },
+      );
+    }
 
     if (!result.allowed) {
       return new Response(

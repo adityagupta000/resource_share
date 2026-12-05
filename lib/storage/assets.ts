@@ -1,4 +1,5 @@
 import { query } from "@/lib/database/client";
+export { getFileIdFromReference } from "@/lib/private-file-reference";
 
 export interface PrivateFileAsset {
   id: string;
@@ -12,15 +13,6 @@ export interface PrivateFileAsset {
   status: "temporary" | "active" | "pending_deletion";
   resource_id: string | null;
   lost_item_id: string | null;
-}
-
-const FILE_REFERENCE = /^\/api\/files\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
-
-export function getFileIdFromReference(reference: string | null): string | null {
-  if (!reference) {
-    return null;
-  }
-  return FILE_REFERENCE.exec(reference)?.[1] ?? null;
 }
 
 export async function getAccessibleFileAsset(
