@@ -127,6 +127,35 @@
   }
 }
 
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(
+      0px at var(--theme-reveal-x) var(--theme-reveal-y)
+    );
+  }
+  to {
+    clip-path: circle(
+      var(--theme-reveal-radius) at
+        var(--theme-reveal-x) var(--theme-reveal-y)
+    );
+  }
+}
+
+html[data-theme-reveal]::view-transition-group(root),
+html[data-theme-reveal]::view-transition-image-pair(root) {
+  animation: none;
+}
+
+html[data-theme-reveal]::view-transition-old(root) {
+  z-index: 1;
+  animation: none;
+}
+
+html[data-theme-reveal]::view-transition-new(root) {
+  z-index: 2;
+  animation: theme-reveal 450ms ease-out both;
+}
+
 /* Added scroll and fade-in animations */
 @layer utilities {
   @keyframes slide-in-from-bottom {
