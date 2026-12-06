@@ -105,12 +105,12 @@ export function LoginForm() {
   };
 
   return (
-    <div className="flex min-h-svh w-full items-center justify-center bg-background p-6 md:p-10">
-      <div className="fixed right-4 top-4 z-50">
+    <div className="min-h-svh w-full bg-background">
+      <header className="flex h-14 items-center justify-end px-4">
         <ThemeToggle />
-      </div>
-      <div className="w-full max-w-md">
-        <div className="flex flex-col gap-6">
+      </header>
+      <main className="flex min-h-[calc(100svh-3.5rem)] w-full items-center justify-center p-6 md:p-10">
+        <div className="w-full max-w-md flex flex-col gap-6">
           <div className="flex flex-col items-center gap-2 text-center">
             <Link href="/" className="flex items-center gap-2">
               <Image src="/icon.svg" alt="" width={40} height={40} />
@@ -232,7 +232,7 @@ export function LoginForm() {
             </CardContent>
           </Card>
         </div>
-      </div>
+      </main>
     </div>
   );
 }
