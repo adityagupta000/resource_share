@@ -13,17 +13,8 @@ export const metadata: Metadata = {
     "Share resources by semester, track assignments, and connect with your campus community. The all-in-one platform for students.",
   generator: "v0.app",
   icons: {
-    icon: [
-      {
-        url: "/cam_logo.png",
-        media: "(prefers-color-scheme: light)",
-      },
-      {
-        url: "/cam_logo.png",
-        type: "image/png",
-      },
-    ],
-    apple: "/cam_logo.png",
+    icon: "/icon.svg",
+    apple: "/icon.svg",
   },
 };
 

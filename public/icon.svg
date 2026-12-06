@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>CampusConnect</title>
+  <rect width="32" height="32" rx="8" fill="#b80d34"/>
+  <path fill="#fff8ef" d="M6 8.4c3.7-.9 6.9-.1 10 2.3 3.1-2.4 6.3-3.2 10-2.3V21c-3.5-.8-6.7 0-10 2.6l-4.5 3v-4.3c-1.7-.8-3.5-1-5.5-.6z"/>
+  <path d="M16 11.8v8.5" fill="none" stroke="#b80d34" stroke-width="2" stroke-linecap="round"/>
+</svg>

@@ -1,6 +1,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { BookOpen, Mail } from "lucide-react"
+import Image from "next/image"
+import { Mail } from "lucide-react"
 import Link from "next/link"
 import { ResendConfirmationForm } from "@/components/auth/resend-confirmation-form"
 
@@ -29,9 +30,7 @@ export default async function SignUpSuccessPage({
         <div className="flex flex-col gap-6">
           <div className="flex flex-col items-center gap-2 text-center">
             <Link href="/" className="flex items-center gap-2">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
-                <BookOpen className="h-5 w-5 text-primary-foreground" />
-              </div>
+              <Image src="/icon.svg" alt="" width={40} height={40} />
               <span className="text-xl font-bold">CampusConnect</span>
             </Link>
           </div>

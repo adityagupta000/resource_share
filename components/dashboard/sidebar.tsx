@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useTheme } from "next-themes";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import {
@@ -21,7 +20,6 @@ import { Button } from "@/components/ui/button";
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Profile } from "@/lib/types";
-import { ThemeToggle } from "@/components/theme-toggle";
 
 const navigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -43,7 +41,6 @@ interface SidebarProps {
 export function Sidebar({ profile }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  useTheme();
   const [mounted, setMounted] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
@@ -78,8 +75,8 @@ export function Sidebar({ profile }: SidebarProps) {
           {/* ✅ PERFORMANCE: Fixed dimensions prevent CLS */}
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl aspect-square">
             <Image
-              src="/cam_logo.png"
-              alt="CampusConnect Logo"
+              src="/icon.svg"
+              alt=""
               width={36}
               height={36}
               className="object-contain w-full h-full rounded-xl"
@@ -92,7 +89,6 @@ export function Sidebar({ profile }: SidebarProps) {
             </span>
           )}
         </div>
-        {!collapsed && <ThemeToggle />}
       </div>
 
       {/* Navigation */}
