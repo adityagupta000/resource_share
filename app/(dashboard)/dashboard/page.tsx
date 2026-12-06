@@ -90,9 +90,9 @@ async function DashboardContent() {
       </div>
 
       {/* ✅ Main Content Grid - Fully Responsive */}
-      <div className="grid gap-4 sm:gap-6 grid-cols-1 lg:grid-cols-4 auto-rows-max">
+      <div className="grid grid-cols-1 auto-rows-max gap-4 sm:gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(17rem,1fr)]">
         {/* Left Column - Main Content */}
-        <div className="lg:col-span-3 space-y-4 sm:space-y-6">
+        <div className="min-w-0 space-y-4 sm:space-y-6">
           {/* Recent Activity Section */}
           <div className="space-y-3">
             <div className="flex items-center gap-2">
@@ -120,7 +120,7 @@ async function DashboardContent() {
         </div>
 
         {/* Right Column - Sidebar (Responsive) */}
-        <div className="space-y-4 sm:space-y-6 lg:sticky lg:top-6 lg:h-fit">
+        <div className="min-w-0 space-y-4 sm:space-y-6 lg:sticky lg:top-6 lg:h-fit">
           {/* Quick Actions */}
           <div className="space-y-3">
             <div className="flex items-center gap-2">

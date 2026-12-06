@@ -37,7 +37,7 @@ export function QuickActions() {
           Get started quickly
         </p>
       </CardHeader>
-      <CardContent className="grid gap-3">
+      <CardContent className="grid min-w-0 grid-cols-1 gap-3">
         {actions.map((action) => {
           const Icon = action.icon;
           return (
@@ -45,19 +45,19 @@ export function QuickActions() {
               key={action.title}
               asChild
               variant="outline"
-              className={`group h-auto justify-between gap-3 border-2 ${action.borderColor} bg-linear-to-br ${action.bgGradient} p-4 text-left hover:border-primary/60 transition-all duration-300`}
+              className={`group h-auto w-full min-w-0 justify-between gap-3 whitespace-normal border-2 ${action.borderColor} bg-linear-to-br ${action.bgGradient} p-4 text-left hover:border-primary/60 transition-all duration-300`}
             >
               <Link
                 href={action.href}
-                className="flex items-center justify-between w-full"
+                className="flex w-full min-w-0 items-center justify-between"
               >
-                <div className="flex items-center gap-3 flex-1">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
                   <div
                     className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border-2 ${action.borderColor} bg-primary/10 transition-colors group-hover:border-primary/60`}
                   >
                     <Icon className={`h-5 w-5 ${action.textColor}`} />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="font-semibold uppercase tracking-wide text-sm">
                       {action.title}
                     </p>
@@ -66,7 +66,7 @@ export function QuickActions() {
                     </p>
                   </div>
                 </div>
-                <ArrowRight className="h-5 w-5 text-muted-foreground group-hover:text-primary transition-colors" />
+                <ArrowRight className="h-5 w-5 shrink-0 text-muted-foreground group-hover:text-primary transition-colors" />
               </Link>
             </Button>
           );

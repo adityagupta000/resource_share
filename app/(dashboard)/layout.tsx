@@ -58,10 +58,10 @@ export default async function DashboardLayout({
 
   return (
     <div className="min-h-svh bg-background">
-      <div className="fixed right-4 top-4 z-50">
-        <ThemeToggle />
-      </div>
       <Sidebar profile={profile as any} />
+      <header className="flex h-14 items-center justify-end px-4">
+        <ThemeToggle />
+      </header>
       {/* Responsive main content area */}
       <main className="pl-0 md:pl-16 transition-all duration-300">
         {/* PERFORMANCE: Reserve vertical space for layout stability */}
