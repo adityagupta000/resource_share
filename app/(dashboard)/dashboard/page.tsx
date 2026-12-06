@@ -9,6 +9,7 @@ import { Suspense } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TrendingUp, BookOpen, Calendar, Target } from "lucide-react";
+import { DashboardPageHeader } from "@/components/dashboard/page-header";
 
 export const revalidate = 60;
 
@@ -55,28 +56,23 @@ async function DashboardContent() {
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      {/* ✅ Enhanced Header Section - Responsive */}
-      <div className="space-y-2">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
-          <div className="space-y-1 flex-1 min-w-0">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-              <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight line-clamp-2">
-                Welcome back,{" "}
-                <span className="text-primary block sm:inline">
-                  {profile?.name?.split(" ")[0] || "Student"}
-                </span>
-              </h1>
-            </div>
-            <p className="text-xs sm:text-sm text-muted-foreground font-mono">
-              {new Date().toLocaleDateString("en-US", {
-                weekday: "long",
-                month: "long",
-                day: "numeric",
-              })}
-            </p>
-          </div>
-        </div>
-      </div>
+      <DashboardPageHeader
+        title={
+          <>
+            Welcome back,{" "}
+            <span className="text-primary">
+              {profile?.name?.split(" ")[0] || "Student"}
+            </span>
+          </>
+        }
+        description={new Date().toLocaleDateString("en-US", {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+        })}
+        titleClassName="text-2xl font-bold tracking-tight sm:text-3xl md:text-4xl"
+        descriptionClassName="mt-1 text-xs font-mono text-muted-foreground sm:text-sm"
+      />
 
       {/* ✅ Stats Cards - Key Metrics - Responsive */}
       <div className="space-y-2 sm:space-y-3">
