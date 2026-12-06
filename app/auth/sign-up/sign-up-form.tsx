@@ -20,12 +20,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
-import { BookOpen, Loader2, AlertCircle, CheckCircle2, X } from "lucide-react";
+import { Loader2, AlertCircle, CheckCircle2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { getApiFieldErrors } from "@/lib/api-field-errors";
+import { ThemeToggle } from "@/components/theme-toggle";
 import {
   validatePasswordStrength,
   checkPasswordRequirements,
@@ -250,13 +252,14 @@ export function SignUpForm() {
 
   return (
     <div className="flex min-h-svh w-full items-center justify-center bg-background p-6 md:p-10">
+      <div className="fixed right-4 top-4 z-50">
+        <ThemeToggle />
+      </div>
       <div className="w-full max-w-md">
         <div className="flex flex-col gap-6">
           <div className="flex flex-col items-center gap-2 text-center">
             <Link href="/" className="flex items-center gap-2">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
-                <BookOpen className="h-5 w-5 text-primary-foreground" />
-              </div>
+              <Image src="/icon.svg" alt="" width={40} height={40} />
               <span className="text-xl font-bold">CampusConnect</span>
             </Link>
             <p className="text-sm text-muted-foreground">
@@ -372,8 +375,8 @@ export function SignUpForm() {
                   </div>
 
                   {/* Semester & Branch */}
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="grid gap-2">
+                  <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                    <div className="grid min-w-0 gap-2">
                       <Label htmlFor="semester">Semester</Label>
                       <Select
                         value={formData.semester}
@@ -384,7 +387,7 @@ export function SignUpForm() {
                           }
                         }
                       >
-                        <SelectTrigger className="bg-background" aria-invalid={Boolean(fieldErrors.semester)} aria-describedby={fieldErrors.semester ? "signup-semester-error" : undefined}>
+                        <SelectTrigger className="w-full bg-background" aria-invalid={Boolean(fieldErrors.semester)} aria-describedby={fieldErrors.semester ? "signup-semester-error" : undefined}>
                           <SelectValue placeholder="Select" />
                         </SelectTrigger>
                         <SelectContent>
@@ -398,7 +401,7 @@ export function SignUpForm() {
                       {fieldErrors.semester && <p id="signup-semester-error" className="text-xs text-destructive">{fieldErrors.semester}</p>}
                     </div>
 
-                    <div className="grid gap-2">
+                    <div className="grid min-w-0 gap-2">
                       <Label htmlFor="branch">Branch</Label>
                       <Select
                         value={formData.branch}
@@ -409,7 +412,7 @@ export function SignUpForm() {
                           }
                         }
                       >
-                        <SelectTrigger className="bg-background" aria-invalid={Boolean(fieldErrors.branch)} aria-describedby={fieldErrors.branch ? "signup-branch-error" : undefined}>
+                        <SelectTrigger className="w-full bg-background" aria-invalid={Boolean(fieldErrors.branch)} aria-describedby={fieldErrors.branch ? "signup-branch-error" : undefined}>
                           <SelectValue placeholder="Select" />
                         </SelectTrigger>
                         <SelectContent>
