@@ -220,7 +220,7 @@ export function ItemMessages({
 
         {isOwner && participants.length > 0 && (
           <label className="block space-y-2 text-sm font-medium">
-            Requester
+            <span className="block">Requester</span>
             <select
               aria-label="Conversation participant"
               className="w-full rounded-lg border border-input bg-background px-3 py-2"

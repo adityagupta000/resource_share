@@ -15,7 +15,7 @@ import { format } from "date-fns"
 import Link from "next/link"
 import { fetchWithCSRF } from "@/lib/csrf"
 import dynamic from "next/dynamic"
-import { ThemeToggle } from "@/components/theme-toggle"
+import { DashboardPageHeader } from "@/components/dashboard/page-header"
 
 // Dynamically import PDFViewer with SSR disabled
 const PDFViewer = dynamic(
@@ -213,35 +213,32 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
         </Button>
       </div>
 
+      <DashboardPageHeader
+        title={
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+              <FileText className="h-5 w-5 text-primary" />
+            </span>
+            <span className="min-w-0 break-words">{resource.title}</span>
+            <Badge
+              variant="outline"
+              className={`rounded-full ${categoryColors[resource.category]}`}
+            >
+              {resource.category.toUpperCase()}
+            </Badge>
+          </span>
+        }
+        description={resource.subject}
+        titleClassName="text-xl font-bold sm:text-2xl"
+        descriptionClassName="mt-1 text-sm text-muted-foreground"
+      />
+
       <Tabs defaultValue="preview" className="space-y-2">
         <Card className="rounded-xl border-border/50 bg-card/50">
           <CardContent className="p-3 sm:p-4">
             <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
               <div className="min-w-0 flex-1">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-                    <FileText className="h-5 w-5 text-primary" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <h1 className="break-words text-xl font-bold sm:text-2xl">
-                        {resource.title}
-                      </h1>
-                      <Badge
-                        variant="outline"
-                        className={`rounded-full ${categoryColors[resource.category]}`}
-                      >
-                        {resource.category.toUpperCase()}
-                      </Badge>
-                      <ThemeToggle />
-                    </div>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {resource.subject}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-3 flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
                   {resource.semester && (
                     <Badge variant="secondary" className="rounded-full text-xs">
                       Semester {resource.semester}
