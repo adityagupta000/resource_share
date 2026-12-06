@@ -17,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ArrowLeft, CheckSquare, Loader2 } from "lucide-react"
 import Link from "next/link"
+import { ThemeToggle } from "@/components/theme-toggle"
 
 export default function CreateAssignmentPage() {
   const router = useRouter()
@@ -95,14 +96,17 @@ export default function CreateAssignmentPage() {
 
       <Card className="border-border/50 bg-card/50">
         <CardHeader>
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
-              <CheckSquare className="h-5 w-5 text-primary" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+                <CheckSquare className="h-5 w-5 text-primary" />
+              </div>
+              <div className="min-w-0">
+                <CardTitle>Add Assignment</CardTitle>
+                <CardDescription>Track a new deadline or task</CardDescription>
+              </div>
             </div>
-            <div>
-              <CardTitle>Add Assignment</CardTitle>
-              <CardDescription>Track a new deadline or task</CardDescription>
-            </div>
+            <ThemeToggle />
           </div>
         </CardHeader>
         <CardContent>

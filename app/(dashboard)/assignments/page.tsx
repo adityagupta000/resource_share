@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
+import { DashboardPageHeader } from "@/components/dashboard/page-header";
 
 async function AssignmentsContent({
   searchParams,
@@ -52,20 +53,18 @@ async function AssignmentsContent({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold md:text-3xl">Assignments</h1>
-          <p className="text-muted-foreground">
-            Track your deadlines and stay on top of your work.
-          </p>
-        </div>
-        <Button asChild>
-          <Link href="/assignments/create">
-            <Plus className="mr-2 h-4 w-4" />
-            Add Assignment
-          </Link>
-        </Button>
-      </div>
+      <DashboardPageHeader
+        title="Assignments"
+        description="Track your deadlines and stay on top of your work."
+        actions={
+          <Button asChild>
+            <Link href="/assignments/create">
+              <Plus className="mr-2 h-4 w-4" />
+              Add Assignment
+            </Link>
+          </Button>
+        }
+      />
 
       <AssignmentStats stats={stats} />
       <AssignmentFilters />
