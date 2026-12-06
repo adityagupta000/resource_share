@@ -12,13 +12,15 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import Link from "next/link";
+import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useState, useEffect } from "react";
-import { BookOpen, Loader2, Shield } from "lucide-react";
+import { Loader2, Shield } from "lucide-react";
 import { toast } from "sonner";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { getApiFieldErrors } from "@/lib/api-field-errors";
 import { getPostLoginDestination } from "@/lib/auth/redirect-destination";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export function LoginForm() {
   const {
@@ -104,13 +106,14 @@ export function LoginForm() {
 
   return (
     <div className="flex min-h-svh w-full items-center justify-center bg-background p-6 md:p-10">
+      <div className="fixed right-4 top-4 z-50">
+        <ThemeToggle />
+      </div>
       <div className="w-full max-w-md">
         <div className="flex flex-col gap-6">
           <div className="flex flex-col items-center gap-2 text-center">
             <Link href="/" className="flex items-center gap-2">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
-                <BookOpen className="h-5 w-5 text-primary-foreground" />
-              </div>
+              <Image src="/icon.svg" alt="" width={40} height={40} />
               <span className="text-xl font-bold">CampusConnect</span>
             </Link>
             <p className="text-sm text-muted-foreground">
