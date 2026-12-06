@@ -1,6 +1,8 @@
 "use client";
 
-import { Filter, Search } from "lucide-react";
+import { Search, X } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -10,65 +12,115 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useFormDraft } from "@/hooks/use-form-draft";
 
-export function LostAndFoundFilters({
-  userId,
-  search = "",
-  status = "all",
-  category = "all",
-}: {
-  userId: string;
-  search?: string;
-  status?: string;
-  category?: string;
-}) {
-  const { formData, setFormData, clearDraft } = useFormDraft(
-    "lost-and-found-filters",
-    { search, status, category },
-    {
-      userId,
-      authenticated: true,
-      persistFields: ["search", "status", "category"],
-    },
-  );
+export function LostAndFoundFilters() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const [isPending, startTransition] = useTransition();
+  const appliedSearch = searchParams.get("search") || "";
+  const [search, setSearch] = useState(appliedSearch);
+  const searchParamsRef = useRef(searchParams);
+  const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const skipNextDebounceRef = useRef(false);
+
+  useEffect(() => {
+    setSearch(appliedSearch);
+  }, [appliedSearch]);
+
+  useEffect(() => {
+    searchParamsRef.current = searchParams;
+  }, [searchParams]);
+
+  const updateFilter = (key: "status" | "category", value: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (value === "all") {
+      params.delete(key);
+    } else {
+      params.set(key, value);
+    }
+    params.delete("page");
+    const query = params.toString();
+    startTransition(() => {
+      router.push(query ? `/lost-and-found?${query}` : "/lost-and-found");
+    });
+  };
+
+  const handleSearch = useCallback(() => {
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current);
+      searchTimeoutRef.current = null;
+    }
+
+    const params = new URLSearchParams(searchParamsRef.current.toString());
+    if (search) {
+      params.set("search", search);
+    } else {
+      params.delete("search");
+    }
+    params.delete("page");
+    const query = params.toString();
+    startTransition(() => {
+      router.push(query ? `/lost-and-found?${query}` : "/lost-and-found");
+    });
+  }, [router, search, startTransition]);
+
+  useEffect(() => {
+    if (skipNextDebounceRef.current) {
+      skipNextDebounceRef.current = false;
+      return;
+    }
+    if (search === appliedSearch) return;
+
+    searchTimeoutRef.current = setTimeout(handleSearch, 350);
+    return () => {
+      if (searchTimeoutRef.current) {
+        clearTimeout(searchTimeoutRef.current);
+        searchTimeoutRef.current = null;
+      }
+    };
+  }, [search, appliedSearch, handleSearch]);
+
+  const clearFilters = () => {
+    skipNextDebounceRef.current = search !== "" || appliedSearch !== "";
+    setSearch("");
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current);
+      searchTimeoutRef.current = null;
+    }
+    startTransition(() => {
+      router.push("/lost-and-found");
+    });
+  };
+
+  const hasFilters =
+    Boolean(search || appliedSearch) ||
+    ["status", "category"].some((key) => {
+      const value = searchParams.get(key);
+      return Boolean(value && value !== "all");
+    });
 
   return (
-    <form
-      action="/lost-and-found"
-      method="get"
-      onSubmit={clearDraft}
-      className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
-    >
-      <div className="space-y-2">
-        <label htmlFor="lost-item-search" className="text-sm font-medium">
-          Search
-        </label>
-        <div className="relative">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            id="lost-item-search"
-            placeholder="Search items..."
-            value={formData.search}
-            onChange={(event) =>
-              setFormData({ ...formData, search: event.target.value })
-            }
-            name="search"
-            className="pl-10 rounded-lg"
-          />
-        </div>
+    <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+      <div className="relative min-w-[12rem] flex-[1_1_18rem]">
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          aria-label="Search items"
+          placeholder="Search items..."
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          onKeyDown={(event) => event.key === "Enter" && handleSearch()}
+          className="h-10 bg-background pl-9"
+        />
       </div>
-
-      <div className="space-y-2">
-        <label htmlFor="lost-item-status" className="text-sm font-medium">
-          Status
-        </label>
+      <div className="min-w-[7.5rem] flex-[1_1_7.5rem] sm:w-36 sm:flex-none">
         <Select
-          name="status"
-          value={formData.status}
-          onValueChange={(value) => setFormData({ ...formData, status: value })}
+          value={searchParams.get("status") || "all"}
+          onValueChange={(value) => updateFilter("status", value)}
         >
-          <SelectTrigger id="lost-item-status" className="w-full rounded-lg">
+          <SelectTrigger
+            aria-label="Status"
+            className="h-10 data-[size=default]:h-10 w-full bg-background"
+          >
             <SelectValue placeholder="All Status" />
           </SelectTrigger>
           <SelectContent>
@@ -79,19 +131,15 @@ export function LostAndFoundFilters({
           </SelectContent>
         </Select>
       </div>
-
-      <div className="space-y-2">
-        <label htmlFor="lost-item-category" className="text-sm font-medium">
-          Category
-        </label>
+      <div className="min-w-[7.5rem] flex-[1_1_7.5rem] sm:w-36 sm:flex-none">
         <Select
-          name="category"
-          value={formData.category}
-          onValueChange={(value) =>
-            setFormData({ ...formData, category: value })
-          }
+          value={searchParams.get("category") || "all"}
+          onValueChange={(value) => updateFilter("category", value)}
         >
-          <SelectTrigger id="lost-item-category" className="w-full rounded-lg">
+          <SelectTrigger
+            aria-label="Category"
+            className="h-10 data-[size=default]:h-10 w-full bg-background"
+          >
             <SelectValue placeholder="All Categories" />
           </SelectTrigger>
           <SelectContent>
@@ -105,17 +153,17 @@ export function LostAndFoundFilters({
           </SelectContent>
         </Select>
       </div>
-
-      <div className="flex items-end">
+      {hasFilters && (
         <Button
-          type="submit"
-          variant="outline"
-          className="w-full gap-2 rounded-lg"
+          variant="ghost"
+          onClick={clearFilters}
+          disabled={isPending}
+          className="h-10 shrink-0 gap-2 px-2"
         >
-          <Filter className="h-4 w-4" />
-          Apply Filters
+          <X className="h-4 w-4" />
+          Clear
         </Button>
-      </div>
-    </form>
+      )}
+    </div>
   );
 }

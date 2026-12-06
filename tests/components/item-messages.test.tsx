@@ -78,6 +78,25 @@ describe("ItemMessages", () => {
     jest.restoreAllMocks();
   });
 
+  it("shows the owner inline in red with Messages in the same panel", () => {
+    renderOwnerMessages();
+
+    const postedBy = screen.getByRole("heading", {
+      name: "Posted By: Item owner",
+    });
+    const panel = postedBy.closest('[data-slot="card"]');
+    const messagesTitle = screen.getByText(
+      (_content, element) => element?.getAttribute("data-slot") === "card-title",
+    );
+
+    expect(postedBy.querySelector("span")).toHaveClass("text-red-600");
+    expect(panel).toContainElement(messagesTitle);
+    expect(messagesTitle).toHaveTextContent("Messages (1)");
+    expect(
+      screen.queryByRole("button", { name: "Clear draft" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("keeps unsent text scoped to each selected claimant without sending on switch", async () => {
     renderOwnerMessages();
 

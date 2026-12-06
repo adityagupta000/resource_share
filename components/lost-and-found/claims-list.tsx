@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { fetchWithCSRF } from "@/lib/csrf";
@@ -68,7 +68,7 @@ export function ClaimsList({ claims }: ClaimsListProps) {
         {claims.map((claim) => (
           <div
             key={claim.id}
-            className="rounded-lg border-2 border-sidebar-border p-4 space-y-3"
+            className="space-y-3"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -76,7 +76,7 @@ export function ClaimsList({ claims }: ClaimsListProps) {
                   {claim.profiles?.name || "Anonymous"}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Claimed {format(new Date(claim.claimed_at), "MMM d, HH:mm")}
+                  Claimed <ClaimTimestamp claimedAt={claim.claimed_at} />
                 </p>
               </div>
               <span
@@ -130,4 +130,14 @@ export function ClaimsList({ claims }: ClaimsListProps) {
       </CardContent>
     </Card>
   );
+}
+
+function ClaimTimestamp({ claimedAt }: { claimedAt: string }) {
+  const [formatted, setFormatted] = useState("");
+
+  useEffect(() => {
+    setFormatted(format(new Date(claimedAt), "MMM d, HH:mm"));
+  }, [claimedAt]);
+
+  return <time dateTime={claimedAt}>{formatted}</time>;
 }
