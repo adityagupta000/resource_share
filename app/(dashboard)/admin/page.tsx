@@ -24,6 +24,7 @@ import { ArchivedItems } from "@/components/admin/archived-items";
 import { AdminSkeleton } from "@/components/skeletons/admin-skeleton";
 import { Suspense } from "react";
 import { isAdminTab, type AdminTab } from "@/lib/admin-tabs";
+import { DashboardPageHeader } from "@/components/dashboard/page-header";
 
 interface AdminPageSearchParams {
   tab?: string | string[];
@@ -270,18 +271,16 @@ async function AdminContent({
 
   return (
     <div className="space-y-8">
-      <div className="space-y-4">
-        <div className="flex items-center gap-3 rounded-lg ">
-          <div>
-            <h1 className="text-3xl md:text-4xl font-bold">Admin Dashboard</h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              {isAdmin
-                ? "Manage platform users, resources, and feedback"
-                : "Review resources and feedback; browse the limited user directory"}
-            </p>
-          </div>
-        </div>
-      </div>
+      <DashboardPageHeader
+        title="Admin Dashboard"
+        description={
+          isAdmin
+            ? "Manage platform users, resources, and feedback"
+            : "Review resources and feedback; browse the limited user directory"
+        }
+        titleClassName="text-3xl font-bold md:text-4xl"
+        descriptionClassName="mt-1 text-sm text-muted-foreground"
+      />
 
       <AdminStats stats={stats} />
 
