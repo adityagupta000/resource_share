@@ -9,6 +9,13 @@ import { fetchWithCSRF } from "@/lib/csrf";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import type { Claim, ItemMessage } from "@/lib/types";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Card, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
@@ -221,20 +228,26 @@ export function ItemMessages({
         {isOwner && participants.length > 0 && (
           <label className="block space-y-2 text-sm font-medium">
             <span className="block">Requester</span>
-            <select
-              aria-label="Conversation participant"
-              className="w-full rounded-lg border border-input bg-background px-3 py-2"
+            <Select
               value={activeParticipantId || ""}
-              onChange={(event) =>
-                selectParticipant(event.target.value || null)
+              onValueChange={(participantId) =>
+                selectParticipant(participantId || null)
               }
             >
-              {participants.map((participant) => (
-                <option key={participant.id} value={participant.id}>
-                  {participant.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger
+                aria-label="Conversation participant"
+                className="w-full rounded-lg border border-input bg-background px-3 py-2"
+              >
+                <SelectValue placeholder="Select requester" />
+              </SelectTrigger>
+              <SelectContent>
+                {participants.map((participant) => (
+                  <SelectItem key={participant.id} value={participant.id}>
+                    {participant.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
         )}
 

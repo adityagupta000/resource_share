@@ -90,7 +90,7 @@ describe("ClaimsList", () => {
     const participantSelect = screen.getByRole("combobox", {
       name: "Conversation participant",
     });
-    await waitFor(() => expect(participantSelect).toHaveValue(claimerId));
+    await waitFor(() => expect(participantSelect).toHaveTextContent("Requester"));
     const composer = screen.getByPlaceholderText(
       "Reply to this requester...",
     );

@@ -39,12 +39,15 @@ export function PDFViewer({
   compact = false,
 }: PDFViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const renderTaskRef = useRef<any>(null);
   const loadingTaskRef = useRef<any>(null);
   const [pdfDoc, setPdfDoc] = useState<any>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
-  const [scale, setScale] = useState(1.5);
+  const [fitScale, setFitScale] = useState(1);
+  const [zoom, setZoom] = useState(1);
+  const [fitReady, setFitReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [rendering, setRendering] = useState(false);
@@ -53,6 +56,7 @@ export function PDFViewer({
     "forward" | "backward" | null
   >(null);
   const transitionTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
+  const scale = fitScale * zoom;
 
   // Load PDF document
   useEffect(() => {
@@ -64,6 +68,9 @@ export function PDFViewer({
       setCurrentPage(1);
       setPdfDoc(null);
       setTotalPages(0);
+      setFitScale(1);
+      setZoom(1);
+      setFitReady(false);
 
       try {
         if (loadingTaskRef.current) {
@@ -115,9 +122,68 @@ export function PDFViewer({
     };
   }, [fileUrl]);
 
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!pdfDoc || !container) return;
+
+    let isActive = true;
+    let lastWidth = 0;
+    let updateSequence = 0;
+    const updateFit = async () => {
+      const horizontalPadding = compact
+        ? 24
+        : window.matchMedia("(min-width: 640px)").matches
+          ? 64
+          : 32;
+      const availableWidth = container.clientWidth - horizontalPadding;
+      if (availableWidth <= 0 || availableWidth === lastWidth) return;
+      lastWidth = availableWidth;
+      const currentUpdate = ++updateSequence;
+
+      try {
+        const page = await pdfDoc.getPage(currentPage);
+        const pageWidth = page.getViewport({ scale: 1 }).width;
+        if (
+          !isActive ||
+          currentUpdate !== updateSequence ||
+          pageWidth <= 0
+        ) {
+          return;
+        }
+
+        setFitScale(Math.min(1, availableWidth / pageWidth));
+        setFitReady(true);
+      } catch (error) {
+        if (!isActive || isRenderingCancelledError(error)) return;
+        console.error("Error fitting PDF preview to its container:", error);
+        setError("Failed to size the PDF preview. Please try again.");
+      }
+    };
+
+    setFitReady(false);
+    void updateFit();
+
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(() => {
+        void updateFit();
+      });
+      observer.observe(container);
+      return () => {
+        isActive = false;
+        observer.disconnect();
+      };
+    }
+
+    window.addEventListener("resize", updateFit);
+    return () => {
+      isActive = false;
+      window.removeEventListener("resize", updateFit);
+    };
+  }, [compact, currentPage, pdfDoc]);
+
   // Render current page
   useEffect(() => {
-    if (!pdfDoc || !canvasRef.current) return;
+    if (!pdfDoc || !canvasRef.current || !fitReady) return;
 
     const renderPage = async () => {
       setRendering(true);
@@ -182,7 +248,7 @@ export function PDFViewer({
         renderTaskRef.current = null;
       }
     };
-  }, [pdfDoc, currentPage, scale]);
+  }, [fitReady, pdfDoc, currentPage, scale]);
 
   const goToNextPage = useCallback(() => {
     if (currentPage < totalPages && !isTransitioning) {
@@ -223,11 +289,11 @@ export function PDFViewer({
   }, [currentPage, isTransitioning]);
 
   const zoomIn = useCallback(() => {
-    setScale((prev) => Math.min(prev + 0.25, 3));
+    setZoom((prev) => Math.min(prev + 0.25, 3));
   }, []);
 
   const zoomOut = useCallback(() => {
-    setScale((prev) => Math.max(prev - 0.25, 0.5));
+    setZoom((prev) => Math.max(prev - 0.25, 0.5));
   }, []);
 
   // Cleanup timeout on unmount
@@ -354,7 +420,7 @@ export function PDFViewer({
             size="sm"
             aria-label="Zoom out"
             onClick={zoomOut}
-            disabled={scale <= 0.5 || rendering || isTransitioning}
+            disabled={zoom <= 0.5 || rendering || isTransitioning}
           >
             <ZoomOut className="h-4 w-4" />
           </Button>
@@ -366,7 +432,7 @@ export function PDFViewer({
             size="sm"
             aria-label="Zoom in"
             onClick={zoomIn}
-            disabled={scale >= 3 || rendering || isTransitioning}
+            disabled={zoom >= 3 || rendering || isTransitioning}
           >
             <ZoomIn className="h-4 w-4" />
           </Button>
@@ -408,10 +474,19 @@ export function PDFViewer({
           min-height: ${compact ? "18rem" : "400px"};
         }
       `}</style>
-      <div className={`relative rounded-lg border-2 border-border/50 bg-muted/20 pdf-container ${compact ? "max-h-[65vh] min-h-[18rem] overflow-auto" : "overflow-hidden"}`}>
-        <div className={`flex w-full ${compact ? "min-w-max justify-center p-3" : "justify-center p-8"}`}>
+      <div
+        ref={containerRef}
+        className={`relative w-full rounded-lg border-2 border-border/50 bg-muted/20 pdf-container overflow-auto ${
+          compact ? "max-h-[80vh] min-h-[18rem]" : "min-h-[25rem]"
+        }`}
+      >
+        <div
+          className={`flex w-full min-w-0 ${
+            compact ? "p-3" : "p-4 sm:p-8"
+          }`}
+        >
           <div
-            className={`relative shadow-2xl ${compact ? "min-w-max" : ""} ${
+            className={`relative mx-auto shadow-2xl ${
               flipDirection === "forward" || flipDirection === "backward"
                 ? "page-fade-out"
                 : isTransitioning
@@ -424,7 +499,7 @@ export function PDFViewer({
           >
             <canvas
               ref={canvasRef}
-              className={compact ? "h-auto max-w-none" : "max-w-full h-auto"}
+              className="block h-auto max-w-none"
               style={{
                 opacity: rendering ? 0.3 : 1,
                 backfaceVisibility: "hidden",
