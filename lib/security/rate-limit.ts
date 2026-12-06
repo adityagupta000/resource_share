@@ -19,6 +19,7 @@ interface RateLimitRecord {
 
 export const MAX_RATE_LIMIT_ENTRIES = 10_000;
 const CLIENT_IP_HEADER = "x-campusconnect-client-ip";
+const RENDER_CLIENT_IP_HEADER = "cf-connecting-ip";
 const MAX_PATH_KEY_LENGTH = 256;
 const store = new Map<string, RateLimitRecord>();
 
@@ -38,7 +39,11 @@ function cleanupExpiredEntries(now: number): void {
 }
 
 export function getTrustedClientIp(request: NextRequest): string | undefined {
-  const value = request.headers.get(CLIENT_IP_HEADER)?.trim();
+  const header =
+    process.env.TRUSTED_CLIENT_IP_SOURCE === "render"
+      ? RENDER_CLIENT_IP_HEADER
+      : CLIENT_IP_HEADER;
+  const value = request.headers.get(header)?.trim();
   return value && isIP(value) ? value : undefined;
 }
 
