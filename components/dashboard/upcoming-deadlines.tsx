@@ -35,7 +35,11 @@ export function UpcomingDeadlines({ assignments }: UpcomingDeadlinesProps) {
   }
 
   return (
-    <Card className="border-border/50 bg-card/50">
+    <Card
+      className={`border-border/50 bg-card/50 ${
+        upcoming.length === 0 ? "lg:min-h-[14rem]" : ""
+      }`}
+    >
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-lg">
           <AlertCircle className="h-5 w-5 text-primary" />

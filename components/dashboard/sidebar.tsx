@@ -129,8 +129,7 @@ export function Sidebar({ profile }: SidebarProps) {
           <>
             <div className="my-2 border-t border-sidebar-border" />
             {adminNavigation.map((item) => {
-              const isActive =
-                pathname === item.href || pathname.startsWith(item.href + "/");
+              const isActive = pathname === item.href;
               return (
                 <Link
                   key={item.name}
@@ -249,7 +248,7 @@ export function Sidebar({ profile }: SidebarProps) {
       {/* Mobile sidebar - Samsung style */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 w-72 transform bg-sidebar transition-all duration-300 md:hidden rounded-r-3xl shadow-2xl",
+          "fixed inset-y-0 left-0 z-50 w-72 transform border-r border-white bg-sidebar transition-all duration-300 md:hidden rounded-r-md shadow-2xl",
           mobileOpen ? "translate-x-0" : "-translate-x-full",
         )}
       >

@@ -2,8 +2,10 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import type { Profile } from "@/lib/types";
 
+let mockPathname = "/dashboard";
+
 jest.mock("next/navigation", () => ({
-  usePathname: () => "/dashboard",
+  usePathname: () => mockPathname,
   useRouter: () => ({ push: jest.fn() }),
 }));
 
@@ -28,6 +30,10 @@ function profile(role: Profile["role"]): Profile {
 }
 
 describe("maintenance history navigation", () => {
+  beforeEach(() => {
+    mockPathname = "/dashboard";
+  });
+
   it("shows the link to admins and hides it from moderators and students", async () => {
     const { rerender } = render(<Sidebar profile={profile("admin")} />);
 
@@ -50,5 +56,43 @@ describe("maintenance history navigation", () => {
     expect(
       screen.queryByRole("link", { name: "Maintenance History" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("activates only Maintenance History on its route", async () => {
+    mockPathname = "/admin/maintenance";
+    render(<Sidebar profile={profile("admin")} />);
+
+    const adminLinks = await screen.findAllByRole("link", {
+      name: "Admin Panel",
+    });
+    const maintenanceLinks = await screen.findAllByRole("link", {
+      name: "Maintenance History",
+    });
+
+    adminLinks.forEach((link) =>
+      expect(link).not.toHaveClass("bg-sidebar-accent"),
+    );
+    maintenanceLinks.forEach((link) =>
+      expect(link).toHaveClass("bg-sidebar-accent"),
+    );
+  });
+
+  it("activates Admin Panel on its exact route", async () => {
+    mockPathname = "/admin";
+    render(<Sidebar profile={profile("admin")} />);
+
+    const adminLinks = await screen.findAllByRole("link", {
+      name: "Admin Panel",
+    });
+    const maintenanceLinks = screen.getAllByRole("link", {
+      name: "Maintenance History",
+    });
+
+    adminLinks.forEach((link) =>
+      expect(link).toHaveClass("bg-sidebar-accent"),
+    );
+    maintenanceLinks.forEach((link) =>
+      expect(link).not.toHaveClass("bg-sidebar-accent"),
+    );
   });
 });

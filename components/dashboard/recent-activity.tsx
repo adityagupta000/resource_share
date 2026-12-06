@@ -55,7 +55,11 @@ export function RecentActivity({
   };
 
   return (
-    <Card className="border-2 border-primary/50 bg-linear-to-br from-primary/5 to-transparent">
+    <Card
+      className={`border-2 border-primary/50 bg-linear-to-br from-primary/5 to-transparent ${
+        activities.length === 0 ? "lg:min-h-[18.5625rem]" : ""
+      }`}
+    >
       <CardHeader className="pb-4">
         <CardTitle className="text-lg font-bold uppercase tracking-wide">
           Recent Activity
