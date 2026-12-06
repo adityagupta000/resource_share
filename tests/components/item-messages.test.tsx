@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { ItemMessages } from "@/components/lost-and-found/item-messages";
 import { ItemConversationProvider } from "@/components/lost-and-found/item-conversation-context";
 import { fetchWithCSRF } from "@/lib/csrf";
@@ -107,7 +108,30 @@ function responseWith(body: unknown, status = 201): Response {
   return new Response(JSON.stringify(body), { status });
 }
 
+async function chooseParticipant(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+) {
+  await user.click(
+    screen.getByRole("combobox", { name: "Conversation participant" }),
+  );
+  await user.click(await screen.findByRole("option", { name }));
+}
+
+const originalHasPointerCapture = HTMLElement.prototype.hasPointerCapture;
+const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+
 describe("ItemMessages", () => {
+  beforeAll(() => {
+    HTMLElement.prototype.hasPointerCapture = () => false;
+    HTMLElement.prototype.scrollIntoView = () => {};
+  });
+
+  afterAll(() => {
+    HTMLElement.prototype.hasPointerCapture = originalHasPointerCapture;
+    HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+  });
+
   beforeEach(() => {
     window.sessionStorage.clear();
     mockFetchWithCSRF.mockReset();
@@ -131,18 +155,16 @@ describe("ItemMessages", () => {
   });
 
   it("keeps unsent text scoped to each selected claimant without sending on switch", async () => {
+    const user = userEvent.setup();
     renderOwnerMessages();
 
-    const participantSelect = screen.getByRole("combobox", {
-      name: "Conversation participant",
-    });
     const composer = () =>
       screen.getByPlaceholderText("Reply to this requester...");
 
-    fireEvent.change(participantSelect, { target: { value: claimantA } });
+    await chooseParticipant(user, "Claimant A");
     fireEvent.change(composer(), { target: { value: "Reply for A" } });
 
-    fireEvent.change(participantSelect, { target: { value: claimantB } });
+    await chooseParticipant(user, "Claimant B");
     await waitFor(() => expect(composer()).toHaveValue(""));
     expect(mockFetchWithCSRF).not.toHaveBeenCalled();
 
@@ -153,15 +175,16 @@ describe("ItemMessages", () => {
       ),
     );
 
-    fireEvent.change(participantSelect, { target: { value: claimantA } });
+    await chooseParticipant(user, "Claimant A");
     await waitFor(() => expect(composer()).toHaveValue("Reply for A"));
 
-    fireEvent.change(participantSelect, { target: { value: claimantB } });
+    await chooseParticipant(user, "Claimant B");
     await waitFor(() => expect(composer()).toHaveValue("Reply for B"));
     expect(mockFetchWithCSRF).not.toHaveBeenCalled();
   });
 
   it("restores a saved draft for a different claimant after switching", async () => {
+    const user = userEvent.setup();
     window.sessionStorage.setItem(
       draftStorageKey(claimantB),
       JSON.stringify({ messageText: "Saved reply for B" }),
@@ -169,15 +192,12 @@ describe("ItemMessages", () => {
 
     renderOwnerMessages();
 
-    const participantSelect = screen.getByRole("combobox", {
-      name: "Conversation participant",
-    });
     const composer = () =>
       screen.getByPlaceholderText("Reply to this requester...");
 
-    fireEvent.change(participantSelect, { target: { value: claimantA } });
+    await chooseParticipant(user, "Claimant A");
     fireEvent.change(composer(), { target: { value: "Reply for A" } });
-    fireEvent.change(participantSelect, { target: { value: claimantB } });
+    await chooseParticipant(user, "Claimant B");
 
     await waitFor(() => expect(composer()).toHaveValue("Saved reply for B"));
     expect(mockFetchWithCSRF).not.toHaveBeenCalled();
@@ -231,6 +251,7 @@ describe("ItemMessages", () => {
   });
 
   it("preserves the newly selected draft when an earlier conversation send resolves", async () => {
+    const user = userEvent.setup();
     let resolveSend!: (response: Response) => void;
     const pendingResponse = new Promise<Response>((resolve) => {
       resolveSend = resolve;
@@ -239,18 +260,15 @@ describe("ItemMessages", () => {
 
     renderOwnerMessages();
 
-    const participantSelect = screen.getByRole("combobox", {
-      name: "Conversation participant",
-    });
     const composer = () =>
       screen.getByPlaceholderText("Reply to this requester...");
 
-    fireEvent.change(participantSelect, { target: { value: claimantA } });
+    await chooseParticipant(user, "Claimant A");
     fireEvent.change(composer(), { target: { value: "Reply for A" } });
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
     await waitFor(() => expect(mockFetchWithCSRF).toHaveBeenCalledTimes(1));
-    fireEvent.change(participantSelect, { target: { value: claimantB } });
+    await chooseParticipant(user, "Claimant B");
     fireEvent.change(composer(), { target: { value: "Reply for B" } });
 
     await waitFor(() =>

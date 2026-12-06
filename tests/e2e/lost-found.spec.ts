@@ -174,6 +174,23 @@ test.describe("Lost & Found conversation privacy", () => {
           name: "Expired browser owner fixture",
         }),
       ).toBeVisible();
+      const ownerHeading = ownerPage.getByRole("heading", {
+        name: "Expired browser owner fixture",
+      });
+      const themeToggle = ownerPage.getByRole("button", {
+        name: "Toggle theme",
+      });
+      await expect(themeToggle).toBeVisible();
+      expect(
+        await ownerHeading.evaluate((heading) =>
+          heading.closest('[data-slot="card"]'),
+        ),
+      ).toBeNull();
+      expect(
+        await themeToggle.evaluate((toggle) =>
+          toggle.closest('[data-slot="card"]'),
+        ),
+      ).toBeNull();
 
       const strangerPage = await strangerContext.newPage();
       await strangerPage.goto(
@@ -257,8 +274,14 @@ test.describe("Lost & Found conversation privacy", () => {
       const ownerComposer = ownerPage.getByPlaceholder(
         "Reply to this requester...",
       );
+      const chooseParticipant = async (claimerName: string) => {
+        await participantSelect.click();
+        await ownerPage
+          .getByRole("option", { name: claimerName, exact: true })
+          .click();
+      };
       const openConversation = async (claimerName: string, reply: string) => {
-        await participantSelect.selectOption({ label: claimerName });
+        await chooseParticipant(claimerName);
         await ownerComposer.fill(reply);
         const responsePromise = ownerPage.waitForResponse(
           (response) =>
@@ -338,34 +361,23 @@ test.describe("Lost & Found conversation privacy", () => {
       await expect(ownerPage.getByRole("combobox", {
         name: "Conversation participant",
       })).toBeVisible();
-      const participantNames = await participantSelect
-        .locator("option")
-        .allTextContents();
-      expect(participantNames).toEqual(
-        expect.arrayContaining([names[1], names[2]]),
-      );
+      await participantSelect.click();
       await expect(
-        participantSelect.locator(`option[value="${userIds[1]}"]`),
-      ).toHaveText(names[1]);
+        ownerPage.getByRole("option", { name: names[1], exact: true }),
+      ).toBeVisible();
       await expect(
-        participantSelect.locator(`option[value="${userIds[2]}"]`),
-      ).toHaveText(names[2]);
-      await participantSelect.selectOption({ label: names[2] });
-      await expect(participantSelect).toHaveValue(userIds[2]);
+        ownerPage.getByRole("option", { name: names[2], exact: true }),
+      ).toBeVisible();
+      await ownerPage.getByRole("option", { name: names[2], exact: true }).click();
+      await expect(participantSelect).toHaveText(names[2]);
       await expect(ownerPage.getByText(secondText, { exact: true })).toBeVisible();
       await expect(ownerPage.getByText(firstText, { exact: true })).toHaveCount(0);
-      const selectedFirstParticipant = await participantSelect.selectOption({
-        label: names[1],
-      });
-      expect(selectedFirstParticipant).toEqual([userIds[1]]);
-      await expect(participantSelect).toHaveValue(userIds[1]);
+      await chooseParticipant(names[1]);
+      await expect(participantSelect).toHaveText(names[1]);
       await expect(ownerPage.getByText(firstText, { exact: true })).toBeVisible();
       await expect(ownerPage.getByText(secondText, { exact: true })).toHaveCount(0);
-      const selectedSecondParticipant = await participantSelect.selectOption({
-        label: names[2],
-      });
-      expect(selectedSecondParticipant).toEqual([userIds[2]]);
-      await expect(participantSelect).toHaveValue(userIds[2]);
+      await chooseParticipant(names[2]);
+      await expect(participantSelect).toHaveText(names[2]);
       await expect(ownerPage.getByText(secondText, { exact: true })).toBeVisible();
       await expect(ownerPage.getByText(firstText, { exact: true })).toHaveCount(0);
 
@@ -380,16 +392,16 @@ test.describe("Lost & Found conversation privacy", () => {
       });
 
       const composer = ownerPage.getByPlaceholder("Reply to this requester...");
-      await participantSelect.selectOption({ label: names[1] });
+      await chooseParticipant(names[1]);
       await composer.fill("Reply for A");
-      await participantSelect.selectOption({ label: names[2] });
+      await chooseParticipant(names[2]);
       await expect(composer).toHaveValue("");
       expect(messageSendRequests).toBe(0);
 
       await composer.fill("Reply for B");
-      await participantSelect.selectOption({ label: names[1] });
+      await chooseParticipant(names[1]);
       await expect(composer).toHaveValue("Reply for A");
-      await participantSelect.selectOption({ label: names[2] });
+      await chooseParticipant(names[2]);
       await expect(composer).toHaveValue("Reply for B");
 
       const sendRequestPromise = ownerPage.waitForRequest(
@@ -414,9 +426,9 @@ test.describe("Lost & Found conversation privacy", () => {
       await expect(ownerPage.getByText("Reply for B", { exact: true })).toBeVisible();
       expect(messageSendRequests).toBe(1);
 
-      await participantSelect.selectOption({ label: names[1] });
+      await chooseParticipant(names[1]);
       await expect(composer).toHaveValue("Reply for A");
-      await participantSelect.selectOption({ label: names[2] });
+      await chooseParticipant(names[2]);
       await expect(composer).toHaveValue("");
 
       const firstPage = await firstContext.newPage();
@@ -445,6 +457,15 @@ test.describe("Lost & Found conversation privacy", () => {
       await expect(strangerPage.getByText(secondText, { exact: true })).toHaveCount(0);
 
       await ownerPage.setViewportSize({ width: 390, height: 844 });
+      const themeToggle = ownerPage.getByRole("button", {
+        name: "Toggle theme",
+      });
+      await expect(themeToggle).toBeVisible();
+      expect(
+        await themeToggle.evaluate((toggle) =>
+          toggle.closest('[data-slot="card"]'),
+        ),
+      ).toBeNull();
       await expect(
         ownerPage.getByText(/Requests to review/),
       ).toBeVisible();
