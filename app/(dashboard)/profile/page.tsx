@@ -3,6 +3,7 @@ import { getUser } from "@/lib/auth/server"
 import { query } from "@/lib/database/client"
 import { ProfileForm } from "@/components/profile/profile-form"
 import { ChangePasswordForm } from "@/components/profile/change-password-form"
+import { DashboardPageHeader } from "@/components/dashboard/page-header"
 
 export default async function ProfilePage() {
   const { user, error } = await getUser()
@@ -22,10 +23,10 @@ export default async function ProfilePage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold md:text-3xl">Profile</h1>
-        <p className="text-muted-foreground">Manage your account settings and profile information.</p>
-      </div>
+      <DashboardPageHeader
+        title="Profile"
+        description="Manage your account settings and profile information."
+      />
 
       <ProfileForm profile={profile} email={user.email || ""} userId={user.id} />
       <ChangePasswordForm />
