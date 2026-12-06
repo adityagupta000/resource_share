@@ -297,7 +297,7 @@ export default function UploadResourcePage() {
                   aria-invalid={Boolean(fieldErrors.category)}
                   aria-describedby={fieldErrors.category ? "category-error" : undefined}
                 >
-                  <SelectTrigger className="bg-background rounded-lg">
+                  <SelectTrigger className="w-full bg-background rounded-lg">
                     <SelectValue placeholder="Select category" />
                   </SelectTrigger>
                   <SelectContent>
@@ -342,7 +342,7 @@ export default function UploadResourcePage() {
                   aria-invalid={Boolean(fieldErrors.semester)}
                   aria-describedby={fieldErrors.semester ? "semester-error" : undefined}
                 >
-                  <SelectTrigger className="bg-background rounded-lg">
+                  <SelectTrigger className="w-full bg-background rounded-lg">
                     <SelectValue placeholder="Select semester" />
                   </SelectTrigger>
                   <SelectContent>
@@ -366,7 +366,7 @@ export default function UploadResourcePage() {
                   aria-invalid={Boolean(fieldErrors.branch)}
                   aria-describedby={fieldErrors.branch ? "branch-error" : undefined}
                 >
-                  <SelectTrigger className="bg-background rounded-lg">
+                  <SelectTrigger className="w-full bg-background rounded-lg">
                     <SelectValue placeholder="Select branch" />
                   </SelectTrigger>
                   <SelectContent>

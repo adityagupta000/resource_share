@@ -449,6 +449,35 @@ test.describe("Lost & Found conversation privacy", () => {
         ownerPage.getByText(/Requests to review/),
       ).toBeVisible();
       await expect(ownerPage.getByLabel("Conversation participant")).toBeVisible();
+      const requestPanel = ownerPage
+        .getByText("Requests to review")
+        .locator('xpath=ancestor::div[@data-slot="card"][1]');
+      const mobileActionBounds = await requestPanel
+        .locator("article")
+        .first()
+        .getByRole("button")
+        .evaluateAll((buttons) =>
+          buttons.map((button) => {
+            const bounds = button.getBoundingClientRect();
+            return { left: bounds.left, right: bounds.right, top: bounds.top };
+          }),
+        );
+      const mobileViewport = await ownerPage.evaluate(() => ({
+        clientWidth: document.documentElement.clientWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+      }));
+      expect(mobileViewport.scrollWidth).toBeLessThanOrEqual(
+        mobileViewport.clientWidth,
+      );
+      expect(mobileActionBounds).toHaveLength(3);
+      expect(mobileActionBounds[0].top).toBeLessThan(mobileActionBounds[1].top);
+      expect(mobileActionBounds[1].top).toBeLessThan(mobileActionBounds[2].top);
+      expect(
+        mobileActionBounds.every(
+          ({ left, right }) =>
+            left >= 0 && right <= mobileViewport.clientWidth,
+        ),
+      ).toBe(true);
     } finally {
       await Promise.all([
         ownerContext.close(),
