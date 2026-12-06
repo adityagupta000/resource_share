@@ -1366,5 +1366,74 @@ describeIfEnabled("PostgreSQL lost-item conversations and claims", () => {
       message_count: 2,
     });
     expect(byId.get(approvedClaim.id)?.conversation_opened_at).not.toBeNull();
+
+    const legacyClient = await appPool.connect();
+    try {
+      await legacyClient.query("BEGIN");
+      await legacyClient.query(
+        `INSERT INTO public.claims
+         (item_id, claimer_id, claim_description, claim_status)
+         VALUES ($1, $2, 'Legacy application retry', 'pending')`,
+        [firstItemId, users[4]],
+      );
+      await expect(
+        legacyClient.query(
+          `INSERT INTO public.item_messages
+           (item_id, sender_id, receiver_id, message_text)
+           VALUES ($1, $2, $3, $4)`,
+          [
+            firstItemId,
+            users[4],
+            users[0],
+            'Claim submitted: "Legacy application retry"',
+          ],
+        ),
+      ).rejects.toMatchObject({
+        code: "P0001",
+        message: "CONVERSATION_CLOSED",
+      });
+    } finally {
+      try {
+        await legacyClient.query("ROLLBACK");
+      } finally {
+        legacyClient.release();
+      }
+    }
+
+    const afterLegacyRollback = await ownerPool.query(
+      `SELECT
+         (SELECT COUNT(*)::int FROM public.claims
+          WHERE item_id = $1) AS claims,
+         (SELECT COUNT(*)::int FROM public.item_messages
+          WHERE item_id = $1) AS messages`,
+      [firstItemId],
+    );
+    expect(afterLegacyRollback.rows).toEqual([{ claims: 2, messages: 4 }]);
+
+    const compatibleReply = await sendMessage(
+      firstItemId,
+      tokens[0],
+      users[1],
+      "Reply from the migrated-schema-compatible app",
+    );
+    expect(compatibleReply.status).toBe(201);
+    const compatibleRequesterReply = await sendMessage(
+      firstItemId,
+      tokens[1],
+      users[0],
+      "Requester reply after migration",
+    );
+    expect(compatibleRequesterReply.status).toBe(201);
+    const compatibleThreadState = await ownerPool.query(
+      `SELECT c.conversation_opened_at,
+              COUNT(im.id)::int AS message_count
+       FROM public.claims c
+       JOIN public.item_messages im ON im.item_id = c.item_id
+       WHERE c.id = $1
+       GROUP BY c.id`,
+      [noticeOnlyClaim.id],
+    );
+    expect(compatibleThreadState.rows[0].conversation_opened_at).not.toBeNull();
+    expect(compatibleThreadState.rows[0].message_count).toBe(6);
   });
 });

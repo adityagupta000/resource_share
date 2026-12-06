@@ -159,28 +159,82 @@ Write-only archive of expired items. No UI reads from it currently.
 
 Existing databases must apply
 `database/migrations/20261206_phase07_claim_conversation_opening.sql` before the updated
-application accepts traffic. This is a deliberately incompatible transition for old
-application instances: the old claim route writes a synthetic requester-authored
-"Claim submitted" message, which the new database guard rejects. Do not run old and new
-application versions concurrently for claim or message writes.
+application accepts traffic. The migration is forward-only. It adds
+`claims.conversation_opened_at` and updates the database message guard. Existing
+owner-authored replies are backfilled as opened conversations; synthetic claim and
+decision notices do not count as replies. Existing pending requests with no identifiable
+genuine owner reply remain unopened. Their history is retained, and the poster can open
+them by sending a new reply. Existing approved conversations remain available when an
+actual owner reply can be identified; approval notices alone do not open them.
 
-Use this deployment order:
+### Deployment order and draining old instances
 
-1. Pause public traffic and stop/drain every old application instance so no old claim or
-   message write can race with the schema change.
-2. Apply the forward migration using the normal database migration process.
-3. Deploy the new application version to every instance.
-4. Resume traffic only after old instances are confirmed stopped and the new version is
-   serving all requests.
+The old claim route inserts a claim and a synthetic requester-authored "Claim submitted"
+message in one transaction. The migrated database rejects that message because the
+poster has not opened the conversation. The old route therefore returns its generic 500
+response and its transaction rolls back both inserts. Do not run old and new application
+versions concurrently for claim or message writes.
 
-The migration adds `conversation_opened_at` and updates the database message guard. Existing
-owner-authored replies are backfilled as opened conversations; synthetic claim and decision
-notices do not count as replies. Existing pending requests with no identifiable genuine owner
-reply remain unopened. Their history is retained, and the poster can open them by sending a
-new reply. Existing approved conversations remain available when an actual owner reply can be
-identified; approval notices alone do not open them.
+For the Render web service, use this sequence:
 
-The normal migration runner is forward-only. Keep this migration during application
-rollbacks: older application code is not compatible with its message-write guard. A database
-rollback requires a separate review of messages and claim state and must not be treated as an
-automatic operation.
+1. Disable automatic deploys and pause any scheduled worker or private service that can
+   write `lost_items`, `claims`, or `item_messages`. Confirm the actual Render service
+   plan and instance topology before the maintenance window.
+2. On a paid Render web service, enable **Settings → Maintenance Mode**. Verify that the
+   public URL returns Render's maintenance response. Maintenance Mode blocks public
+   requests but leaves the service running and reachable over Render's private network
+   and SSH; it is not the process stop.
+3. On **Compute → Manual Scaling**, disable autoscaling if enabled and scale the web
+   service to **0 instances**. Wait for the Render Events page to show the scale-down
+   completed. From a database admin connection, verify no sessions remain for the
+   application's database login role (substitute its actual name for
+   `<DB_APP_USER>`):
+
+   ```sql
+   SELECT pid, usename, state, xact_start, application_name
+   FROM pg_stat_activity
+   WHERE datname = current_database()
+     AND usename = '<DB_APP_USER>';
+   ```
+
+   The query must return no rows. Also confirm that no other service or private caller
+   using the same database role is writing these tables. Do not apply the migration
+   while an old instance or writer can still reach the database.
+4. Take/verify the normal database backup or point-in-time recovery coverage. Apply
+   `database/migrations/20261206_phase07_claim_conversation_opening.sql` once using the
+   production migration process.
+5. Deploy application revision
+   `539a671edb06a27c6a6258e411901b4a5937fa19` (or a later revision verified compatible
+   with this schema). Restore the intended instance count while Maintenance Mode remains
+   enabled. Confirm the new revision is serving and passes readiness and Lost & Found
+   smoke checks.
+6. Re-enable scheduled/private writers, then disable Maintenance Mode and verify public
+   traffic reaches the new revision.
+
+Render documents that Maintenance Mode is available only for paid web services and does
+not stop the process. Manual scaling to zero and the completed scale-down event are
+therefore separate required checks. If the deployed service does not offer both controls,
+or if its plan/topology cannot be confirmed, **do not run the migration**; first arrange
+an equivalent public traffic gate and a verified way to stop and drain every writer.
+See [Render Maintenance Mode](https://render.com/docs/maintenance-mode) and
+[Render scaling](https://render.com/docs/scaling).
+
+### Tested backout behavior
+
+The disposable PostgreSQL integration test applies the exact forward migration after
+seeding legacy claims and messages, then exercises the old and new write behaviors:
+
+- The old claim route's transaction shape is replayed using the application database
+  role. The claim insert succeeds, the legacy synthetic message is rejected with
+  `CONVERSATION_CLOSED`, and rolling back the transaction leaves the fixture at two
+  claims and four original messages. No partial claim or message is left behind.
+- The feature application revision above runs against the migrated schema: the poster's
+  reply opens the legacy pending conversation, the requester can reply, and all six
+  messages are present afterward.
+
+If an application deployment must be backed out after migration, keep the migration and
+deploy the tested compatible revision above (or a later compatible fix). Do **not**
+redeploy the pre-migration application revision or run a down migration: the old claim
+route is incompatible with the new guard, and reversing the guard could permit writes to
+unopened or closed conversations. The schema migration preserves existing claims and
+messages; restoring a database backup is not the routine application rollback procedure.
