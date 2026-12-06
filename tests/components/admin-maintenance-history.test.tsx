@@ -24,12 +24,89 @@ describe("MaintenanceHistory", () => {
 
     render(<MaintenanceHistory {...history} />);
 
-    expect(screen.getAllByText("Skipped")).toHaveLength(2);
+    expect(screen.getAllByText("Skipped")).toHaveLength(4);
     expect(screen.getAllByText("Workflow dispatch")).toHaveLength(2);
     expect(screen.getAllByText(/IST$/)).toHaveLength(2);
     expect(
       screen.getAllByRole("link", { name: "View run" })[0],
     ).toHaveAttribute("href", run.html_url);
+  });
+
+  it("visualizes real run outcomes for each workflow", () => {
+    const history: MaintenanceHistoryData = {
+      backup: {
+        available: true,
+        runs: [
+          { ...run, id: 101, conclusion: "success" },
+          { ...run, id: 102, conclusion: "skipped" },
+          { ...run, id: 103, conclusion: "failure" },
+        ],
+      },
+      cleanup: {
+        available: true,
+        runs: [{ ...run, id: 104, conclusion: "success" }],
+      },
+    };
+
+    render(<MaintenanceHistory {...history} />);
+
+    expect(
+      screen.getByRole("img", {
+        name: "Backups run outcomes: 1 successful, 1 skipped, 1 failed, across 3 runs",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", {
+        name: "Cleanups run outcomes: 1 successful, across 1 run",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Run outcomes")).toHaveLength(1);
+    expect(screen.getByText("Outcome mix · latest 3 runs")).toBeInTheDocument();
+  });
+
+  it("plots daily backup and cleanup activity from run timestamps", () => {
+    const history: MaintenanceHistoryData = {
+      backup: {
+        available: true,
+        runs: [
+          run,
+          {
+            ...run,
+            id: 102,
+            created_at: "2026-12-03T08:30:21Z",
+            run_started_at: "2026-12-03T08:30:21Z",
+          },
+        ],
+      },
+      cleanup: { available: true, runs: [run] },
+    };
+
+    render(<MaintenanceHistory {...history} />);
+
+    expect(
+      screen.getByRole("img", {
+        name: "Daily workflow run counts from 2 Dec to 3 Dec. Backups: 2 runs; Cleanups: 1 run.",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Workflow run activity")).toBeInTheDocument();
+    expect(screen.getByText("Runs per day")).toBeInTheDocument();
+    expect(screen.getByText("Date (IST)")).toBeInTheDocument();
+    expect(screen.getByText("Source: latest available GitHub Actions runs on main.")).toBeInTheDocument();
+  });
+
+  it("omits a chart when workflow history is unavailable or empty", () => {
+    const history: MaintenanceHistoryData = {
+      backup: { available: false, runs: [] },
+      cleanup: { available: true, runs: [] },
+    };
+
+    render(<MaintenanceHistory {...history} />);
+
+    expect(screen.queryByRole("img", { name: /run outcomes:/ })).toBeNull();
+    expect(
+      screen.queryByRole("img", { name: /Daily workflow run counts/ }),
+    ).toBeNull();
+    expect(screen.queryByText("Run outcomes")).toBeNull();
   });
 
   it("shows the recorded rollback and keeps the remaining workflow history visible on API failure", () => {
@@ -43,7 +120,7 @@ describe("MaintenanceHistory", () => {
     expect(
       screen.getByText(/GitHub Actions history is unavailable right now/),
     ).toBeInTheDocument();
-    expect(screen.getByText("Cleanups")).toBeInTheDocument();
+    expect(screen.getAllByText("Cleanups")).toHaveLength(3);
     expect(screen.getByText("#14")).toBeInTheDocument();
     expect(screen.getByText("December 2, 2026")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open runbook record" })).toHaveAttribute(

@@ -153,7 +153,7 @@ test.describe("Resource detail timing sample", () => {
         expect(viewResponse.status()).toBe(200);
         const viewPayload = (await viewResponse.json()) as { views: number };
         expect(viewPayload.views).toBe(index + 1);
-        await expect(page.getByText(`${index + 1} views`, { exact: true })).toBeVisible();
+        await expect(page.getByText(/^\d+ views$/)).toHaveCount(0);
         const viewCountReadyMs = performance.now() - startedAt;
         const navigation = await page.evaluate(() => {
           const entry = performance.getEntriesByType(

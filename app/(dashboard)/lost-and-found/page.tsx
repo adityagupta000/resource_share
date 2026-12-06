@@ -250,33 +250,23 @@ export default async function LostAndFoundPage({
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <Card className="rounded-xl border-2 border-primary/20 bg-linear-to-br from-primary/10 to-transparent p-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-3xl font-bold">Lost & Found</h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              Help find lost items and reunite them with owners
-            </p>
-          </div>
-          <Link href="/lost-and-found/post">
-            <Button className="gap-2 rounded-lg">
-              <Plus className="h-4 w-4" />
-              Post Item
-            </Button>
-          </Link>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold md:text-3xl">Lost & Found</h1>
+          <p className="text-muted-foreground">
+            Help find lost items and reunite them with owners
+          </p>
         </div>
-      </Card>
+        <Button asChild>
+          <Link href="/lost-and-found/post">
+            <Plus className="mr-2 h-4 w-4" />
+            Post Item
+          </Link>
+        </Button>
+      </div>
 
       {/* Filters */}
-      <Card className="rounded-xl border-border/50 bg-card/50 p-6">
-        <LostAndFoundFilters
-          userId={user.id}
-          search={params.search}
-          status={params.status}
-          category={params.category}
-        />
-      </Card>
+      <LostAndFoundFilters />
 
       {/* Items Grid with Suspense */}
       <Suspense

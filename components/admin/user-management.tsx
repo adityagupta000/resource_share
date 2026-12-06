@@ -173,12 +173,12 @@ export function UserManagement({
         <Input
           placeholder={
             canSearchEmail
-              ? "Search the latest 50 users by name, email, or roll number..."
-              : "Search the latest 50 users by name or account reference..."
+              ? "Search by name, email, or roll number..."
+              : "Search by name or account reference..."
           }
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="pl-10"
+          className="h-11 border-border/70 bg-background pl-10"
         />
       </div>
 
@@ -187,6 +187,8 @@ export function UserManagement({
           const roleColor = getRoleBadgeColor(user.role ?? "unassigned");
           const selectedRole = selectedRoles[user.account_ref] ?? "unassigned";
           const reason = actionReasons[user.account_ref] ?? "";
+          const roleChangeNeedsReason =
+            selectedRole !== (user.role ?? "unassigned") && !reason.trim();
           const isSelf = user.user_id === currentAdminId;
           const isBusy = updatingUserId === user.user_id;
           return (
@@ -233,10 +235,15 @@ export function UserManagement({
                 {canEditRoles && user.user_id && (
                   <div className="flex flex-col items-stretch gap-2 sm:items-end">
                     <Input
+                      key={selectedRole}
                       aria-label={`Reason for actions on ${user.name}`}
+                      aria-invalid={roleChangeNeedsReason}
                       placeholder="Reason required"
                       maxLength={500}
                       value={reason}
+                      className={
+                        roleChangeNeedsReason ? "role-reason-blink" : undefined
+                      }
                       onChange={(event) =>
                         setActionReasons((current) => ({
                           ...current,

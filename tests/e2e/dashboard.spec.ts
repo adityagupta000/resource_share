@@ -172,11 +172,18 @@ test.describe("Dashboard data and navigation", () => {
     try {
       await page.goto(`${appBaseURL}/lost-and-found`);
       await page.getByPlaceholder("Search items...").fill(lostItemTag);
-      await page.getByRole("button", { name: "Apply Filters" }).click();
       await expect(page).toHaveURL(/search=phase09-lost-/);
       await expect(
         page.getByRole("heading", { name: finalLostItemTitle }),
       ).toHaveCount(0);
+
+      await page.getByRole("combobox", { name: "Status" }).click();
+      await page.getByRole("option", { name: "Lost" }).click();
+      await expect(page).toHaveURL(/status=lost/);
+
+      await page.getByRole("combobox", { name: "Category" }).click();
+      await page.getByRole("option", { name: "Other" }).click();
+      await expect(page).toHaveURL(/category=other/);
 
       await page.getByRole("link", { name: "Next" }).click();
       await expect(

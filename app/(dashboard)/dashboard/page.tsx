@@ -133,7 +133,11 @@ async function DashboardContent() {
           </div>
 
           {/* Quick Stats Cards */}
-          <Card className="border-2 border-primary/50 bg-linear-to-br from-primary/10 to-transparent">
+          <Card
+            className={`border-2 border-primary/50 bg-linear-to-br from-primary/10 to-transparent ${
+              assignments.length === 0 ? "lg:min-h-[16.5rem]" : ""
+            }`}
+          >
             <CardHeader className="pb-3">
               <CardTitle className="text-xs sm:text-sm font-bold uppercase tracking-wide">
                 Semester Overview

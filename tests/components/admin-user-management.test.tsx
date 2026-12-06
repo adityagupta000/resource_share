@@ -77,7 +77,7 @@ describe("UserManagement", () => {
     );
 
     const search = screen.getByPlaceholderText(
-      "Search the latest 50 users by name or account reference...",
+      "Search by name or account reference...",
     );
     expect(container.textContent).toContain(adminUser.account_ref);
     expect(container.textContent).not.toContain(adminUser.email);
@@ -115,16 +115,26 @@ describe("UserManagement", () => {
         currentAdminId="00000000-0000-4000-8000-000000000099"
       />,
     );
-    const reason = screen.getByRole("textbox", {
-      name: `Reason for actions on ${adminUser.name}`,
-    });
-    await user.type(reason, "Assigning moderation duties");
     await user.click(
       screen.getByRole("combobox", { name: `Role for ${adminUser.name}` }),
     );
     await user.click(screen.getByRole("option", { name: "Moderator" }));
+    const activeReason = screen.getByRole("textbox", {
+      name: `Reason for actions on ${adminUser.name}`,
+    });
+    expect(activeReason).toHaveAttribute("aria-invalid", "true");
+    expect(activeReason).toHaveClass("role-reason-blink");
+    const saveRoleButton = screen.getByRole("button", {
+      name: `Save role for ${adminUser.name}`,
+    });
+    expect(saveRoleButton).toBeDisabled();
+
+    await user.type(activeReason, "Assigning moderation duties");
+    expect(activeReason).toHaveAttribute("aria-invalid", "false");
+    expect(activeReason).not.toHaveClass("role-reason-blink");
+    expect(saveRoleButton).toBeEnabled();
     await user.click(
-      screen.getByRole("button", { name: `Save role for ${adminUser.name}` }),
+      saveRoleButton,
     );
 
     await waitFor(() => {
@@ -141,8 +151,8 @@ describe("UserManagement", () => {
       );
     });
 
-    await user.clear(reason);
-    await user.type(reason, "Temporary access review");
+    await user.clear(activeReason);
+    await user.type(activeReason, "Temporary access review");
     await user.click(
       screen.getByRole("button", {
         name: `Suspend account for ${adminUser.name}`,

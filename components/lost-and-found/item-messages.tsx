@@ -1,14 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { fetchWithCSRF } from "@/lib/csrf";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Loader2, Send, MessageSquare } from "lucide-react";
+import { Loader2, Send, MessageSquare, Mail } from "lucide-react";
 import type { ItemMessage } from "@/lib/types";
 import { format } from "date-fns";
 import { useFormDraft } from "@/hooks/use-form-draft";
@@ -104,14 +104,27 @@ export function ItemMessages({
     : undefined;
 
   return (
-    <Card className="rounded-xl border-border/50 bg-card/50">
-      <CardHeader>
+    <Card className="gap-0 rounded-xl border-border/50 bg-card/50 py-0">
+      <div className="space-y-4 p-6">
+        <h3 className="text-lg font-bold">
+          Posted By:{" "}
+          <span className="text-red-600 dark:text-red-400">
+            {itemOwnerName || "Anonymous User"}
+          </span>
+        </h3>
+        {!isOwner && (
+          <Button variant="outline" className="w-full gap-2 rounded-lg">
+            <Mail className="h-4 w-4" />
+            Contact Owner
+          </Button>
+        )}
+      </div>
+      <div className="border-t border-border/50" />
+      <div className="space-y-4 p-6">
         <CardTitle className="flex items-center gap-2">
           <MessageSquare className="h-5 w-5" />
           Messages ({conversationMessages.length})
         </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
         {isOwner && participants.length > 1 && (
           <label className="block space-y-2 text-sm font-medium">
             Conversation
@@ -150,9 +163,7 @@ export function ItemMessages({
                     <p className="font-medium text-sm">
                       {msg.profiles?.name || "Anonymous"}
                     </p>
-                    <span className="text-xs text-muted-foreground">
-                      {format(new Date(msg.sent_at), "MMM d, HH:mm")}
-                    </span>
+                    <MessageTimestamp sentAt={msg.sent_at} />
                   </div>
                   <p className="text-sm text-muted-foreground break-words">
                     {msg.message_text}
@@ -200,8 +211,25 @@ export function ItemMessages({
             to send messages
           </div>
         )}
-      </CardContent>
+      </div>
     </Card>
+  );
+}
+
+function MessageTimestamp({ sentAt }: { sentAt: string }) {
+  const [formatted, setFormatted] = useState("");
+
+  useEffect(() => {
+    setFormatted(format(new Date(sentAt), "MMM d, HH:mm"));
+  }, [sentAt]);
+
+  return (
+    <time
+      dateTime={sentAt}
+      className="min-w-[7.5rem] text-right text-xs text-muted-foreground"
+    >
+      {formatted}
+    </time>
   );
 }
 
@@ -218,7 +246,7 @@ function ItemMessageComposer({
   onSent,
 }: ItemMessageComposerProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { formData, setFormData, clearDraft, resetDraft } = useFormDraft(
+  const { formData, setFormData, clearDraft } = useFormDraft(
     `lost-item-message:${itemId}:${otherPartyId}`,
     { messageText: "" },
     { userId },
@@ -308,9 +336,6 @@ function ItemMessageComposer({
             className="rounded-lg bg-background"
             disabled={isSubmitting}
           />
-          <Button type="button" variant="outline" onClick={resetDraft} className="w-full">
-            Clear draft
-          </Button>
           <Button
             onClick={handleSendMessage}
             disabled={isSubmitting || !messageText.trim()}

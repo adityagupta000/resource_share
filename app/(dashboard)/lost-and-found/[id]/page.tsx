@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Mail, MapPin, Clock, ChevronLeft } from "lucide-react";
+import { MapPin, Clock, ChevronLeft } from "lucide-react";
 import { getUser } from "@/lib/auth/server";
 import { query } from "@/lib/database/client";
 import { notFound } from "next/navigation";
@@ -157,9 +157,9 @@ export default async function ItemDetailPage({
         </Link>
       </Button>
 
-      <div className="grid gap-6 grid-cols-1 lg:grid-cols-3">
+      <div className="grid gap-6 grid-cols-1 lg:grid-cols-[1.7fr_1fr]">
         {/* Main content */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="space-y-6">
           {/* Header Card with Image & Details Combined */}
           <Card className="rounded-xl border-border/50 bg-card/50 overflow-hidden">
             {/* Image Section */}
@@ -259,7 +259,10 @@ export default async function ItemDetailPage({
             />
           )}
 
-          {/* Messages Section */}
+        </div>
+
+        {/* Sidebar */}
+        <div className="space-y-6">
           <ItemMessages
             itemId={itemId}
             itemOwnerId={item.user_id}
@@ -268,33 +271,6 @@ export default async function ItemDetailPage({
             userId={user.id}
             claimStatus={userClaim?.claim_status}
           />
-        </div>
-
-        {/* Sidebar */}
-        <div className="space-y-6">
-          {/* Owner info */}
-          <Card className="rounded-xl border-border/50 bg-card/50 p-6">
-            <h3 className="font-bold text-lg mb-4">Posted By</h3>
-            <div className="space-y-4">
-              <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/30 border border-border/50">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-lg font-bold text-primary">
-                  {item.name?.charAt(0).toUpperCase() || "U"}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-semibold truncate">{item.name || "Anonymous User"}</p>
-                </div>
-              </div>
-              {!isOwner && (
-                <Button
-                  variant="outline"
-                  className="w-full gap-2 rounded-lg"
-                >
-                  <Mail className="h-4 w-4" />
-                  Contact Owner
-                </Button>
-              )}
-            </div>
-          </Card>
         </div>
       </div>
     </div>

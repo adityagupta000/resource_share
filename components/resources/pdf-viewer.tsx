@@ -28,9 +28,16 @@ function isRenderingCancelledError(error: unknown): boolean {
 interface PDFViewerProps {
   fileUrl: string;
   onDownload: () => void;
+  showDownloadButton?: boolean;
+  compact?: boolean;
 }
 
-export function PDFViewer({ fileUrl, onDownload }: PDFViewerProps) {
+export function PDFViewer({
+  fileUrl,
+  onDownload,
+  showDownloadButton = true,
+  compact = false,
+}: PDFViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const renderTaskRef = useRef<any>(null);
   const loadingTaskRef = useRef<any>(null);
@@ -266,7 +273,7 @@ export function PDFViewer({ fileUrl, onDownload }: PDFViewerProps) {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 space-y-4">
+      <div className={`flex flex-col items-center justify-center space-y-4 ${compact ? "py-10" : "py-20"}`}>
         <div className="animate-spin inline-flex items-center justify-center">
           <div className="h-12 w-12 rounded-full border-4 border-primary/20 border-t-primary" />
         </div>
@@ -277,7 +284,7 @@ export function PDFViewer({ fileUrl, onDownload }: PDFViewerProps) {
 
   if (error) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 space-y-4">
+      <div className={`flex flex-col items-center justify-center space-y-4 ${compact ? "py-10" : "py-20"}`}>
         <div className="rounded-full bg-destructive/10 p-6">
           <svg
             className="h-12 w-12 text-destructive"
@@ -299,18 +306,20 @@ export function PDFViewer({ fileUrl, onDownload }: PDFViewerProps) {
           </h3>
           <p className="text-sm text-muted-foreground max-w-md">{error}</p>
         </div>
-        <Button onClick={onDownload} className="gap-2">
-          <Download className="h-4 w-4" />
-          Download File Instead
-        </Button>
+        {showDownloadButton && (
+          <Button onClick={onDownload} className="gap-2">
+            <Download className="h-4 w-4" />
+            Download File Instead
+          </Button>
+        )}
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <div className={compact ? "space-y-2" : "space-y-4"}>
       {/* Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border/50 bg-background/50 p-4">
+      <div className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/50 bg-background/50 ${compact ? "p-2 sm:p-3" : "gap-4 p-4"}`}>
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
@@ -343,6 +352,7 @@ export function PDFViewer({ fileUrl, onDownload }: PDFViewerProps) {
           <Button
             variant="outline"
             size="sm"
+            aria-label="Zoom out"
             onClick={zoomOut}
             disabled={scale <= 0.5 || rendering || isTransitioning}
           >
@@ -354,6 +364,7 @@ export function PDFViewer({ fileUrl, onDownload }: PDFViewerProps) {
           <Button
             variant="outline"
             size="sm"
+            aria-label="Zoom in"
             onClick={zoomIn}
             disabled={scale >= 3 || rendering || isTransitioning}
           >
@@ -361,10 +372,12 @@ export function PDFViewer({ fileUrl, onDownload }: PDFViewerProps) {
           </Button>
         </div>
 
-        <Button onClick={onDownload} size="sm" className="gap-2">
-          <Download className="h-4 w-4" />
-          Download
-        </Button>
+        {showDownloadButton && (
+          <Button onClick={onDownload} size="sm" className="gap-2">
+            <Download className="h-4 w-4" />
+            Download
+          </Button>
+        )}
       </div>
 
       {/* PDF Canvas with Smooth Fade Transition */}
@@ -392,13 +405,13 @@ export function PDFViewer({ fileUrl, onDownload }: PDFViewerProps) {
           animation: pageFadeIn 0.4s ease-in-out;
         }
         .pdf-container {
-          min-height: 400px;
+          min-height: ${compact ? "18rem" : "400px"};
         }
       `}</style>
-      <div className="relative overflow-hidden rounded-lg border-2 border-border/50 bg-muted/20 pdf-container">
-        <div className="flex justify-center p-8 w-full">
+      <div className={`relative rounded-lg border-2 border-border/50 bg-muted/20 pdf-container ${compact ? "max-h-[65vh] min-h-[18rem] overflow-auto" : "overflow-hidden"}`}>
+        <div className={`flex w-full ${compact ? "min-w-max justify-center p-3" : "justify-center p-8"}`}>
           <div
-            className={`relative shadow-2xl ${
+            className={`relative shadow-2xl ${compact ? "min-w-max" : ""} ${
               flipDirection === "forward" || flipDirection === "backward"
                 ? "page-fade-out"
                 : isTransitioning
@@ -411,7 +424,7 @@ export function PDFViewer({ fileUrl, onDownload }: PDFViewerProps) {
           >
             <canvas
               ref={canvasRef}
-              className="max-w-full h-auto"
+              className={compact ? "h-auto max-w-none" : "max-w-full h-auto"}
               style={{
                 opacity: rendering ? 0.3 : 1,
                 backfaceVisibility: "hidden",
