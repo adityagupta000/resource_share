@@ -72,17 +72,6 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
          RETURNING *`,
         [item_id, userId, claim_description],
       );
-      await client.query(
-        `INSERT INTO public.item_messages
-         (item_id, sender_id, receiver_id, message_text)
-         VALUES ($1, $2, $3, $4)`,
-        [
-          item_id,
-          userId,
-          item.user_id,
-          `Claim submitted: "${claim_description}"`,
-        ],
-      );
       return claimResult.rows[0];
     });
 

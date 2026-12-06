@@ -49,6 +49,14 @@ function mockResponse(body: any, init: { status: number }) {
   } as unknown as Response;
 }
 
+function renderFoundClaimForm() {
+  const result = render(
+    <ClaimForm itemId="item-123" isOwner={false} itemStatus="found" />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Claim this item" }));
+  return result;
+}
+
 describe("ClaimForm", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -63,57 +71,66 @@ describe("ClaimForm", () => {
 
     it("should not show the claim form", () => {
       render(<ClaimForm itemId="item-123" isOwner={true} />);
-      expect(screen.queryByText("Claim This Item")).not.toBeInTheDocument();
-      expect(screen.queryByText("Submit Claim")).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Claim this item" }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Send request" })).not.toBeInTheDocument();
     });
 
     it("should show explanation that owner cannot claim", () => {
       render(<ClaimForm itemId="item-123" isOwner={true} />);
       expect(
-        screen.getByText(/cannot claim your own item/i),
+        screen.getByText(/cannot request your own item/i),
       ).toBeInTheDocument();
     });
   });
 
   describe("when user is NOT the owner", () => {
-    it("should render the claim form", () => {
+    it("opens the short request form from the found-item action", () => {
       render(<ClaimForm itemId="item-123" isOwner={false} />);
-      expect(screen.getByText("Claim This Item")).toBeInTheDocument();
-      expect(screen.getByText("Submit Claim")).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Claim this item" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Claim this item" }));
+      expect(
+        screen.getByPlaceholderText(/private identifying detail/i),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Send request" })).toBeInTheDocument();
     });
 
     it("should render textarea for claim description", () => {
-      render(<ClaimForm itemId="item-123" isOwner={false} />);
+      renderFoundClaimForm();
       expect(
-        screen.getByPlaceholderText(/describe identifying features/i),
+        screen.getByPlaceholderText(/private identifying detail/i),
       ).toBeInTheDocument();
     });
 
     it("should disable submit button when textarea is empty", () => {
-      render(<ClaimForm itemId="item-123" isOwner={false} />);
-      const submitBtn = screen.getByRole("button", { name: /submit claim/i });
+      renderFoundClaimForm();
+      const submitBtn = screen.getByRole("button", { name: /send request/i });
       expect(submitBtn).toBeDisabled();
     });
 
     it("should enable submit button when text is entered", () => {
-      render(<ClaimForm itemId="item-123" isOwner={false} />);
+      renderFoundClaimForm();
       const textarea = screen.getByPlaceholderText(
-        /describe identifying features/i,
+        /private identifying detail/i,
       );
       fireEvent.change(textarea, { target: { value: "My blue backpack details" } });
 
-      const submitBtn = screen.getByRole("button", { name: /submit claim/i });
+      const submitBtn = screen.getByRole("button", { name: /send request/i });
       expect(submitBtn).not.toBeDisabled();
     });
 
     it("should still disable submit for whitespace-only input", () => {
-      render(<ClaimForm itemId="item-123" isOwner={false} />);
+      renderFoundClaimForm();
       const textarea = screen.getByPlaceholderText(
-        /describe identifying features/i,
+        /private identifying detail/i,
       );
       fireEvent.change(textarea, { target: { value: "   " } });
 
-      const submitBtn = screen.getByRole("button", { name: /submit claim/i });
+      const submitBtn = screen.getByRole("button", { name: /send request/i });
       expect(submitBtn).toBeDisabled();
     });
 
@@ -122,12 +139,12 @@ describe("ClaimForm", () => {
         mockResponse({ id: "claim-1" }, { status: 201 }),
       );
 
-      render(<ClaimForm itemId="item-123" isOwner={false} />);
+      renderFoundClaimForm();
       const textarea = screen.getByPlaceholderText(
-        /describe identifying features/i,
+        /private identifying detail/i,
       );
       fireEvent.change(textarea, { target: { value: "My item description" } });
-      fireEvent.click(screen.getByRole("button", { name: /submit claim/i }));
+      fireEvent.click(screen.getByRole("button", { name: /send request/i }));
 
       await waitFor(() => {
         expect(mockFetchWithCSRF).toHaveBeenCalledWith("/api/claims", {
@@ -146,35 +163,38 @@ describe("ClaimForm", () => {
         mockResponse({ id: "claim-1" }, { status: 201 }),
       );
 
-      render(<ClaimForm itemId="item-123" isOwner={false} />);
+      renderFoundClaimForm();
       const textarea = screen.getByPlaceholderText(
-        /describe identifying features/i,
+        /private identifying detail/i,
       );
       fireEvent.change(textarea, { target: { value: "My item description" } });
-      fireEvent.click(screen.getByRole("button", { name: /submit claim/i }));
+      fireEvent.click(screen.getByRole("button", { name: /send request/i }));
 
       await waitFor(() => {
         expect(mockToastSuccess).toHaveBeenCalledWith(
-          "Claim submitted successfully. The item owner will review it.",
+          "Request sent. Waiting for the poster to reply.",
         );
       });
     });
 
-    it("should clear textarea after successful submit", async () => {
+    it("shows a waiting state and clears the request form after success", async () => {
       mockFetchWithCSRF.mockResolvedValue(
         mockResponse({ id: "claim-1" }, { status: 201 }),
       );
 
-      render(<ClaimForm itemId="item-123" isOwner={false} />);
+      renderFoundClaimForm();
       const textarea = screen.getByPlaceholderText(
-        /describe identifying features/i,
+        /private identifying detail/i,
       );
       fireEvent.change(textarea, { target: { value: "My item description" } });
-      fireEvent.click(screen.getByRole("button", { name: /submit claim/i }));
+      fireEvent.click(screen.getByRole("button", { name: /send request/i }));
 
       await waitFor(() => {
-        expect(textarea).toHaveValue("");
+        expect(
+          screen.getByText(/Waiting for the poster to reply/),
+        ).toBeInTheDocument();
       });
+      expect(textarea).not.toBeInTheDocument();
     });
 
     it("should refresh router after successful submit", async () => {
@@ -182,12 +202,12 @@ describe("ClaimForm", () => {
         mockResponse({ id: "claim-1" }, { status: 201 }),
       );
 
-      render(<ClaimForm itemId="item-123" isOwner={false} />);
+      renderFoundClaimForm();
       const textarea = screen.getByPlaceholderText(
-        /describe identifying features/i,
+        /private identifying detail/i,
       );
       fireEvent.change(textarea, { target: { value: "My description here" } });
-      fireEvent.click(screen.getByRole("button", { name: /submit claim/i }));
+      fireEvent.click(screen.getByRole("button", { name: /send request/i }));
 
       await waitFor(() => {
         expect(mockRefresh).toHaveBeenCalled();
@@ -199,12 +219,12 @@ describe("ClaimForm", () => {
         mockResponse({ error: "Item not found" }, { status: 404 }),
       );
 
-      render(<ClaimForm itemId="item-123" isOwner={false} />);
+      renderFoundClaimForm();
       const textarea = screen.getByPlaceholderText(
-        /describe identifying features/i,
+        /private identifying detail/i,
       );
       fireEvent.change(textarea, { target: { value: "My description here" } });
-      fireEvent.click(screen.getByRole("button", { name: /submit claim/i }));
+      fireEvent.click(screen.getByRole("button", { name: /send request/i }));
 
       await waitFor(() => {
         expect(mockToastError).toHaveBeenCalledWith("Item not found");
@@ -216,17 +236,29 @@ describe("ClaimForm", () => {
         mockResponse({ error: "Server error" }, { status: 500 }),
       );
 
-      render(<ClaimForm itemId="item-123" isOwner={false} />);
+      renderFoundClaimForm();
       const textarea = screen.getByPlaceholderText(
-        /describe identifying features/i,
+        /private identifying detail/i,
       );
       fireEvent.change(textarea, { target: { value: "My description here" } });
-      fireEvent.click(screen.getByRole("button", { name: /submit claim/i }));
+      fireEvent.click(screen.getByRole("button", { name: /send request/i }));
 
       await waitFor(() => {
         expect(mockToastError).toHaveBeenCalledWith("Server error");
       });
+      expect(
+        screen.getByPlaceholderText(/private identifying detail/i),
+      ).toHaveValue("My description here");
       expect(screen.queryByText("Server error")).not.toBeInTheDocument();
+    });
+
+    it("uses the where-and-when note for lost-item tips", () => {
+      render(<ClaimForm itemId="item-tip" isOwner={false} itemStatus="lost" />);
+      fireEvent.click(
+        screen.getByRole("button", { name: "I have information" }),
+      );
+      expect(screen.getByPlaceholderText(/where did you see it, and when/i))
+        .toBeInTheDocument();
     });
 
     it("should show loading state during submit", async () => {
@@ -235,20 +267,22 @@ describe("ClaimForm", () => {
         new Promise((resolve) => (resolveResponse = resolve)),
       );
 
-      render(<ClaimForm itemId="item-123" isOwner={false} />);
+      renderFoundClaimForm();
       const textarea = screen.getByPlaceholderText(
-        /describe identifying features/i,
+        /private identifying detail/i,
       );
       fireEvent.change(textarea, { target: { value: "My description here" } });
-      fireEvent.click(screen.getByRole("button", { name: /submit claim/i }));
+      fireEvent.click(screen.getByRole("button", { name: /send request/i }));
 
-      expect(screen.getByText("Submitting...")).toBeInTheDocument();
+      expect(screen.getByText("Sending request...")).toBeInTheDocument();
       expect(textarea).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: /sending request/i }));
+      expect(mockFetchWithCSRF).toHaveBeenCalledTimes(1);
 
       // Resolve to clean up
       resolveResponse!(mockResponse({}, { status: 201 }));
       await waitFor(() => {
-        expect(screen.queryByText("Submitting...")).not.toBeInTheDocument();
+        expect(screen.queryByText("Sending request...")).not.toBeInTheDocument();
       });
     });
   });

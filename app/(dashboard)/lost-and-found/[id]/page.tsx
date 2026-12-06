@@ -9,9 +9,11 @@ import Link from "next/link";
 import Image from "next/image";
 import { getPrivateFileReference } from "@/lib/private-file-reference";
 import { ClaimForm } from "@/components/lost-and-found/claim-form";
-import { ClaimsList } from "@/components/lost-and-found/claims-list"; // <-- NEW
+import { ClaimsList } from "@/components/lost-and-found/claims-list";
 import { ItemMessages } from "@/components/lost-and-found/item-messages";
 import { validateUUID } from "@/lib/authorization";
+import { ItemConversationProvider } from "@/components/lost-and-found/item-conversation-context";
+import type { Claim } from "@/lib/types";
 
 export default async function ItemDetailPage({
   params,
@@ -110,7 +112,11 @@ export default async function ItemDetailPage({
   }));
 
   // Fetch claims on this item
-  const claimsResult = await query(
+  type ClaimQueryRow = Omit<Claim, "profiles"> & {
+    name: string | null;
+    profile_picture: string | null;
+  };
+  const claimsResult = await query<ClaimQueryRow>(
     isOwner
       ? `SELECT
       c.id,
@@ -120,6 +126,7 @@ export default async function ItemDetailPage({
       c.claim_description,
       c.claimed_at,
       c.resolved_at,
+      c.conversation_opened_at,
       p.name,
       p.profile_picture
     FROM claims c
@@ -134,6 +141,7 @@ export default async function ItemDetailPage({
       c.claim_description,
       c.claimed_at,
       c.resolved_at,
+      c.conversation_opened_at,
       p.name,
       p.profile_picture
     FROM claims c
@@ -143,12 +151,22 @@ export default async function ItemDetailPage({
     isOwner ? [itemId] : [itemId, user.id],
   );
 
-  const claims = claimsResult.rows;
+  const claims = claimsResult.rows.map((row) => ({
+    ...row,
+    profiles: {
+      name: row.name || "Anonymous",
+      profile_picture: row.profile_picture,
+    },
+  }));
 
   // Check if current user has already claimed this item
   const userClaim = claims?.find((c) => c.claimer_id === user.id);
+  const itemExpired = Boolean(
+    item.expires_at && new Date(item.expires_at).getTime() <= Date.now(),
+  );
 
   return (
+    <ItemConversationProvider key={itemId}>
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* Back button */}
       <Button asChild variant="ghost" className="gap-2 rounded-lg">
@@ -248,7 +266,13 @@ export default async function ItemDetailPage({
           </Card>
 
           {/* Claims section — owner only */}
-          {isOwner && claims && <ClaimsList claims={claims} />}
+          {isOwner && claims && (
+            <ClaimsList
+              claims={claims}
+              itemStatus={item.status}
+              itemExpired={itemExpired}
+            />
+          )}
 
           {/* Claim section — non-owners only */}
           {!isOwner && (
@@ -257,6 +281,7 @@ export default async function ItemDetailPage({
               userId={user.id}
               isOwner={isOwner}
               itemStatus={item.status}
+              itemExpired={itemExpired}
               userClaim={userClaim}
             />
           )}
@@ -270,11 +295,15 @@ export default async function ItemDetailPage({
             itemOwnerId={item.user_id}
             itemOwnerName={item.name || "Item Owner"}
             messages={messages || []}
+            claims={isOwner ? claims : []}
+            userClaim={!isOwner ? userClaim : undefined}
+            itemStatus={item.status}
+            itemExpired={itemExpired}
             userId={user.id}
-            claimStatus={userClaim?.claim_status}
           />
         </div>
       </div>
     </div>
+    </ItemConversationProvider>
   );
 }

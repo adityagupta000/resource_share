@@ -100,6 +100,7 @@ export interface Claim {
   claim_description: string | null
   claimed_at: string
   resolved_at: string | null
+  conversation_opened_at?: string | null
   profiles?: Profile
   lost_items?: LostItem
 }

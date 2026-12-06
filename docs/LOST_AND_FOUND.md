@@ -6,16 +6,18 @@ The Lost & Found system allows users to post, claim, and message about lost or f
 
 ---
 
-## Lifecycle
+## Request and conversation lifecycle
 
 ```mermaid
 flowchart TD
     P["Owner posts lost or found item"] --> E["Expiry trigger sets seven-day timer"]
-    E --> C["Another user submits a claim"]
-    C --> T["Claim starts 24-hour expiry countdown"]
-    C --> R["Owner reviews claim"]
-    R --> A["Approve"]
-    R --> J["Reject"]
+    E --> C["One or more people submit private requests"]
+    C --> R["Owner reviews requests independently"]
+    R --> M["Owner replies to a requester"]
+    M --> O["That conversation opens"]
+    R --> J["Owner declines one request"]
+    R --> A["Owner confirms return or recovery"]
+    A --> T["Item closes to new requests"]
     E --> X["Daily Compose cleanup archives expired items"]
     T --> X
 ```
@@ -34,34 +36,42 @@ The database trigger is `set_lost_item_expiry`. The local Compose cleanup schedu
 - Status: `lost` or `found`
 - Automatic `expires_at` set on INSERT (7-day trigger: `set_lost_item_expiry`)
 
-### Context-Aware Claim Form
+### Context-aware request form
 
 The claim UI adapts based on item status:
 
-| Item status | Form header         | Description                                                                | Button               |
-| ----------- | ------------------- | -------------------------------------------------------------------------- | -------------------- |
-| `lost`      | "Have Information?" | "If you've seen or found this item, provide information to help the owner" | "Submit Information" |
-| `found`     | "Claim This Item"   | "If this is your item, provide details about it to claim"                  | "Submit Claim"       |
+| Item status | Button                  | Request note                                                    |
+| ----------- | ----------------------- | --------------------------------------------------------------- |
+| `lost`      | "I have information"    | A short note describing where and when the item was seen        |
+| `found`     | "Claim this item"       | A private identifying detail for the poster to verify ownership |
 
 **Constraints:**
 
-- One claim per user per item (`check_existing_claim_trigger`)
-- Owners cannot claim their own items
-- Claim status: `pending` / `approved` / `rejected`
+- One request per person per item (`check_existing_claim_trigger` and the unique constraint)
+- Multiple people may have pending requests for an open item
+- A request creates no chat message and does not change item status or expiry
+- Request notes are visible only to the poster and that requester
+- Request states are pending, approved, or rejected; the conversation is separately waiting or open
 - Claim visibility is authorized by the application for the item owner and the claimer; the shared app database role does not provide per-user RLS isolation
-- Approving one claim rejects any other pending claims for the same item. The losing
-  claimants keep read access to their conversation history but cannot send new messages.
+- The poster's first successfully inserted reply opens only that request's conversation
+- Declining one request leaves other pending requests eligible for review
+- Approving a found-item claim or confirming recovery for a lost item closes the item to new requests and rejects other pending requests
+- Losing and declined requesters retain authorized read access to their conversation history, but cannot send new messages
 
 ### Messaging
 
-Direct messaging between item owner and any claimant:
+Direct messaging is scoped to an authorized request:
 
 - **2-message limit per participant** — enforced by DB trigger on `item_messages`
-- Database checks prevent messages from rejected claimants and messages on expired items.
+- A requester cannot send until the poster has successfully replied to open that conversation
+- Database checks prevent writes to unopened, declined, competing, or expired conversations
+- The poster can open each pending request independently; a first reply or request never selects a winner
 - Message count displayed in real-time
-- Profile pictures and names shown per message
+- Names shown per message
 - Custom ScrollArea with styled scrollbar
 - CSRF protection on all message submissions
+
+The final decision is separate from opening a conversation. Before approving or confirming recovery, the poster is asked to verify identifying information and the return or recovery. The confirmation explains that the item will close to new requests and the other pending requests will be declined.
 
 ### Automated Cleanup
 
@@ -94,14 +104,16 @@ The Compose `cron` worker runs daily at 02:00 UTC and:
 
 ### `public.claims`
 
-| Column       | Type        | Notes                               |
-| ------------ | ----------- | ----------------------------------- |
-| `id`         | UUID        | Primary key                         |
-| `item_id`    | UUID        | References `lost_items`             |
-| `user_id`    | UUID        | Claimer                             |
-| `message`    | TEXT        | Claim description                   |
-| `status`     | TEXT        | `pending` / `approved` / `rejected` |
-| `created_at` | TIMESTAMPTZ |                                     |
+| Column                    | Type        | Notes                                             |
+| ------------------------- | ----------- | ------------------------------------------------- |
+| `id`                      | UUID        | Primary key                                       |
+| `item_id`                 | UUID        | References `lost_items`                           |
+| `claimer_id`              | UUID        | Requester                                         |
+| `claim_description`       | TEXT        | Private request note                              |
+| `claim_status`            | TEXT        | `pending` / `approved` / `rejected`               |
+| `conversation_opened_at`  | TIMESTAMPTZ | Set only after the poster's first real reply      |
+| `claimed_at`              | TIMESTAMPTZ | Request submission time                           |
+| `resolved_at`             | TIMESTAMPTZ | Set when approved or rejected                     |
 
 ### `public.item_messages`
 
@@ -145,19 +157,30 @@ Write-only archive of expired items. No UI reads from it currently.
 
 ## Database rollout
 
-Existing databases must apply `database/migrations/20261202_phase07_claim_message_state.sql`
-before the updated application is rolled out. The migration changes database functions and
-triggers only; it does not rewrite existing claims or messages. Pending claims remain
-unchanged until an item is approved; then any other pending claims are marked rejected,
-their messages remain readable, and new messages from those claimants are blocked.
+Existing databases must apply
+`database/migrations/20261206_phase07_claim_conversation_opening.sql` before the updated
+application accepts traffic. This is a deliberately incompatible transition for old
+application instances: the old claim route writes a synthetic requester-authored
+"Claim submitted" message, which the new database guard rejects. Do not run old and new
+application versions concurrently for claim or message writes.
 
-During a mixed-version rollout, database checks also protect writes from the old application.
-An old claim route still causes pending claims to be rejected on approval, but does not send
-the new rejection notice. An old message route may show a generic failure when the database
-blocks a rejected claimant; the updated route returns a conflict response instead.
+Use this deployment order:
 
-The normal migration runner is forward-only. A code rollback should retain this migration:
-it preserves the single-winner and closed-conversation rules. Removing the trigger would
-reopen message writes for rejected claimants, so a full database rollback requires a separate
-review of claim state and is not an automatic operation. Rejected claim rows are not
-automatically restored to pending on rollback.
+1. Pause public traffic and stop/drain every old application instance so no old claim or
+   message write can race with the schema change.
+2. Apply the forward migration using the normal database migration process.
+3. Deploy the new application version to every instance.
+4. Resume traffic only after old instances are confirmed stopped and the new version is
+   serving all requests.
+
+The migration adds `conversation_opened_at` and updates the database message guard. Existing
+owner-authored replies are backfilled as opened conversations; synthetic claim and decision
+notices do not count as replies. Existing pending requests with no identifiable genuine owner
+reply remain unopened. Their history is retained, and the poster can open them by sending a
+new reply. Existing approved conversations remain available when an actual owner reply can be
+identified; approval notices alone do not open them.
+
+The normal migration runner is forward-only. Keep this migration during application
+rollbacks: older application code is not compatible with its message-write guard. A database
+rollback requires a separate review of messages and claim state and must not be treated as an
+automatic operation.

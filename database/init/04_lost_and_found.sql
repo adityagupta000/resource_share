@@ -202,6 +202,7 @@ DECLARE
   item_status VARCHAR(50);
   item_expires_at TIMESTAMPTZ;
   sender_claim_status VARCHAR(50);
+  sender_conversation_opened_at TIMESTAMPTZ;
 BEGIN
   -- Serialize the per-item message count with concurrent inserts.
   SELECT user_id, status, expires_at
@@ -219,10 +220,9 @@ BEGIN
     RAISE EXCEPTION 'CONVERSATION_EXPIRED';
   END IF;
 
-  -- The owner may reply to existing threads after claims are resolved.
   IF NEW.sender_id = item_owner_id THEN
-    SELECT claim_status
-    INTO sender_claim_status
+    SELECT claim_status, conversation_opened_at
+    INTO sender_claim_status, sender_conversation_opened_at
     FROM claims
     WHERE item_id = NEW.item_id
       AND claimer_id = NEW.receiver_id
@@ -231,10 +231,24 @@ BEGIN
       RAISE EXCEPTION 'CONVERSATION_FORBIDDEN';
     END IF;
 
+    IF NEW.message_text LIKE 'Claim submitted: %'
+       OR NEW.message_text LIKE 'Your claim for % has been approved.%'
+       OR NEW.message_text LIKE 'Your claim for % was not approved.%' THEN
+      RAISE EXCEPTION 'CONVERSATION_NOTICE_NOT_ALLOWED';
+    END IF;
+
+    IF NOT (
+      (item_status IN ('lost', 'found') AND sender_claim_status = 'pending')
+      OR (item_status = 'claimed' AND sender_claim_status = 'approved')
+    ) THEN
+      RAISE EXCEPTION 'CONVERSATION_CLOSED';
+    END IF;
+
     RETURN NEW;
   END IF;
 
-  SELECT claim_status INTO sender_claim_status
+  SELECT claim_status, conversation_opened_at
+  INTO sender_claim_status, sender_conversation_opened_at
   FROM public.claims
   WHERE item_id = NEW.item_id AND claimer_id = NEW.sender_id
   FOR UPDATE;
@@ -247,8 +261,18 @@ BEGIN
     RAISE EXCEPTION 'CONVERSATION_FORBIDDEN';
   END IF;
 
-  IF sender_claim_status = 'rejected'
-     OR (item_status = 'claimed' AND sender_claim_status <> 'approved') THEN
+  IF NOT (
+    (
+      item_status IN ('lost', 'found')
+      AND sender_claim_status = 'pending'
+      AND sender_conversation_opened_at IS NOT NULL
+    )
+    OR (
+      item_status = 'claimed'
+      AND sender_claim_status = 'approved'
+      AND sender_conversation_opened_at IS NOT NULL
+    )
+  ) THEN
     RAISE EXCEPTION 'CONVERSATION_CLOSED';
   END IF;
 
@@ -272,6 +296,37 @@ CREATE TRIGGER check_message_limit_trigger
   BEFORE INSERT ON item_messages
   FOR EACH ROW
   EXECUTE FUNCTION check_message_limit();
+
+CREATE OR REPLACE FUNCTION public.open_claim_conversation_after_owner_reply()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  item_owner_id UUID;
+BEGIN
+  SELECT user_id
+  INTO item_owner_id
+  FROM public.lost_items
+  WHERE id = NEW.item_id;
+
+  IF NEW.sender_id = item_owner_id THEN
+    UPDATE public.claims
+    SET conversation_opened_at = COALESCE(conversation_opened_at, NEW.sent_at)
+    WHERE item_id = NEW.item_id
+      AND claimer_id = NEW.receiver_id
+      AND claim_status IN ('pending', 'approved');
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS open_claim_conversation_after_owner_reply_trigger
+  ON public.item_messages;
+CREATE TRIGGER open_claim_conversation_after_owner_reply_trigger
+  AFTER INSERT ON public.item_messages
+  FOR EACH ROW
+  EXECUTE FUNCTION public.open_claim_conversation_after_owner_reply();
 
 -- ============================================
 -- 7. PREVENT DUPLICATE CLAIMS BY SAME USER

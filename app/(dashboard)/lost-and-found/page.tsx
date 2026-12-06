@@ -15,12 +15,14 @@ import { DashboardPageHeader } from "@/components/dashboard/page-header";
 export const dynamic = "force-dynamic";
 
 async function LostAndFoundContent({
+  userId,
   searchTerm,
   status,
   category,
   page: requestedPageValue,
   pageSize: requestedPageSizeValue,
 }: {
+  userId: string;
   searchTerm?: string;
   status?: string;
   category?: string;
@@ -68,6 +70,7 @@ async function LostAndFoundContent({
     const currentPage = Math.min(page, totalPages);
     const queryParams = [
       ...filterParams,
+      userId,
       pageSize,
       (currentPage - 1) * pageSize,
     ];
@@ -76,12 +79,21 @@ async function LostAndFoundContent({
       `SELECT
         li.*,
         p.name,
-        p.profile_picture
+        p.profile_picture,
+        COALESCE(owner_pending.pending_count, 0) AS pending_claim_count
       FROM lost_items li
       LEFT JOIN profiles p ON li.user_id = p.id
+      LEFT JOIN (
+        SELECT c.item_id, COUNT(*) AS pending_count
+        FROM claims c
+        JOIN lost_items owned_item ON owned_item.id = c.item_id
+        WHERE owned_item.user_id = $${filterParams.length + 1}
+          AND c.claim_status = 'pending'
+        GROUP BY c.item_id
+      ) owner_pending ON owner_pending.item_id = li.id
       ${whereClause}
       ORDER BY li.created_at DESC, li.id ASC
-      LIMIT $${filterParams.length + 1} OFFSET $${filterParams.length + 2}`,
+      LIMIT $${filterParams.length + 2} OFFSET $${filterParams.length + 3}`,
       queryParams,
     );
     const items = result.rows;
@@ -173,6 +185,12 @@ async function LostAndFoundContent({
                           {item.category}
                         </span>
                       )}
+                      {item.user_id === userId &&
+                        Number(item.pending_claim_count) > 0 && (
+                          <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+                            {item.pending_claim_count} pending
+                          </span>
+                        )}
                     </div>
                   </div>
                 </Card>
@@ -285,6 +303,7 @@ export default async function LostAndFoundPage({
         }
       >
         <LostAndFoundContent
+          userId={user.id}
           searchTerm={params.search}
           status={params.status}
           category={params.category}
