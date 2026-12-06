@@ -266,17 +266,31 @@ allowlist, route order, and cookie settings.
 
 ## Rate Limiting
 
-The only trusted network identity header is `X-CampusConnect-Client-IP`. The
-application accepts it only when it contains one valid IPv4 or IPv6 address.
-It does not use `X-Forwarded-For`, `X-Real-IP`, or `User-Agent` for quota keys
-or authentication audit IPs. The deployment ingress must remove any
-client-supplied `X-CampusConnect-Client-IP` and set it to the verified source
-address.
+By default, the only trusted network identity header is
+`X-CampusConnect-Client-IP`. The application accepts it only when it contains
+one valid IPv4 or IPv6 address. It does not use `X-Forwarded-For`, `X-Real-IP`,
+or `User-Agent` for quota keys or authentication audit IPs. A custom
+deployment ingress must remove any client-supplied
+`X-CampusConnect-Client-IP` and set it to the verified source address.
 
-When that header is missing or malformed, production routes using IP-based
-quotas fail closed with `503` before their handler runs; local development and
-tests use one fixed local bucket and do not trust caller-supplied forwarding
-headers.
+For a Render public web service, set
+`TRUSTED_CLIENT_IP_SOURCE=render` to use only `CF-Connecting-IP`. The
+application validates that this header contains one IPv4 or IPv6 address and
+ignores `X-CampusConnect-Client-IP` and `X-Forwarded-For` in this mode. This
+assumes requests reach the app through Render's public Cloudflare-protected
+ingress. Render documents automatic Cloudflare DDoS protection and that a web
+service's listening port is not directly reachable from the public internet.
+However, services in the same Render workspace and region can also reach a
+web service over Render's private network. Before setting this variable,
+verify in the Render workspace that all such private-network callers are
+trusted or that the alternate path is blocked. Do not infer this trust from
+`CF-Ray`, `Host`, or header presence alone. If this condition cannot be
+verified, leave the variable unset and keep the production limiter fail-closed.
+
+When the selected trusted identity header is missing or malformed, production
+routes using IP-based quotas fail closed with `503` before their handler runs;
+local development and tests use one fixed local bucket and do not trust
+caller-supplied forwarding headers.
 Authenticated operation quotas use the verified account ID, so students behind
 the same campus NAT do not consume one another's quota.
 
