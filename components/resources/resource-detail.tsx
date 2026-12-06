@@ -15,6 +15,7 @@ import { format } from "date-fns"
 import Link from "next/link"
 import { fetchWithCSRF } from "@/lib/csrf"
 import dynamic from "next/dynamic"
+import { ThemeToggle } from "@/components/theme-toggle"
 
 // Dynamically import PDFViewer with SSR disabled
 const PDFViewer = dynamic(
@@ -232,6 +233,7 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
                       >
                         {resource.category.toUpperCase()}
                       </Badge>
+                      <ThemeToggle />
                     </div>
                     <p className="mt-1 text-sm text-muted-foreground">
                       {resource.subject}

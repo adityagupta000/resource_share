@@ -11,6 +11,7 @@ import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { escapeLikePattern } from "@/lib/sanitize";
 import { isSafeRequestId, logger } from "@/lib/logger";
+import { DashboardPageHeader } from "@/components/dashboard/page-header";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -134,20 +135,18 @@ export default async function ResourcesPage({
       )}
 
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold md:text-3xl">Resources</h1>
-          <p className="text-muted-foreground">
-            Browse and download study materials shared by your peers.
-          </p>
-        </div>
-        <Button asChild>
-          <Link href="/resources/upload">
-            <Plus className="mr-2 h-4 w-4" />
-            Upload Resource
-          </Link>
-        </Button>
-      </div>
+      <DashboardPageHeader
+        title="Resources"
+        description="Browse and download study materials shared by your peers."
+        actions={
+          <Button asChild>
+            <Link href="/resources/upload">
+              <Plus className="mr-2 h-4 w-4" />
+              Upload Resource
+            </Link>
+          </Button>
+        }
+      />
 
       {/* Filters */}
       <ResourceFilters />

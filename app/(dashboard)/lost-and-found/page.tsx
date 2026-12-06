@@ -10,6 +10,7 @@ import { getUser } from "@/lib/auth/server";
 import { LostAndFoundFilters } from "@/components/lost-and-found/lost-and-found-filters";
 import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 import { escapeLikePattern } from "@/lib/sanitize";
+import { DashboardPageHeader } from "@/components/dashboard/page-header";
 
 export const dynamic = "force-dynamic";
 
@@ -250,20 +251,18 @@ export default async function LostAndFoundPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold md:text-3xl">Lost & Found</h1>
-          <p className="text-muted-foreground">
-            Help find lost items and reunite them with owners
-          </p>
-        </div>
-        <Button asChild>
-          <Link href="/lost-and-found/post">
-            <Plus className="mr-2 h-4 w-4" />
-            Post Item
-          </Link>
-        </Button>
-      </div>
+      <DashboardPageHeader
+        title="Lost & Found"
+        description="Help find lost items and reunite them with owners"
+        actions={
+          <Button asChild>
+            <Link href="/lost-and-found/post">
+              <Plus className="mr-2 h-4 w-4" />
+              Post Item
+            </Link>
+          </Button>
+        }
+      />
 
       {/* Filters */}
       <LostAndFoundFilters />

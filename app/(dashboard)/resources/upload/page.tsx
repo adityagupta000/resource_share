@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/select";
 import { ArrowLeft, Upload, Loader2, FileText, X } from "lucide-react";
 import Link from "next/link";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 const CATEGORIES = [
   { value: "notes", label: "Notes" },
@@ -177,10 +178,15 @@ export default function UploadResourcePage() {
 
       <Card className="border-border/50 bg-card/50 rounded-xl">
         <CardHeader>
-          <CardTitle>Upload Resource</CardTitle>
-          <CardDescription>
-            Share study materials with your campus community
-          </CardDescription>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <CardTitle>Upload Resource</CardTitle>
+              <CardDescription>
+                Share study materials with your campus community
+              </CardDescription>
+            </div>
+            <ThemeToggle />
+          </div>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">

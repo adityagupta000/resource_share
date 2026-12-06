@@ -10,6 +10,7 @@ import type {
   MaintenanceWorkflowRun,
   WorkflowHistory,
 } from "@/lib/maintenance-history";
+import { DashboardPageHeader } from "@/components/dashboard/page-header";
 
 const RUNBOOK_ROLLBACK_URL =
   "https://github.com/adityagupta000/resource_share/blob/main/docs/DISASTER_RECOVERY.md#one-time-automatic-backup-test--2026-12-02";
@@ -546,13 +547,12 @@ export function MaintenanceHistory({
 }: MaintenanceHistoryData) {
   return (
     <div className="space-y-8">
-      <header>
-        <h1 className="text-3xl font-bold md:text-4xl">Maintenance History</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Recent hosted backup and cleanup workflow runs, plus recorded
-          scheduler rollbacks.
-        </p>
-      </header>
+      <DashboardPageHeader
+        title="Maintenance History"
+        description="Recent hosted backup and cleanup workflow runs, plus recorded scheduler rollbacks."
+        titleClassName="text-3xl font-bold md:text-4xl"
+        descriptionClassName="mt-1 text-sm text-muted-foreground"
+      />
 
       <section aria-labelledby="workflow-history-heading" className="space-y-4">
         <h2 id="workflow-history-heading" className="text-xl font-semibold">

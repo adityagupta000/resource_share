@@ -27,6 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { DashboardPageHeader } from "@/components/dashboard/page-header";
 
 export default function PostItemPage() {
   const router = useRouter();
@@ -158,21 +159,18 @@ export default function PostItemPage() {
   return (
     <div className="min-h-screen bg-background p-4 md:p-8">
       <div className="max-w-3xl mx-auto space-y-6">
-        {/* Header */}
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => router.back()}
-            className="text-sidebar-primary hover:text-sidebar-primary/80"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </button>
-          <div>
-            <h1 className="text-3xl font-bold">Post Item</h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              Fill in the details to post lost or found item
-            </p>
-          </div>
-        </div>
+        <DashboardPageHeader
+          title="Post Item"
+          description="Fill in the details to post lost or found item"
+          titleClassName="text-3xl font-bold"
+          descriptionClassName="mt-1 text-sm text-muted-foreground"
+          actions={
+            <Button type="button" variant="ghost" onClick={() => router.back()}>
+              <ArrowLeft className="mr-2 h-4 w-4" />
+              Back
+            </Button>
+          }
+        />
 
         {/* Form Card */}
         <Card className="rounded-xl border-2 border-sidebar-border p-6 md:p-8 bg-card shadow-lg">
