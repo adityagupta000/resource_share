@@ -203,29 +203,31 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-3">
-      <div>
-        <Button asChild variant="ghost" className="gap-2 rounded-lg">
-          <Link href="/resources">
-            <ArrowLeft className="h-4 w-4" />
-            Back to Resources
-          </Link>
-        </Button>
-      </div>
+    <div className="mx-auto max-w-7xl space-y-5 sm:space-y-6">
+      <Button asChild variant="ghost" className="gap-2 rounded-lg">
+        <Link href="/resources">
+          <ArrowLeft className="h-4 w-4" />
+          Back to Resources
+        </Link>
+      </Button>
 
       <DashboardPageHeader
         title={
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+          <span className="flex min-w-0 items-start gap-3">
+            <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
               <FileText className="h-5 w-5 text-primary" />
             </span>
-            <span className="min-w-0 break-words">{resource.title}</span>
-            <Badge
-              variant="outline"
-              className={`rounded-full ${categoryColors[resource.category]}`}
-            >
-              {resource.category.toUpperCase()}
-            </Badge>
+            <span className="min-w-0">
+              <span className="block break-words leading-tight">
+                {resource.title}
+              </span>
+              <Badge
+                variant="outline"
+                className={`mt-2 rounded-full ${categoryColors[resource.category]}`}
+              >
+                {resource.category.toUpperCase()}
+              </Badge>
+            </span>
           </span>
         }
         description={resource.subject}
@@ -233,11 +235,11 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
         descriptionClassName="mt-1 text-sm text-muted-foreground"
       />
 
-      <Tabs defaultValue="preview" className="space-y-2">
+      <Tabs defaultValue="preview" className="space-y-4">
         <Card className="rounded-xl border-border/50 bg-card/50">
-          <CardContent className="p-3 sm:p-4">
-            <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-              <div className="min-w-0 flex-1">
+          <CardContent className="space-y-4 p-4 sm:p-5">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0 space-y-3">
                 <div className="flex flex-wrap gap-1.5">
                   {resource.semester && (
                     <Badge variant="secondary" className="rounded-full text-xs">
@@ -260,7 +262,7 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
                   ))}
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
                   <div className="flex items-center gap-1">
                     <Star className="h-4 w-4 fill-primary text-primary" />
                     <span className="font-medium text-foreground">
@@ -275,34 +277,32 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
                 </div>
               </div>
 
-              <div className="flex shrink-0 flex-col md:items-end">
-                <Button
-                  onClick={handleDownload}
-                  className="h-10 gap-2 rounded-lg"
-                  disabled={isDownloading}
-                >
-                  {isDownloading ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Downloading...
-                    </>
-                  ) : (
-                    <>
-                      <Download className="h-4 w-4" />
-                      Download
-                    </>
-                  )}
-                </Button>
-              </div>
+              <Button
+                onClick={handleDownload}
+                className="h-10 w-full shrink-0 gap-2 rounded-lg sm:w-auto"
+                disabled={isDownloading}
+              >
+                {isDownloading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Downloading...
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-4 w-4" />
+                    Download
+                  </>
+                )}
+              </Button>
             </div>
 
-            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="grid gap-4 border-t border-border/50 pt-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3 text-xs text-muted-foreground">
                 <div className="flex items-center gap-2">
                   <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/20 font-medium text-primary">
                     {uploaderName.charAt(0).toUpperCase()}
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm font-medium text-foreground">
                       {uploaderName}
                     </p>
@@ -310,11 +310,11 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
                   </div>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-1 whitespace-nowrap">
+                  <div className="flex items-center gap-1">
                     <Calendar className="h-3 w-3" />
                     {format(new Date(resource.created_at), "MMM d, yyyy")}
                   </div>
-                  <span className="whitespace-nowrap">
+                  <span>
                     {resource.file_type?.split("/")[1]?.toUpperCase() || "PDF"}{" "}
                     ·{" "}
                     {resource.file_size
@@ -324,7 +324,7 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
                 </div>
               </div>
 
-              <TabsList className="grid h-10 w-full grid-cols-3 sm:ml-auto sm:w-[26rem] sm:shrink-0 sm:translate-y-2">
+              <TabsList className="grid h-10 w-full grid-cols-3 sm:w-[26rem] sm:justify-self-end">
                 <TabsTrigger value="preview">Preview</TabsTrigger>
                 <TabsTrigger value="details">Details</TabsTrigger>
                 <TabsTrigger value="reviews">Reviews ({ratings.length})</TabsTrigger>
@@ -335,41 +335,37 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
 
         {/* Preview Tab */}
         <TabsContent value="preview" className="mt-0">
-          <Card className="rounded-xl border-border/50 bg-card/50">
-            <CardContent className="p-3 sm:p-4">
-              {isPDF ? (
-                <PDFViewer
-                  fileUrl={previewUrl}
-                  onDownload={handleDownload}
-                  showDownloadButton={false}
-                  compact
-                />
-              ) : (
-                <div className="rounded-lg border-2 border-dashed border-border/50 bg-muted/20 p-6 sm:p-8">
-                  <div className="flex flex-col items-center justify-center gap-4 text-center">
-                    <div className="rounded-full bg-primary/10 p-6">
-                      <FileText className="h-12 w-12 text-primary" />
-                    </div>
-                    <div>
-                      <h3 className="text-lg font-semibold">
-                        Preview Not Available
-                      </h3>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        Preview is only available for PDF files. Download the file
-                        to view contents.
-                      </p>
-                      <p className="mt-2 text-xs text-muted-foreground">
-                        File type: {resource.file_type || "Unknown"}
-                      </p>
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      Use the Download button above to access this file.
-                    </p>
-                  </div>
+          {isPDF ? (
+            <PDFViewer
+              fileUrl={previewUrl}
+              onDownload={handleDownload}
+              showDownloadButton={false}
+              compact
+            />
+          ) : (
+            <div className="rounded-lg border-2 border-dashed border-border/50 bg-muted/20 p-6 sm:p-8">
+              <div className="flex flex-col items-center justify-center gap-4 text-center">
+                <div className="rounded-full bg-primary/10 p-6">
+                  <FileText className="h-12 w-12 text-primary" />
                 </div>
-              )}
-            </CardContent>
-          </Card>
+                <div>
+                  <h3 className="text-lg font-semibold">
+                    Preview Not Available
+                  </h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Preview is only available for PDF files. Download the file
+                    to view contents.
+                  </p>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    File type: {resource.file_type || "Unknown"}
+                  </p>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  Use the Download button above to access this file.
+                </p>
+              </div>
+            </div>
+          )}
         </TabsContent>
 
         {/* Details Tab */}

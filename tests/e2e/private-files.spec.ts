@@ -22,9 +22,9 @@ function createSyntheticPdf(): Buffer {
   const objects = [
     "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
     "2 0 obj\n<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>\nendobj\n",
-    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R /Resources << /Font << /F1 7 0 R >> >> >>\nendobj\n",
+    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 7 0 R >> >> >>\nendobj\n",
     `4 0 obj\n<< /Length ${Buffer.byteLength(firstPageContent)} >>\nstream\n${firstPageContent}endstream\nendobj\n`,
-    "5 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 6 0 R /Resources << /Font << /F1 7 0 R >> >> >>\nendobj\n",
+    "5 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R /Resources << /Font << /F1 7 0 R >> >> >>\nendobj\n",
     `6 0 obj\n<< /Length ${Buffer.byteLength(secondPageContent)} >>\nstream\n${secondPageContent}endstream\nendobj\n`,
     "7 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
   ];
@@ -478,6 +478,41 @@ test.describe("authenticated private-file delivery with disposable PostgreSQL", 
     await expect(page.getByText("Page 2 of 2")).toBeVisible({
       timeout: 5000,
     });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${appBaseURL}/resources/${resourceId}`);
+    await expect(
+      page.getByRole("heading", { name: "Disposable browser file test" }),
+    ).toBeVisible();
+    const detailCanvas = page.locator(".pdf-container canvas").first();
+    await expect.poll(
+      () =>
+        detailCanvas.evaluate((canvas) => (canvas as HTMLCanvasElement).width),
+      { timeout: 30000 },
+    ).toBeGreaterThan(0);
+    await expect.poll(async () => {
+      const zoomLabel = await page.getByText(/^\d+%$/).textContent();
+      return Number.parseInt(zoomLabel || "", 10);
+    }).toBeLessThan(100);
+
+    const canvasBounds = await detailCanvas.boundingBox();
+    const pageBounds = await page.evaluate(() => ({
+      clientWidth: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+    }));
+    expect(canvasBounds?.width).toBeGreaterThan(0);
+    expect(canvasBounds?.width).toBeLessThanOrEqual(pageBounds.clientWidth);
+    expect(pageBounds.scrollWidth).toBeLessThanOrEqual(pageBounds.clientWidth);
+    expect(
+      await detailCanvas.evaluate((canvas) =>
+        canvas.closest('[data-slot="card"]'),
+      ),
+    ).toBeNull();
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    await expect
+      .poll(async () => (await detailCanvas.boundingBox())?.width || 0)
+      .toBeGreaterThan(canvasBounds?.width || 0);
+
     await context.close();
   });
 

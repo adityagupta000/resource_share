@@ -294,54 +294,50 @@ export function ResourcePreview({
       </Card>
 
       {/* Preview Section */}
-      <Card className="border-border/50 bg-card/50 rounded-xl">
-        <CardContent className="p-4 sm:p-6">
-          {isPDF ? (
-            <PDFViewer
-              fileUrl={resolvedPreviewUrl}
-              onDownload={handleDownload}
-            />
-          ) : (
-            <div className="rounded-lg border-2 border-dashed border-border/50 bg-muted/20 p-8 sm:p-12">
-              <div className="flex flex-col items-center justify-center gap-4 text-center">
-                <div className="rounded-full bg-primary/10 p-6">
-                  <FileText className="h-12 w-12 text-primary" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-semibold">
-                    Preview Not Available
-                  </h3>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Preview is only available for PDF files. Download the file
-                    to view contents.
-                  </p>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    File type: {resource.file_type || "Unknown"}
-                  </p>
-                </div>
-                <Button
-                  onClick={handleDownload}
-                  size="lg"
-                  disabled={isDownloading}
-                  className="rounded-lg"
-                >
-                  {isDownloading ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Downloading...
-                    </>
-                  ) : (
-                    <>
-                      <Download className="mr-2 h-4 w-4" />
-                      Download File
-                    </>
-                  )}
-                </Button>
-              </div>
+      {isPDF ? (
+        <PDFViewer
+          fileUrl={resolvedPreviewUrl}
+          onDownload={handleDownload}
+        />
+      ) : (
+        <div className="rounded-lg border-2 border-dashed border-border/50 bg-muted/20 p-8 sm:p-12">
+          <div className="flex flex-col items-center justify-center gap-4 text-center">
+            <div className="rounded-full bg-primary/10 p-6">
+              <FileText className="h-12 w-12 text-primary" />
             </div>
-          )}
-        </CardContent>
-      </Card>
+            <div>
+              <h3 className="text-lg font-semibold">
+                Preview Not Available
+              </h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Preview is only available for PDF files. Download the file
+                to view contents.
+              </p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                File type: {resource.file_type || "Unknown"}
+              </p>
+            </div>
+            <Button
+              onClick={handleDownload}
+              size="lg"
+              disabled={isDownloading}
+              className="rounded-lg"
+            >
+              {isDownloading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Downloading...
+                </>
+              ) : (
+                <>
+                  <Download className="mr-2 h-4 w-4" />
+                  Download File
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Uploader Info */}
       <Card className="border-border/50 bg-card/50 rounded-xl">
