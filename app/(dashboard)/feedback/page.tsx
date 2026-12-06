@@ -8,6 +8,7 @@ import { FeedbackFilters } from "@/components/feedback/feedback-filters";
 import { FeedbackSkeleton } from "@/components/skeletons/feedback-skeleton";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { DashboardPageHeader } from "@/components/dashboard/page-header";
 
 const FEEDBACK_PAGE_SIZE = 20;
 
@@ -112,22 +113,22 @@ async function FeedbackContent({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold md:text-3xl">Feedback & Reports</h1>
-          <p className="text-muted-foreground">
-            {isAdmin
-              ? "Manage user feedback and reports."
-              : "Submit feedback or report issues."}
-          </p>
-        </div>
-        <Button asChild>
-          <Link href="/feedback/create">
-            <Plus className="mr-2 h-4 w-4" />
-            Submit Feedback
-          </Link>
-        </Button>
-      </div>
+      <DashboardPageHeader
+        title="Feedback & Reports"
+        description={
+          isAdmin
+            ? "Manage user feedback and reports."
+            : "Submit feedback or report issues."
+        }
+        actions={
+          <Button asChild>
+            <Link href="/feedback/create">
+              <Plus className="mr-2 h-4 w-4" />
+              Submit Feedback
+            </Link>
+          </Button>
+        }
+      />
 
       <FeedbackFilters />
 
