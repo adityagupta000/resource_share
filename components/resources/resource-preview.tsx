@@ -21,7 +21,7 @@ import { format } from "date-fns";
 import Link from "next/link";
 import { fetchWithCSRF } from "@/lib/csrf";
 import dynamic from "next/dynamic"; // ✅ Import dynamic
-import { ThemeToggle } from "@/components/theme-toggle";
+import { DashboardPageHeader } from "@/components/dashboard/page-header";
 
 // ✅ Dynamically import PDFViewer with SSR disabled
 const PDFViewer = dynamic(
@@ -157,6 +157,26 @@ export function ResourcePreview({
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-0">
+      <DashboardPageHeader
+        title={
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+              <FileText className="h-5 w-5 text-primary" />
+            </span>
+            <span className="min-w-0 break-words">{resource.title}</span>
+            <Badge
+              variant="outline"
+              className={`rounded-full ${categoryColors[resource.category]}`}
+            >
+              {resource.category.toUpperCase()}
+            </Badge>
+          </span>
+        }
+        description={resource.subject}
+        titleClassName="text-xl font-bold sm:text-2xl"
+        descriptionClassName="mt-1 text-sm text-muted-foreground"
+      />
+
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Button asChild variant="ghost" className="gap-2 rounded-lg">
@@ -203,29 +223,6 @@ export function ResourcePreview({
             {/* Header Info */}
             <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
               <div className="flex-1 space-y-3">
-                <div className="flex items-start gap-4">
-                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary/10">
-                    <FileText className="h-7 w-7 text-primary" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <Badge
-                      variant="outline"
-                      className={`mb-2 rounded-full ${categoryColors[resource.category]}`}
-                    >
-                      {resource.category.toUpperCase()}
-                    </Badge>
-                    <div className="flex items-start justify-between gap-3">
-                      <h1 className="min-w-0 break-words text-2xl font-bold md:text-3xl">
-                        {resource.title}
-                      </h1>
-                      <ThemeToggle />
-                    </div>
-                    <p className="mt-1 text-muted-foreground">
-                      {resource.subject}
-                    </p>
-                  </div>
-                </div>
-
                 <div className="flex flex-wrap gap-2">
                   {resource.semester && (
                     <Badge variant="secondary" className="rounded-full">

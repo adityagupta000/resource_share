@@ -13,13 +13,7 @@ import {
   RESOURCE_MAX_BYTES,
   RESOURCE_UPLOAD_ACCEPT,
 } from "@/lib/file-validation";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,7 +27,7 @@ import {
 } from "@/components/ui/select";
 import { ArrowLeft, Upload, Loader2, FileText, X } from "lucide-react";
 import Link from "next/link";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { DashboardPageHeader } from "@/components/dashboard/page-header";
 
 const CATEGORIES = [
   { value: "notes", label: "Notes" },
@@ -169,6 +163,12 @@ export default function UploadResourcePage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6 p-4 sm:p-0">
+      <DashboardPageHeader
+        title="Upload Resource"
+        description="Share study materials with your campus community"
+        descriptionClassName="mt-1 text-sm text-muted-foreground"
+      />
+
       <Button asChild variant="ghost" className="gap-2 rounded-lg">
         <Link href="/resources">
           <ArrowLeft className="h-4 w-4" />
@@ -177,17 +177,6 @@ export default function UploadResourcePage() {
       </Button>
 
       <Card className="border-border/50 bg-card/50 rounded-xl">
-        <CardHeader>
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <CardTitle>Upload Resource</CardTitle>
-              <CardDescription>
-                Share study materials with your campus community
-              </CardDescription>
-            </div>
-            <ThemeToggle />
-          </div>
-        </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* File Upload */}

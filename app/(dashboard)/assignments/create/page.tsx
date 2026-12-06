@@ -9,7 +9,7 @@ import { toast } from "sonner"
 import { useFormDraft } from "@/hooks/use-form-draft"
 import { getApiFieldErrors } from "@/lib/api-field-errors"
 import { fetchWithCSRF } from "@/lib/csrf"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -17,7 +17,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ArrowLeft, CheckSquare, Loader2 } from "lucide-react"
 import Link from "next/link"
-import { ThemeToggle } from "@/components/theme-toggle"
+import { DashboardPageHeader } from "@/components/dashboard/page-header"
 
 export default function CreateAssignmentPage() {
   const router = useRouter()
@@ -87,6 +87,11 @@ export default function CreateAssignmentPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
+      <DashboardPageHeader
+        title="Add Assignment"
+        description="Track your deadlines and stay on top of your work."
+      />
+
       <Button asChild variant="ghost" className="gap-2">
         <Link href="/assignments">
           <ArrowLeft className="h-4 w-4" />
@@ -95,20 +100,6 @@ export default function CreateAssignmentPage() {
       </Button>
 
       <Card className="border-border/50 bg-card/50">
-        <CardHeader>
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-                <CheckSquare className="h-5 w-5 text-primary" />
-              </div>
-              <div className="min-w-0">
-                <CardTitle>Add Assignment</CardTitle>
-                <CardDescription>Track a new deadline or task</CardDescription>
-              </div>
-            </div>
-            <ThemeToggle />
-          </div>
-        </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Title */}
