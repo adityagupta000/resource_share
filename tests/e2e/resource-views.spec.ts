@@ -88,19 +88,20 @@ test.describe("Resource detail view counting", () => {
       await listing.goto(`${appBaseURL}/resources?search=${encodeURIComponent(resourceTitle)}`);
       const detailLink = listing.getByRole("link", { name: resourceTitle });
       await expect(detailLink).toBeVisible();
+      await expect(listing.getByText(/^\d+ views$/)).toHaveCount(0);
       await detailLink.hover();
       await listing.waitForTimeout(500);
       expect(await readViews()).toBe(0);
 
       await detailLink.click();
-      await expect(listing.getByText("1 views")).toBeVisible();
+      await expect(listing.getByText(/^\d+ views$/)).toHaveCount(0);
       await expect(
         listing.getByRole("main").getByText(owner.name, { exact: true }),
       ).toBeVisible();
       await expect.poll(readViews).toBe(1);
 
       await listing.reload();
-      await expect(listing.getByText("2 views")).toBeVisible();
+      await expect(listing.getByText(/^\d+ views$/)).toHaveCount(0);
       await expect.poll(readViews).toBe(2);
 
       preview = await ownerContext.newPage();

@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Search, X } from "lucide-react"
-import { useState, useTransition } from "react"
+import { useCallback, useEffect, useRef, useState, useTransition } from "react"
 
 const CATEGORIES = [
   { value: "notes", label: "Notes" },
@@ -21,7 +21,19 @@ export function ResourceFilters() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [isPending, startTransition] = useTransition()
-  const [search, setSearch] = useState(searchParams.get("search") || "")
+  const appliedSearch = searchParams.get("search") || ""
+  const [search, setSearch] = useState(appliedSearch)
+  const searchParamsRef = useRef(searchParams)
+  const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const skipNextDebounceRef = useRef(false)
+
+  useEffect(() => {
+    setSearch(appliedSearch)
+  }, [appliedSearch])
+
+  useEffect(() => {
+    searchParamsRef.current = searchParams
+  }, [searchParams])
 
   const updateFilter = (key: string, value: string | null) => {
     const params = new URLSearchParams(searchParams.toString())
@@ -36,12 +48,47 @@ export function ResourceFilters() {
     })
   }
 
-  const handleSearch = () => {
-    updateFilter("search", search || null)
-  }
+  const handleSearch = useCallback(() => {
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current)
+      searchTimeoutRef.current = null
+    }
+
+    const params = new URLSearchParams(searchParamsRef.current.toString())
+    if (search) {
+      params.set("search", search)
+    } else {
+      params.delete("search")
+    }
+    params.delete("page")
+    startTransition(() => {
+      router.push(`/resources?${params.toString()}`)
+    })
+  }, [router, search, startTransition])
+
+  useEffect(() => {
+    if (skipNextDebounceRef.current) {
+      skipNextDebounceRef.current = false
+      return
+    }
+    if (search === appliedSearch) return
+
+    searchTimeoutRef.current = setTimeout(handleSearch, 350)
+    return () => {
+      if (searchTimeoutRef.current) {
+        clearTimeout(searchTimeoutRef.current)
+        searchTimeoutRef.current = null
+      }
+    }
+  }, [search, appliedSearch, handleSearch])
 
   const clearFilters = () => {
+    skipNextDebounceRef.current = search !== "" || appliedSearch !== ""
     setSearch("")
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current)
+      searchTimeoutRef.current = null
+    }
     startTransition(() => {
       router.push("/resources")
     })
@@ -51,32 +98,26 @@ export function ResourceFilters() {
     searchParams.has("category") ||
     searchParams.has("semester") ||
     searchParams.has("branch") ||
-    searchParams.has("search")
+    search.length > 0
 
   return (
-    <div className="flex flex-col gap-4 rounded-lg border border-border/50 bg-card/50 p-4">
-      <div className="flex flex-1 gap-2">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Search resources..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-            className="pl-9 bg-background"
-          />
-        </div>
-        <Button onClick={handleSearch} disabled={isPending}>
-          Search
-        </Button>
+    <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+      <div className="relative min-w-[12rem] flex-[1_1_18rem]">
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          placeholder="Search resources..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && handleSearch()}
+          className="h-10 bg-background pl-9"
+        />
       </div>
-
-      <div className="flex flex-wrap gap-3">
+      <div className="min-w-[7.5rem] flex-[1_1_7.5rem] sm:w-36 sm:flex-none">
         <Select
           value={searchParams.get("category") || ""}
           onValueChange={(value) => updateFilter("category", value || null)}
         >
-          <SelectTrigger className="w-[150px] bg-background">
+          <SelectTrigger aria-label="Category" className="h-10 data-[size=default]:h-10 w-full bg-background">
             <SelectValue placeholder="Category" />
           </SelectTrigger>
           <SelectContent>
@@ -87,12 +128,13 @@ export function ResourceFilters() {
             ))}
           </SelectContent>
         </Select>
-
+      </div>
+      <div className="min-w-[7.5rem] flex-[1_1_7.5rem] sm:w-36 sm:flex-none">
         <Select
           value={searchParams.get("semester") || ""}
           onValueChange={(value) => updateFilter("semester", value || null)}
         >
-          <SelectTrigger className="w-[130px] bg-background">
+          <SelectTrigger aria-label="Semester" className="h-10 data-[size=default]:h-10 w-full bg-background">
             <SelectValue placeholder="Semester" />
           </SelectTrigger>
           <SelectContent>
@@ -103,12 +145,13 @@ export function ResourceFilters() {
             ))}
           </SelectContent>
         </Select>
-
+      </div>
+      <div className="min-w-[7.5rem] flex-[1_1_7.5rem] sm:w-36 sm:flex-none">
         <Select
           value={searchParams.get("branch") || ""}
           onValueChange={(value) => updateFilter("branch", value || null)}
         >
-          <SelectTrigger className="w-[130px] bg-background">
+          <SelectTrigger aria-label="Branch" className="h-10 data-[size=default]:h-10 w-full bg-background">
             <SelectValue placeholder="Branch" />
           </SelectTrigger>
           <SelectContent>
@@ -119,14 +162,18 @@ export function ResourceFilters() {
             ))}
           </SelectContent>
         </Select>
-
-        {hasFilters && (
-          <Button variant="ghost" onClick={clearFilters} className="gap-2">
-            <X className="h-4 w-4" />
-            Clear filters
-          </Button>
-        )}
       </div>
+      {hasFilters && (
+        <Button
+          variant="ghost"
+          onClick={clearFilters}
+          disabled={isPending}
+          className="h-10 shrink-0 gap-2 px-2"
+        >
+          <X className="h-4 w-4" />
+          Clear
+        </Button>
+      )}
     </div>
   )
 }

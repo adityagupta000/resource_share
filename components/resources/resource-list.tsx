@@ -7,7 +7,6 @@ import {
   FileText,
   Download,
   Star,
-  Eye,
   User,
   Calendar,
   ExternalLink,
@@ -79,9 +78,9 @@ export function ResourceList({
         {resources.map((resource) => (
           <Card
             key={resource.id}
-            className="group rounded-xl border-border/50 bg-card/50 transition-all hover:border-primary/50 hover:shadow-lg"
+            className="group h-full rounded-xl border-border/50 bg-card/50 transition-all hover:border-primary/50 hover:shadow-lg"
           >
-            <CardContent className="p-5">
+            <CardContent className="flex flex-1 flex-col p-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
                   <FileText className="h-5 w-5 text-primary" />
@@ -132,10 +131,6 @@ export function ResourceList({
                   <Download className="h-3 w-3" />
                   {resource.downloads}
                 </div>
-                <div className="flex items-center gap-1">
-                  <Eye className="h-3 w-3" />
-                  {resource.views}
-                </div>
               </div>
 
               <div className="mt-4 flex items-center justify-between border-t border-border/50 pt-4">
@@ -156,17 +151,19 @@ export function ResourceList({
                 </div>
               </div>
 
-              <Button
-                asChild
-                variant="outline"
-                size="sm"
-                className="mt-3 w-full rounded-lg bg-transparent"
-              >
-                <Link href={`/resources/${resource.id}`}>
-                  <ExternalLink className="mr-2 h-3 w-3" />
-                  View Details
-                </Link>
-              </Button>
+              <div className="mt-auto pt-3">
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="h-10 w-full rounded-lg bg-transparent"
+                >
+                  <Link href={`/resources/${resource.id}`}>
+                    <ExternalLink className="mr-2 h-3 w-3" />
+                    View Details
+                  </Link>
+                </Button>
+              </div>
             </CardContent>
           </Card>
         ))}

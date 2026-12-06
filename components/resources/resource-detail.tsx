@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { ArrowLeft, Download, Star, Eye, Calendar, FileText, Loader2 } from "lucide-react"
+import { ArrowLeft, Download, Star, Calendar, FileText, Loader2 } from "lucide-react"
 import type { Resource, Rating } from "@/lib/types"
 import { getUploaderDisplayName } from "@/lib/resources/uploader-label"
 import { format } from "date-fns"
@@ -58,7 +58,6 @@ const categoryColors: Record<string, string> = {
 export function ResourceDetail({ resource, ratings, userRating, userId }: ResourceDetailProps) {
   const router = useRouter()
   const countedResourceId = useRef<string | null>(null)
-  const [viewCount, setViewCount] = useState(resource.views)
   const [rating, setRating] = useState(userRating?.rating || 0)
   const [comment, setComment] = useState(userRating?.comment || "")
   const [hoveredStar, setHoveredStar] = useState(0)
@@ -77,10 +76,6 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
         )
         if (!response.ok) {
           throw new Error("Failed to record resource detail view")
-        }
-        const result: { views?: unknown } = await response.json()
-        if (typeof result.views === "number") {
-          setViewCount(result.views)
         }
       } catch (error) {
         console.error("Failed to record resource detail view:", error)
@@ -207,126 +202,151 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="mx-auto max-w-7xl space-y-3">
+      <div>
         <Button asChild variant="ghost" className="gap-2 rounded-lg">
           <Link href="/resources">
             <ArrowLeft className="h-4 w-4" />
             Back to Resources
           </Link>
         </Button>
-        <Button onClick={handleDownload} className="gap-2 rounded-lg" disabled={isDownloading}>
-          {isDownloading ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Downloading...
-            </>
-          ) : (
-            <>
-              <Download className="h-4 w-4" />
-              Download
-            </>
-          )}
-        </Button>
       </div>
 
-      {/* Main Resource Header Card */}
-      <Card className="rounded-xl border-border/50 bg-card/50">
-        <CardContent className="p-6">
-          <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
-            <div className="flex-1 min-w-0">
-              <div className="flex items-start gap-4">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary/10">
-                  <FileText className="h-7 w-7 text-primary" />
+      <Tabs defaultValue="preview" className="space-y-2">
+        <Card className="rounded-xl border-border/50 bg-card/50">
+          <CardContent className="p-3 sm:p-4">
+            <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+                    <FileText className="h-5 w-5 text-primary" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <h1 className="break-words text-xl font-bold sm:text-2xl">
+                        {resource.title}
+                      </h1>
+                      <Badge
+                        variant="outline"
+                        className={`rounded-full ${categoryColors[resource.category]}`}
+                      >
+                        {resource.category.toUpperCase()}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {resource.subject}
+                    </p>
+                  </div>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <Badge variant="outline" className={`mb-2 rounded-full ${categoryColors[resource.category]}`}>
-                    {resource.category.toUpperCase()}
-                  </Badge>
-                  <h1 className="text-2xl font-bold">{resource.title}</h1>
-                  <p className="mt-1 text-muted-foreground">{resource.subject}</p>
+
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {resource.semester && (
+                    <Badge variant="secondary" className="rounded-full text-xs">
+                      Semester {resource.semester}
+                    </Badge>
+                  )}
+                  {resource.branch && (
+                    <Badge variant="secondary" className="rounded-full text-xs">
+                      {resource.branch}
+                    </Badge>
+                  )}
+                  {resource.tags?.map((tag) => (
+                    <Badge
+                      key={tag}
+                      variant="outline"
+                      className="max-w-full break-all rounded-full bg-transparent text-xs"
+                    >
+                      #{tag}
+                    </Badge>
+                  ))}
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                  <div className="flex items-center gap-1">
+                    <Star className="h-4 w-4 fill-primary text-primary" />
+                    <span className="font-medium text-foreground">
+                      {resource.average_rating ? Number(resource.average_rating).toFixed(1) : "0.0"}
+                    </span>
+                    <span>({ratings.length} reviews)</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Download className="h-4 w-4" />
+                    {resource.downloads} downloads
+                  </div>
                 </div>
               </div>
 
-              <div className="mt-6 flex flex-wrap gap-2">
-                {resource.semester && (
-                  <Badge variant="secondary" className="rounded-full">
-                    Semester {resource.semester}
-                  </Badge>
-                )}
-                {resource.branch && (
-                  <Badge variant="secondary" className="rounded-full">
-                    {resource.branch}
-                  </Badge>
-                )}
-                {resource.tags?.map((tag) => (
-                  <Badge key={tag} variant="outline" className="bg-transparent rounded-full">
-                    #{tag}
-                  </Badge>
-                ))}
-              </div>
-
-              <div className="mt-6 flex items-center gap-6 text-sm text-muted-foreground">
-                <div className="flex items-center gap-1">
-                  <Star className="h-4 w-4 fill-primary text-primary" />
-                  <span className="font-medium text-foreground">{resource.average_rating ? Number(resource.average_rating).toFixed(1) : "0.0"}</span>
-                  <span>({ratings.length} reviews)</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <Download className="h-4 w-4" />
-                  {resource.downloads} downloads
-                </div>
-                <div className="flex items-center gap-1">
-                  <Eye className="h-4 w-4" />
-                  {viewCount} views
-                </div>
+              <div className="flex shrink-0 flex-col md:items-end">
+                <Button
+                  onClick={handleDownload}
+                  className="h-10 gap-2 rounded-lg"
+                  disabled={isDownloading}
+                >
+                  {isDownloading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Downloading...
+                    </>
+                  ) : (
+                    <>
+                      <Download className="h-4 w-4" />
+                      Download
+                    </>
+                  )}
+                </Button>
               </div>
             </div>
 
-            <div className="flex flex-col gap-2 rounded-lg border border-border/50 bg-background/50 p-4">
-              <p className="text-sm text-muted-foreground">
-                {resource.file_type?.split("/")[1]?.toUpperCase() || "PDF"} •{" "}
-                {resource.file_size ? `${(resource.file_size / 1024 / 1024).toFixed(2)} MB` : "Unknown size"}
-              </p>
-              <div className="flex items-center gap-3 pt-2 border-t border-border/50">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/20 text-sm font-medium text-primary">
-                  {uploaderName.charAt(0).toUpperCase()}
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3 text-xs text-muted-foreground">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/20 font-medium text-primary">
+                    {uploaderName.charAt(0).toUpperCase()}
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-foreground">
+                      {uploaderName}
+                    </p>
+                    <p>{uploaderDetails}</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-sm font-medium">{uploaderName}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {uploaderDetails}
-                  </p>
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center gap-1 whitespace-nowrap">
+                    <Calendar className="h-3 w-3" />
+                    {format(new Date(resource.created_at), "MMM d, yyyy")}
+                  </div>
+                  <span className="whitespace-nowrap">
+                    {resource.file_type?.split("/")[1]?.toUpperCase() || "PDF"}{" "}
+                    ·{" "}
+                    {resource.file_size
+                      ? `${(resource.file_size / 1024 / 1024).toFixed(2)} MB`
+                      : "Unknown size"}
+                  </span>
                 </div>
               </div>
-              <div className="flex items-center gap-1 text-xs text-muted-foreground pt-1">
-                <Calendar className="h-3 w-3" />
-                {format(new Date(resource.created_at), "MMM d, yyyy")}
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
 
-      {/* Tabs for Preview, Description, and Reviews */}
-      <Tabs defaultValue="preview" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="preview">Preview</TabsTrigger>
-          <TabsTrigger value="details">Details</TabsTrigger>
-          <TabsTrigger value="reviews">Reviews ({ratings.length})</TabsTrigger>
-        </TabsList>
+              <TabsList className="grid h-10 w-full grid-cols-3 sm:ml-auto sm:w-[26rem] sm:shrink-0 sm:translate-y-2">
+                <TabsTrigger value="preview">Preview</TabsTrigger>
+                <TabsTrigger value="details">Details</TabsTrigger>
+                <TabsTrigger value="reviews">Reviews ({ratings.length})</TabsTrigger>
+              </TabsList>
+            </div>
+          </CardContent>
+        </Card>
 
         {/* Preview Tab */}
-        <TabsContent value="preview">
+        <TabsContent value="preview" className="mt-0">
           <Card className="rounded-xl border-border/50 bg-card/50">
-            <CardContent className="p-6">
+            <CardContent className="p-3 sm:p-4">
               {isPDF ? (
                 <PDFViewer
                   fileUrl={previewUrl}
                   onDownload={handleDownload}
+                  showDownloadButton={false}
+                  compact
                 />
               ) : (
-                <div className="rounded-lg border-2 border-dashed border-border/50 bg-muted/20 p-12">
+                <div className="rounded-lg border-2 border-dashed border-border/50 bg-muted/20 p-6 sm:p-8">
                   <div className="flex flex-col items-center justify-center gap-4 text-center">
                     <div className="rounded-full bg-primary/10 p-6">
                       <FileText className="h-12 w-12 text-primary" />
@@ -343,24 +363,9 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
                         File type: {resource.file_type || "Unknown"}
                       </p>
                     </div>
-                    <Button
-                      onClick={handleDownload}
-                      size="lg"
-                      disabled={isDownloading}
-                      className="rounded-lg"
-                    >
-                      {isDownloading ? (
-                        <>
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          Downloading...
-                        </>
-                      ) : (
-                        <>
-                          <Download className="mr-2 h-4 w-4" />
-                          Download File
-                        </>
-                      )}
-                    </Button>
+                    <p className="text-sm text-muted-foreground">
+                      Use the Download button above to access this file.
+                    </p>
                   </div>
                 </div>
               )}
@@ -369,7 +374,7 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
         </TabsContent>
 
         {/* Details Tab */}
-        <TabsContent value="details">
+        <TabsContent value="details" className="mt-0">
           <Card className="rounded-xl border-border/50 bg-card/50">
             <CardHeader>
               <CardTitle className="text-lg">Description</CardTitle>
@@ -385,7 +390,7 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
         </TabsContent>
 
         {/* Reviews Tab */}
-        <TabsContent value="reviews" className="space-y-6">
+        <TabsContent value="reviews" className="mt-0 space-y-4">
 
           {/* Rating Section */}
         {userId && resource.uploaded_by === userId ? (
