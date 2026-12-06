@@ -87,8 +87,8 @@ export function SecurityAuditLog({
   return (
     <div className="space-y-4">
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
+      <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:items-center">
+        <div className="relative col-span-2 min-w-0 sm:col-span-1 sm:flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder={
@@ -98,7 +98,7 @@ export function SecurityAuditLog({
             }
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
+            className="w-full pl-9"
           />
         </div>
         <Select value={severityFilter} onValueChange={setSeverityFilter}>
