@@ -296,14 +296,14 @@ export function ProfileForm({ profile, email, userId }: ProfileFormProps) {
           </div>
 
           {/* Semester & Branch */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            <div className="min-w-0 space-y-2">
               <Label>Semester</Label>
               <Select
                 value={formData.semester}
                 onValueChange={(value) => setFormData({ ...formData, semester: value })}
               >
-                <SelectTrigger className="bg-background">
+                <SelectTrigger className="w-full bg-background">
                   <SelectValue placeholder="Select semester" />
                 </SelectTrigger>
                 <SelectContent>
@@ -316,10 +316,10 @@ export function ProfileForm({ profile, email, userId }: ProfileFormProps) {
               </Select>
             </div>
 
-            <div className="space-y-2">
+            <div className="min-w-0 space-y-2">
               <Label>Branch</Label>
               <Select value={formData.branch} onValueChange={(value) => setFormData({ ...formData, branch: value })}>
-                <SelectTrigger className="bg-background">
+                <SelectTrigger className="w-full bg-background">
                   <SelectValue placeholder="Select branch" />
                 </SelectTrigger>
                 <SelectContent>
