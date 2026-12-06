@@ -1,213 +1,318 @@
 "use client"
 
-import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
-import { BookOpen, CheckSquare, Users, ArrowRight, Zap, Menu, X } from "lucide-react"
+import { useState } from "react"
 import Link from "next/link"
+import Image from "next/image"
+import {
+  ArrowRight,
+  BookOpen,
+  CheckSquare,
+  Menu,
+  Search,
+  X,
+} from "lucide-react"
 import { ThemeToggle } from "@/components/theme-toggle"
-import { useState, useEffect } from "react"
+import { Button } from "@/components/ui/button"
+
+const navigation = [
+  { href: "#features", label: "What you can do" },
+  { href: "#how-it-helps", label: "How it helps" },
+]
+
+const tools = [
+  {
+    number: "01",
+    icon: BookOpen,
+    title: "Find your course materials",
+    description: "Notes and past papers, organized by semester and branch.",
+  },
+  {
+    number: "02",
+    icon: CheckSquare,
+    title: "Keep deadlines in view",
+    description: "Track assignments and know what needs attention next.",
+  },
+  {
+    number: "03",
+    icon: Search,
+    title: "Help lost things get home",
+    description: "Post or find belongings around your campus.",
+  },
+]
+
+const features = [
+  {
+    label: "STUDY",
+    title: "Materials that make sense",
+    description:
+      "Share notes, guides, and previous papers with the people taking the same courses.",
+  },
+  {
+    label: "STAY ON TRACK",
+    title: "A clearer view of your week",
+    description:
+      "Keep due dates and priorities together instead of scattered across apps and messages.",
+  },
+  {
+    label: "LOOK OUT FOR EACH OTHER",
+    title: "A campus that helps itself",
+    description:
+      "Make it easier to pass useful resources along and reconnect people with lost belongings.",
+  },
+]
 
 export default function HomePage() {
-  const [isScrolled, setIsScrolled] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
-  useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 0)
-    }
-    window.addEventListener("scroll", handleScroll)
-    return () => window.removeEventListener("scroll", handleScroll)
-  }, [])
+  const closeMobileMenu = () => setMobileMenuOpen(false)
 
   return (
     <div className="min-h-svh bg-background">
-      {/* Navigation */}
-      <header
-        className={`sticky top-0 z-50 w-full border-b-2 border-border bg-background transition-all duration-300 ${
-          isScrolled ? "shadow-lg" : ""
-        }`}
+      <a
+        href="#main-content"
+        className="sr-only z-[60] rounded-md bg-background px-4 py-2 text-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
       >
-        <div className="container mx-auto flex h-16 items-center justify-between px-4">
-          <Link href="/" className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg border-2 border-primary bg-black">
-              <BookOpen className="h-5 w-5 text-primary" />
-            </div>
-            <span className="text-lg font-bold uppercase tracking-wider">CampusConnect</span>
+        Skip to content
+      </a>
+
+      <header className="sticky top-0 z-50 border-b border-border/80 bg-background/95 backdrop-blur">
+        <div className="container mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+          <Link
+            href="/"
+            className="flex items-center gap-2.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label="CampusConnect home"
+          >
+            <Image
+              src="/icon.svg"
+              alt=""
+              width={36}
+              height={36}
+              className="h-9 w-9 shrink-0"
+            />
+            <span className="text-base font-bold tracking-tight sm:text-lg">
+              CampusConnect
+            </span>
           </Link>
-          <div className="hidden items-center gap-3 md:flex">
+
+          <nav aria-label="Main navigation" className="hidden items-center gap-7 md:flex">
+            {navigation.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+
+          <div className="hidden items-center gap-2 md:flex">
             <ThemeToggle />
-            <Button asChild variant="ghost" size="sm" className="font-semibold uppercase">
+            <Button asChild variant="ghost" className="font-medium">
               <Link href="/auth/login">Sign in</Link>
             </Button>
-            <Button asChild size="sm" className="border-2 border-primary font-semibold uppercase rounded-lg">
-              <Link href="/auth/sign-up">Get Started</Link>
+            <Button asChild className="font-semibold">
+              <Link href="/auth/sign-up">
+                Join CampusConnect
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
             </Button>
           </div>
-          {/* Mobile Menu Button */}
-          <button className="md:hidden p-2" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
-            {mobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+
+          <button
+            type="button"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border md:hidden"
+            aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-navigation"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+          >
+            {mobileMenuOpen ? (
+              <X className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            )}
           </button>
         </div>
-        {/* Mobile Menu */}
+
         {mobileMenuOpen && (
-          <div className="border-t-2 border-border bg-background md:hidden">
-            <div className="flex flex-col gap-3 px-4 py-4">
-              <ThemeToggle />
-              <Button asChild variant="ghost" size="sm" className="font-semibold uppercase justify-start">
-                <Link href="/auth/login">Sign in</Link>
-              </Button>
-              <Button
-                asChild
-                size="sm"
-                className="border-2 border-primary font-semibold uppercase rounded-lg justify-start"
-              >
-                <Link href="/auth/sign-up">Get Started</Link>
-              </Button>
+          <nav
+            id="mobile-navigation"
+            aria-label="Mobile navigation"
+            className="border-t border-border bg-background px-4 py-4 md:hidden"
+          >
+            <div className="mx-auto flex max-w-7xl flex-col gap-2">
+              {navigation.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={closeMobileMenu}
+                  className="rounded-md px-3 py-2.5 text-sm font-medium hover:bg-muted"
+                >
+                  {item.label}
+                </Link>
+              ))}
+              <div className="mt-2 flex items-center gap-2 border-t border-border pt-3">
+                <ThemeToggle />
+                <Button asChild variant="outline" className="flex-1">
+                  <Link href="/auth/login" onClick={closeMobileMenu}>
+                    Sign in
+                  </Link>
+                </Button>
+                <Button asChild className="flex-1">
+                  <Link href="/auth/sign-up" onClick={closeMobileMenu}>
+                    Join
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </Button>
+              </div>
             </div>
-          </div>
+          </nav>
         )}
       </header>
 
-      {/* Hero Section */}
-      <section className="relative overflow-hidden">
-        <div className="absolute inset-0 -z-10 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px]" />
-        <div className="container mx-auto px-4 py-20 md:py-32">
-          <div className="mx-auto max-w-3xl text-center space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
-            <div className="inline-flex items-center gap-2 border-2 border-primary/30 bg-primary/5 px-4 py-1.5 text-sm font-bold uppercase tracking-wide rounded-lg hover:border-primary hover:bg-primary/10 transition-all duration-300">
-              <Zap className="h-4 w-4 text-primary animate-pulse" />
-              <span>Your Campus, Connected</span>
-            </div>
-            <h1 className="text-balance text-4xl font-bold uppercase tracking-tight md:text-6xl">
-              Everything your campus needs, <span className="text-primary">in one place</span>
-            </h1>
-            <p className="text-pretty text-lg font-mono text-muted-foreground md:text-xl">
-              Share resources by semester, track assignments, and connect with your campus community. Built tough for
-              students.
-            </p>
-            <div className="flex flex-col items-center justify-center gap-4 pt-4 sm:flex-row">
-              <Button
-                asChild
-                size="lg"
-                className="w-full border-2 border-primary font-bold uppercase rounded-lg sm:w-auto hover:scale-105 transition-transform duration-200"
-              >
-                <Link href="/auth/sign-up">
-                  Get Started Free
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </Link>
-              </Button>
-              <Button
-                asChild
-                variant="outline"
-                size="lg"
-                className="w-full border-2 border-primary bg-transparent font-bold uppercase rounded-lg sm:w-auto hover:bg-primary/10 transition-all duration-200"
-              >
-                <Link href="#features">Learn More</Link>
-              </Button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Features Section */}
-      <section id="features" className="border-t-2 border-border bg-muted/10 py-20 md:py-24">
-        <div className="container mx-auto px-4">
-          <div className="mx-auto mb-16 max-w-2xl text-center space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-700 delay-200">
-            <h2 className="text-3xl font-bold uppercase tracking-tight md:text-4xl">Everything you need to succeed</h2>
-            <p className="font-mono text-muted-foreground">
-              From study materials to assignment tracking, we&apos;ve got your campus life covered.
-            </p>
-          </div>
-
-          <div className="grid gap-6 md:grid-cols-3">
-            {/* Feature 1 */}
-            <div className="group cursor-pointer">
-              <Card className="border-2 border-primary/40 bg-card transition-all duration-300 hover:border-primary hover:shadow-xl hover:-translate-y-2 rounded-xl h-full">
-                <CardContent className="p-6">
-                  <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg border-2 border-primary bg-black group-hover:scale-110 transition-transform duration-300">
-                    <BookOpen className="h-6 w-6 text-primary" />
-                  </div>
-                  <h3 className="mb-2 text-lg font-bold uppercase tracking-wide">Resource Sharing</h3>
-                  <p className="text-sm font-mono text-muted-foreground">
-                    Upload and download notes, previous year papers, and study materials. Everything organized by
-                    semester and branch.
-                  </p>
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Feature 2 */}
-            <div className="group cursor-pointer">
-              <Card className="border-2 border-primary/40 bg-card transition-all duration-300 hover:border-primary hover:shadow-xl hover:-translate-y-2 rounded-xl h-full animate-in fade-in slide-in-from-bottom-4 duration-700 delay-200">
-                <CardContent className="p-6">
-                  <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg border-2 border-primary bg-black group-hover:scale-110 transition-transform duration-300">
-                    <CheckSquare className="h-6 w-6 text-primary" />
-                  </div>
-                  <h3 className="mb-2 text-lg font-bold uppercase tracking-wide">Assignment Tracker</h3>
-                  <p className="text-sm font-mono text-muted-foreground">
-                    Never miss a deadline again. Track all your assignments, set priorities, and get reminders.
-                  </p>
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Feature 3 */}
-            <div className="group cursor-pointer">
-              <Card className="border-2 border-primary/40 bg-card transition-all duration-300 hover:border-primary hover:shadow-xl hover:-translate-y-2 rounded-xl h-full animate-in fade-in slide-in-from-bottom-4 duration-700 delay-300">
-                <CardContent className="p-6">
-                  <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg border-2 border-primary bg-black group-hover:scale-110 transition-transform duration-300">
-                    <Users className="h-6 w-6 text-primary" />
-                  </div>
-                  <h3 className="mb-2 text-lg font-bold uppercase tracking-wide">Campus Community</h3>
-                  <p className="text-sm font-mono text-muted-foreground">
-                    Connect with peers, rate resources, and share knowledge across the campus community.
-                  </p>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* CTA Section */}
-      <section className="border-t-2 border-border bg-muted/10 py-20 md:py-24">
-        <div className="container mx-auto px-4">
-          <Card className="mx-auto max-w-2xl border-2 border-primary bg-primary/5 rounded-xl animate-in fade-in zoom-in duration-700 delay-300">
-            <CardContent className="p-8 text-center md:p-12 space-y-6">
-              <h2 className="text-2xl font-bold uppercase tracking-tight md:text-3xl">
-                Ready to connect with your campus?
-              </h2>
-              <p className="font-mono text-muted-foreground">
-                Join your college community to share resources, track assignments, and stay connected.
+      <main id="main-content">
+        <section className="border-b border-border">
+          <div className="container mx-auto grid max-w-7xl items-center gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16 lg:px-8 lg:py-24">
+            <div className="max-w-2xl">
+              <p className="mb-5 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                <span className="h-2 w-2 rounded-full bg-primary" />
+                A shared space for student life
               </p>
-              <Button
-                asChild
-                size="lg"
-                className="border-2 border-primary font-bold uppercase rounded-lg hover:scale-105 transition-transform duration-200"
-              >
-                <Link href="/auth/sign-up">
-                  Create Free Account
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </Link>
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="border-t-2 border-border py-8">
-        <div className="container mx-auto px-4">
-          <div className="flex flex-col items-center justify-between gap-4 md:flex-row">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg border-2 border-primary bg-black">
-                <BookOpen className="h-4 w-4 text-primary" />
+              <h1 className="text-balance text-4xl font-semibold leading-[1.04] tracking-[-0.04em] sm:text-5xl lg:text-7xl">
+                Campus life,
+                <span className="block text-primary">with fewer loose ends.</span>
+              </h1>
+              <p className="mt-6 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
+                Find course notes, keep deadlines in view, and help lost
+                belongings find their way back. The useful parts of campus life,
+                together in one place.
+              </p>
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+                <Button asChild size="lg" className="w-full sm:w-auto">
+                  <Link href="/auth/sign-up">
+                    Create your account
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </Button>
+                <Button asChild size="lg" variant="outline" className="w-full sm:w-auto">
+                  <Link href="#features">See what you can do</Link>
+                </Button>
               </div>
-              <span className="font-bold uppercase tracking-wider">CampusConnect</span>
+              <p className="mt-5 text-sm text-muted-foreground">
+                Made for students. Useful from your first week onward.
+              </p>
             </div>
-            <p className="text-sm font-mono text-muted-foreground text-center">
-              Making campus life easier. Built for students, by students.
-            </p>
+
+            <aside
+              aria-label="CampusConnect tools"
+              className="rounded-xl border border-border bg-card p-5 sm:p-7"
+            >
+              <div className="flex items-center justify-between gap-4 border-b border-border pb-5">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                    CampusConnect
+                  </p>
+                  <h2 className="mt-2 text-xl font-semibold tracking-tight sm:text-2xl">
+                    The everyday essentials
+                  </h2>
+                </div>
+                <span className="hidden rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground sm:inline-flex">
+                  For campus life
+                </span>
+              </div>
+
+              <ol className="divide-y divide-border">
+                {tools.map((tool) => (
+                  <li
+                    key={tool.number}
+                    className="grid grid-cols-[2rem_2.5rem_1fr] items-start gap-3 py-5 sm:grid-cols-[2.5rem_2.75rem_1fr] sm:gap-4"
+                  >
+                    <span className="pt-2 text-xs font-medium tabular-nums text-muted-foreground">
+                      {tool.number}
+                    </span>
+                    <span className="flex h-10 w-10 items-center justify-center rounded-md bg-primary/10 text-primary sm:h-11 sm:w-11">
+                      <tool.icon className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="font-semibold leading-6">{tool.title}</h3>
+                      <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                        {tool.description}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              <p className="border-t border-border pt-4 text-sm text-muted-foreground">
+                Small tools for the things that make up a semester.
+              </p>
+            </aside>
           </div>
+        </section>
+
+        <section id="features" className="scroll-mt-20">
+          <div className="container mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+            <div className="max-w-2xl">
+              <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">
+                One campus, shared
+              </p>
+              <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
+                Built around the things students actually need.
+              </h2>
+            </div>
+
+            <div
+              id="how-it-helps"
+              className="mt-10 grid gap-x-8 gap-y-9 md:grid-cols-3"
+            >
+              {features.map((feature) => (
+                <article
+                  key={feature.label}
+                  className="scroll-mt-24 border-t-2 border-primary/50 pt-5"
+                >
+                  <p className="text-xs font-semibold tracking-[0.14em] text-muted-foreground">
+                    {feature.label}
+                  </p>
+                  <h3 className="mt-3 text-lg font-semibold tracking-tight">
+                    {feature.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                    {feature.description}
+                  </p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="border-t border-border bg-muted/30">
+          <div className="container mx-auto flex max-w-7xl flex-col gap-6 px-4 py-12 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
+            <div>
+              <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                Make campus a little easier.
+              </h2>
+              <p className="mt-2 text-muted-foreground">
+                Start with one useful thing. Find the rest when you need it.
+              </p>
+            </div>
+            <Button asChild size="lg" className="w-full md:w-auto">
+              <Link href="/auth/sign-up">
+                Get started
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </Button>
+          </div>
+        </section>
+      </main>
+
+      <footer className="border-t border-border">
+        <div className="container mx-auto flex max-w-7xl flex-col gap-3 px-4 py-6 text-sm sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
+          <Link href="/" className="font-semibold tracking-tight">
+            CampusConnect
+          </Link>
+          <p className="text-muted-foreground">
+            A little more connected. A little less complicated.
+          </p>
         </div>
       </footer>
     </div>
