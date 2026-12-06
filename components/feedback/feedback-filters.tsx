@@ -19,8 +19,8 @@ export function FeedbackFilters() {
   }
 
   return (
-    <div className="flex flex-wrap gap-4">
-      <div className="w-full sm:w-auto">
+    <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:flex-wrap sm:gap-4">
+      <div className="w-full min-w-0 sm:w-auto">
         <Select value={searchParams.get("type") || "all"} onValueChange={(value) => handleFilterChange("type", value)}>
           <SelectTrigger className="w-full sm:w-[180px]">
             <SelectValue placeholder="All Types" />
@@ -35,7 +35,7 @@ export function FeedbackFilters() {
         </Select>
       </div>
 
-      <div className="w-full sm:w-auto">
+      <div className="w-full min-w-0 sm:w-auto">
         <Select
           value={searchParams.get("status") || "all"}
           onValueChange={(value) => handleFilterChange("status", value)}
