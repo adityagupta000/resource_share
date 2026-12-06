@@ -96,7 +96,7 @@ export function ClaimsList({
   return (
     <>
       <Card className="rounded-xl border-2 border-sidebar-border">
-        <CardHeader>
+        <CardHeader className="px-4 sm:px-6">
           <CardTitle className="flex flex-wrap items-center gap-2">
             <Inbox className="h-5 w-5" />
             Requests to review
@@ -105,7 +105,7 @@ export function ClaimsList({
             </span>
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-4 px-4 sm:px-6">
           {claims.map((claim) => {
             const pending = claim.claim_status === "pending";
             const isProcessing = processingId === claim.id;
@@ -127,20 +127,20 @@ export function ClaimsList({
             return (
               <article
                 key={claim.id}
-                className="space-y-3 rounded-lg border border-sidebar-border p-4"
+                className="space-y-4 border-b border-border/60 pb-5 last:border-b-0 last:pb-0"
               >
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                   <div className="min-w-0">
-                    <p className="font-semibold">
+                    <p className="break-words font-semibold">
                       {claim.profiles?.name || "Anonymous"}
                     </p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="break-words text-xs text-muted-foreground">
                       Submitted{" "}
                       {format(new Date(claim.claimed_at), "MMM d, yyyy 'at' HH:mm")}
                     </p>
                   </div>
                   <span
-                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
+                    className={`max-w-full self-start whitespace-normal rounded-full px-3 py-1 text-xs font-medium sm:shrink-0 ${
                       claim.claim_status === "pending"
                         ? "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-100"
                         : claim.claim_status === "approved"
@@ -152,21 +152,21 @@ export function ClaimsList({
                   </span>
                 </div>
 
-                <div className="rounded-md bg-muted/40 p-3">
-                  <p className="mb-1 text-xs font-medium text-muted-foreground">
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-muted-foreground">
                     Private request note
                   </p>
-                  <p className="whitespace-pre-wrap break-words text-sm">
+                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
                     {claim.claim_description || "No note provided."}
                   </p>
                 </div>
 
-                <div className="flex flex-col gap-2 sm:flex-row">
+                <div className="flex flex-col gap-2 md:flex-row">
                   <Button
                     type="button"
                     size="sm"
                     variant={pending ? "default" : "outline"}
-                    className="gap-2 sm:flex-1"
+                    className="h-auto min-h-9 w-full min-w-0 whitespace-normal px-3 py-2 text-center leading-snug md:flex-1"
                     onClick={() =>
                       selectParticipant(claim.claimer_id, pending)
                     }
@@ -181,7 +181,7 @@ export function ClaimsList({
                         type="button"
                         size="sm"
                         variant="outline"
-                        className="gap-2 sm:flex-1"
+                        className="h-auto min-h-9 w-full min-w-0 whitespace-normal px-3 py-2 text-center leading-snug md:flex-1"
                         disabled={isProcessing}
                         onClick={() => void handleAction(claim.id, "reject")}
                       >
@@ -195,7 +195,7 @@ export function ClaimsList({
                       <Button
                         type="button"
                         size="sm"
-                        className="gap-2 sm:flex-1"
+                        className="h-auto min-h-9 w-full min-w-0 whitespace-normal px-3 py-2 text-center leading-snug md:flex-1"
                         disabled={isProcessing || itemStatus === "claimed"}
                         onClick={() => setConfirmationClaim(claim)}
                       >
