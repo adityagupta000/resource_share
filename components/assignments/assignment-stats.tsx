@@ -46,7 +46,7 @@ export function AssignmentStats({ stats }: AssignmentStatsProps) {
   ]
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-5">
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
       {cards.map((card) => (
         <Card key={card.label} className="border-border/50 bg-card/50">
           <CardContent className="flex items-center gap-3 p-4">

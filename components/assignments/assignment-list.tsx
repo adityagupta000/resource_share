@@ -22,6 +22,7 @@ import {
   MoreVertical,
   Trash2,
   Play,
+  Check,
   CheckCircle,
   AlertCircle,
   Loader2,
@@ -140,7 +141,7 @@ export function AssignmentList({ assignments }: AssignmentListProps) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="grid gap-3 lg:grid-cols-2">
       {assignments.map((assignment) => {
         const StatusIcon = statusIcons[assignment.status];
         const dueStatus = getDueStatus(assignment.due_date, assignment.status);
@@ -180,7 +181,10 @@ export function AssignmentList({ assignments }: AssignmentListProps) {
                   {loadingId === assignment.id ? (
                     <Loader2 className="h-3 w-3 animate-spin" />
                   ) : assignment.status === "completed" ? (
-                    <CheckCircle className="h-4 w-4" />
+                    <Check
+                      className="h-4 w-4 -translate-x-px translate-y-px"
+                      strokeWidth={2.5}
+                    />
                   ) : null}
                 </button>
 
