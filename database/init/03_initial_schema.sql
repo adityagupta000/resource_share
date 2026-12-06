@@ -404,6 +404,7 @@ CREATE TABLE IF NOT EXISTS public.claims (
   claim_description TEXT,
   claimed_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   resolved_at TIMESTAMP WITH TIME ZONE,
+  conversation_opened_at TIMESTAMP WITH TIME ZONE,
   UNIQUE(item_id, claimer_id) -- ✅ Prevent duplicate claims
 );
 

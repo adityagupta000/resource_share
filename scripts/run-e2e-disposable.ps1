@@ -4,7 +4,8 @@ param(
     [switch]$CaptureResourceSearchTelemetry,
     [switch]$CaptureResourceDetailTelemetry,
     [switch]$CaptureAdminDashboardTelemetry,
-    [switch]$RunServerPageAccessIntegration
+    [switch]$RunServerPageAccessIntegration,
+    [switch]$RunPhase07PostgresIntegration
 )
 
 $ErrorActionPreference = "Stop"
@@ -43,6 +44,7 @@ $trackedEnvironment = @(
     "JWT_SECRET",
     "PHASE08_DATABASE_E2E",
     "PHASE07_DATABASE_E2E",
+    "PHASE07_INTEGRATION_DB",
     "PRIVATE_UPLOADS_DATABASE_E2E",
     "ACCESS_MATRIX_INTEGRATION_DB",
     "UPLOAD_STORAGE_DIR"
@@ -167,6 +169,14 @@ try {
     $env:JWT_SECRET = $parsedEnvironment["JWT_SECRET"]
     $env:PHASE08_DATABASE_E2E = "true"
     $env:PHASE07_DATABASE_E2E = "true"
+    if ($RunPhase07PostgresIntegration) {
+        $env:PHASE07_INTEGRATION_DB = "true"
+        Write-Host "Running the Phase 07 PostgreSQL integration suite."
+        & npx jest --runInBand --runTestsByPath tests/integration/phase07-conversations-postgres.integration.test.ts
+        if ($LASTEXITCODE -ne 0) {
+            throw "Phase 07 PostgreSQL integration suite failed."
+        }
+    }
     $env:PRIVATE_UPLOADS_DATABASE_E2E = "true"
     $env:UPLOAD_STORAGE_DIR = $privateStorageDir
 

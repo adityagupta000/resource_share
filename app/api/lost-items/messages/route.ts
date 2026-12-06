@@ -173,22 +173,30 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
         throw new Error("CONVERSATION_FORBIDDEN");
       }
 
-      const claimResult = await client.query<{ claim_status: string }>(
-        `SELECT claim_status FROM public.claims
+      const claimResult = await client.query<{
+        claim_status: string;
+        conversation_opened_at: string | null;
+      }>(
+        `SELECT claim_status, conversation_opened_at
+         FROM public.claims
          WHERE item_id = $1 AND claimer_id = $2
          FOR UPDATE`,
         [itemId, claimerId],
       );
-      const claimStatus = claimResult.rows[0]?.claim_status;
-      if (!claimStatus) {
+      const claim = claimResult.rows[0];
+      if (!claim) {
         throw new Error("CONVERSATION_FORBIDDEN");
       }
-      if (
-        !isOwner &&
-        (claimStatus === "rejected" ||
-          (item.status === "claimed" && claimStatus !== "approved"))
-      ) {
+      const isPendingOnOpenItem =
+        claim.claim_status === "pending" &&
+        (item.status === "lost" || item.status === "found");
+      const isApprovedConversation =
+        claim.claim_status === "approved" && item.status === "claimed";
+      if (!isPendingOnOpenItem && !isApprovedConversation) {
         throw new Error("CONVERSATION_CLOSED");
+      }
+      if (!isOwner && !claim.conversation_opened_at) {
+        throw new Error("CONVERSATION_NOT_OPEN");
       }
 
       const result = await client.query(
@@ -237,6 +245,12 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
     if (error instanceof Error && error.message === "CONVERSATION_CLOSED") {
       return NextResponse.json(
         { error: "This conversation is closed for new messages" },
+        { status: 409, headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
+    if (error instanceof Error && error.message === "CONVERSATION_NOT_OPEN") {
+      return NextResponse.json(
+        { error: "Wait for the item poster to reply before messaging" },
         { status: 409, headers: { "Cache-Control": "private, no-store" } },
       );
     }

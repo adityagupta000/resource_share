@@ -119,7 +119,7 @@ describe("transactional claims API", () => {
     expect(response.status).toBe(403);
   });
 
-  it("creates one claim and opening message in the transaction", async () => {
+  it("creates one pending request without inserting a chat message", async () => {
     const clientQuery = jest
       .fn()
       .mockResolvedValueOnce({
@@ -134,8 +134,7 @@ describe("transactional claims API", () => {
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({
         rows: [{ id: "claim-1", claim_status: "pending" }],
-      })
-      .mockResolvedValueOnce({ rows: [{ id: "message-1" }] });
+      });
     mockTransaction.mockImplementation(async (callback) =>
       callback({ query: clientQuery }),
     );
@@ -148,7 +147,7 @@ describe("transactional claims API", () => {
       }),
     );
     expect(response.status).toBe(201);
-    expect(clientQuery).toHaveBeenCalledTimes(4);
+    expect(clientQuery).toHaveBeenCalledTimes(3);
   });
 
   it("returns an identical retry as 200", async () => {
@@ -203,7 +202,7 @@ describe("transactional claims API", () => {
     expect(clientQuery).toHaveBeenCalledTimes(2);
   });
 
-  it("returns an identical decision retry without writing another notification", async () => {
+  it("returns an identical decision retry without writing a notification message", async () => {
     const approvedClaim = {
       id: "claim-1",
       item_id: "item-1",

@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ItemMessages } from "@/components/lost-and-found/item-messages";
+import { ItemConversationProvider } from "@/components/lost-and-found/item-conversation-context";
 import { fetchWithCSRF } from "@/lib/csrf";
 import { FORM_DRAFT_PREFIX } from "@/lib/form-drafts";
-import type { ItemMessage } from "@/lib/types";
+import type { Claim, ItemMessage } from "@/lib/types";
 
 const mockRouterRefresh = jest.fn();
 const mockFetchWithCSRF = jest.mocked(fetchWithCSRF);
@@ -44,8 +45,42 @@ function createMessage(
   };
 }
 
+function createProfile(id: string, name: string) {
+  return {
+    id,
+    name,
+    email: `${id}@example.test`,
+    roll_number: null,
+    semester: null,
+    branch: null,
+    role: "student" as const,
+    profile_picture: null,
+    reputation_score: 0,
+    created_at: "2026-01-01T00:00:00.000Z",
+    last_login: "2026-01-01T00:00:00.000Z",
+  };
+}
+
+function createClaim(claimerId: string, name: string): Claim {
+  return {
+    id: `claim-${claimerId}`,
+    item_id: itemId,
+    claimer_id: claimerId,
+    claim_status: "pending",
+    claim_description: `Private note for ${name}`,
+    claimed_at: "2026-01-01T00:00:00.000Z",
+    resolved_at: null,
+    conversation_opened_at: "2026-01-02T00:00:00.000Z",
+    profiles: createProfile(claimerId, name),
+  };
+}
+
+function renderWithProvider(element: React.ReactNode) {
+  return render(<ItemConversationProvider>{element}</ItemConversationProvider>);
+}
+
 function renderOwnerMessages() {
-  return render(
+  return renderWithProvider(
     <ItemMessages
       itemId={itemId}
       itemOwnerId={ownerId}
@@ -54,6 +89,11 @@ function renderOwnerMessages() {
         createMessage("message-a", claimantA, ownerId, "A's message"),
         createMessage("message-b", claimantB, ownerId, "B's message"),
       ]}
+      claims={[
+        createClaim(claimantA, "Claimant A"),
+        createClaim(claimantB, "Claimant B"),
+      ]}
+      itemStatus="found"
       userId={ownerId}
     />,
   );
@@ -78,20 +118,13 @@ describe("ItemMessages", () => {
     jest.restoreAllMocks();
   });
 
-  it("shows the owner inline in red with Messages in the same panel", () => {
+  it("shows only the active authorized request conversation", () => {
     renderOwnerMessages();
 
-    const postedBy = screen.getByRole("heading", {
-      name: "Posted By: Item owner",
-    });
-    const panel = postedBy.closest('[data-slot="card"]');
-    const messagesTitle = screen.getByText(
-      (_content, element) => element?.getAttribute("data-slot") === "card-title",
-    );
-
-    expect(postedBy.querySelector("span")).toHaveClass("text-red-600");
-    expect(panel).toContainElement(messagesTitle);
-    expect(messagesTitle).toHaveTextContent("Messages (1)");
+    expect(screen.getByText("Conversation with Claimant B")).toBeInTheDocument();
+    expect(screen.getByText("B's message")).toBeInTheDocument();
+    expect(screen.queryByText("A's message")).not.toBeInTheDocument();
+    expect(screen.getByText("Private note for Claimant B")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Clear draft" }),
     ).not.toBeInTheDocument();
@@ -103,7 +136,8 @@ describe("ItemMessages", () => {
     const participantSelect = screen.getByRole("combobox", {
       name: "Conversation participant",
     });
-    const composer = () => screen.getByPlaceholderText("Reply to this claimer...");
+    const composer = () =>
+      screen.getByPlaceholderText("Reply to this requester...");
 
     fireEvent.change(participantSelect, { target: { value: claimantA } });
     fireEvent.change(composer(), { target: { value: "Reply for A" } });
@@ -138,7 +172,8 @@ describe("ItemMessages", () => {
     const participantSelect = screen.getByRole("combobox", {
       name: "Conversation participant",
     });
-    const composer = () => screen.getByPlaceholderText("Reply to this claimer...");
+    const composer = () =>
+      screen.getByPlaceholderText("Reply to this requester...");
 
     fireEvent.change(participantSelect, { target: { value: claimantA } });
     fireEvent.change(composer(), { target: { value: "Reply for A" } });
@@ -149,7 +184,6 @@ describe("ItemMessages", () => {
   });
 
   it("submits the active conversation and clears only a successful draft", async () => {
-    jest.spyOn(console, "error").mockImplementation(() => {});
     const sentMessage = createMessage(
       "sent-b",
       ownerId,
@@ -162,9 +196,9 @@ describe("ItemMessages", () => {
 
     renderOwnerMessages();
 
-    const composer = screen.getByPlaceholderText("Reply to this claimer...");
+    const composer = screen.getByPlaceholderText("Reply to this requester...");
     fireEvent.change(composer, { target: { value: "  Reply for B  " } });
-    fireEvent.click(screen.getByRole("button", { name: "Send Message" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
     await waitFor(() =>
       expect(mockFetchWithCSRF).toHaveBeenCalledWith(
@@ -185,11 +219,9 @@ describe("ItemMessages", () => {
     expect(composer).toHaveValue("");
 
     fireEvent.change(composer, { target: { value: "Retry this reply" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send Message" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
-    await waitFor(() =>
-      expect(mockFetchWithCSRF).toHaveBeenCalledTimes(2),
-    );
+    await waitFor(() => expect(mockFetchWithCSRF).toHaveBeenCalledTimes(2));
     await waitFor(() =>
       expect(window.sessionStorage.getItem(draftStorageKey(claimantB))).toBe(
         JSON.stringify({ messageText: "Retry this reply" }),
@@ -210,11 +242,12 @@ describe("ItemMessages", () => {
     const participantSelect = screen.getByRole("combobox", {
       name: "Conversation participant",
     });
-    const composer = () => screen.getByPlaceholderText("Reply to this claimer...");
+    const composer = () =>
+      screen.getByPlaceholderText("Reply to this requester...");
 
     fireEvent.change(participantSelect, { target: { value: claimantA } });
     fireEvent.change(composer(), { target: { value: "Reply for A" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send Message" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
     await waitFor(() => expect(mockFetchWithCSRF).toHaveBeenCalledTimes(1));
     fireEvent.change(participantSelect, { target: { value: claimantB } });
@@ -247,38 +280,93 @@ describe("ItemMessages", () => {
     expect(window.sessionStorage.getItem(draftStorageKey(claimantA))).toBeNull();
   });
 
-  it("preserves thread history while hiding send controls for a rejected claimant", () => {
-    const message = createMessage(
-      "message-1",
-      ownerId,
-      claimantA,
-      "Existing conversation history",
-    );
-
-    render(
+  it("keeps an unopened request read-only for the requester", () => {
+    renderWithProvider(
       <ItemMessages
         itemId={itemId}
         itemOwnerId={ownerId}
         itemOwnerName="Item owner"
-        messages={[message]}
+        messages={[]}
         userId={claimantA}
-        claimStatus="rejected"
+        itemStatus="found"
+        userClaim={{
+          ...createClaim(claimantA, "Claimant A"),
+          conversation_opened_at: null,
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByText("Waiting for the poster to reply before you can send messages."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Send message" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps authorized history readable for a declined requester but blocks writes", () => {
+    renderWithProvider(
+      <ItemMessages
+        itemId={itemId}
+        itemOwnerId={ownerId}
+        itemOwnerName="Item owner"
+        messages={[
+          createMessage(
+            "message-1",
+            ownerId,
+            claimantA,
+            "Existing conversation history",
+          ),
+        ]}
+        userId={claimantA}
+        itemStatus="found"
+        userClaim={{
+          ...createClaim(claimantA, "Claimant A"),
+          claim_status: "rejected",
+        }}
       />,
     );
 
     expect(screen.getByText("Existing conversation history")).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "This claim was not accepted. The conversation is read-only.",
-      ),
+      screen.getByText("This request was declined. The conversation is read-only."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send message" })).not.toBeInTheDocument();
+  });
+
+  it("does not display historical messages without an authorized claimant selection", () => {
+    renderWithProvider(
+      <ItemMessages
+        itemId={itemId}
+        itemOwnerId={ownerId}
+        itemOwnerName="Item owner"
+        messages={[
+          createMessage(
+            "legacy",
+            "unlisted-claimant",
+            ownerId,
+            "Legacy unassociated conversation",
+          ),
+        ]}
+        claims={[]}
+        itemStatus="found"
+        userId={ownerId}
+      />,
+    );
+
+    expect(
+      screen.getByText(/Each request will have its own private conversation/),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Send Message" }),
+      screen.queryByText("Legacy unassociated conversation"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Send message" }),
     ).not.toBeInTheDocument();
   });
 
-  it("keeps the per-conversation message limit for claimants", () => {
-    render(
+  it("preserves the per-conversation message limit for an opened claimant", () => {
+    renderWithProvider(
       <ItemMessages
         itemId={itemId}
         itemOwnerId={ownerId}
@@ -288,16 +376,17 @@ describe("ItemMessages", () => {
           createMessage("claim-2", claimantA, ownerId, "Second message"),
         ]}
         userId={claimantA}
-        claimStatus="pending"
+        itemStatus="found"
+        userClaim={createClaim(claimantA, "Claimant A")}
       />,
     );
 
     expect(screen.getByText("0 messages remaining")).toBeInTheDocument();
     expect(
-      screen.getByText("You've reached the message limit (2 messages max per person)."),
+      screen.getByText("You have reached the 2-message limit for this conversation."),
     ).toBeInTheDocument();
     expect(
-      screen.queryByPlaceholderText("Send a message to the item owner..."),
+      screen.queryByPlaceholderText("Send a message to the item poster..."),
     ).not.toBeInTheDocument();
   });
 });

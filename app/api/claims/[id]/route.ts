@@ -143,30 +143,7 @@ const handlePATCH = withCSRFProtection(
              WHERE id = $1`,
             [item.id],
           );
-          for (const claimerId of rejectedClaimerIds) {
-            await client.query(
-              `INSERT INTO public.item_messages
-               (item_id, sender_id, receiver_id, message_text)
-               VALUES ($1, $2, $3, $4)`,
-              [
-                item.id,
-                userId,
-                claimerId,
-                `Your claim for "${item.title}" was not approved because another claimant was selected.`,
-              ],
-            );
-          }
         }
-        const replyText =
-          action === "approve"
-            ? `Your claim for "${item.title}" has been approved.`
-            : `Your claim for "${item.title}" was not approved.`;
-        await client.query(
-          `INSERT INTO public.item_messages
-           (item_id, sender_id, receiver_id, message_text)
-           VALUES ($1, $2, $3, $4)`,
-          [item.id, userId, claim.claimer_id, replyText],
-        );
         return {
           claim: updateResult.rows[0],
           rejectedClaimerIds,

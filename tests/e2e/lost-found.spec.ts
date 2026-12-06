@@ -226,20 +226,69 @@ test.describe("Lost & Found conversation privacy", () => {
         expect(claim.status()).toBe(201);
       }
 
+      const requestState = await pool.query(
+        `SELECT li.status, COUNT(im.id)::int AS message_count
+         FROM public.lost_items li
+         LEFT JOIN public.item_messages im ON im.item_id = li.id
+         WHERE li.id = $1
+         GROUP BY li.status`,
+        [itemId],
+      );
+      expect(requestState.rows).toEqual([{ status: "lost", message_count: 0 }]);
+
       const firstText = `first-claimer-private-${randomUUID()}`;
       const secondText = `second-claimer-private-${randomUUID()}`;
-      const firstPost = await postWithCsrf(
+      const firstBeforeOpen = await postWithCsrf(
         firstContext,
         `${appBaseURL}/api/lost-items/messages`,
         { itemId, receiverId: userIds[0], messageText: firstText },
       );
+      const secondBeforeOpen = await postWithCsrf(
+        secondContext,
+        `${appBaseURL}/api/lost-items/messages`,
+        { itemId, receiverId: userIds[0], messageText: secondText },
+      );
+      expect(firstBeforeOpen.status()).toBe(409);
+      expect(secondBeforeOpen.status()).toBe(409);
+
+      const ownerPage = await ownerContext.newPage();
+      await ownerPage.goto(`/lost-and-found/${itemId}`);
+      const participantSelect = ownerPage.getByLabel("Conversation participant");
+      const ownerComposer = ownerPage.getByPlaceholder(
+        "Reply to this requester...",
+      );
+      const openConversation = async (claimerName: string, reply: string) => {
+        await participantSelect.selectOption({ label: claimerName });
+        await ownerComposer.fill(reply);
+        const responsePromise = ownerPage.waitForResponse(
+          (response) =>
+            response.request().method() === "POST" &&
+            response.url().endsWith("/api/lost-items/messages"),
+        );
+        await ownerPage.getByRole("button", { name: "Send message" }).click();
+        expect((await responsePromise).status()).toBe(201);
+      };
+
+      await openConversation(names[2], "Poster opened claimant B");
       const secondPost = await postWithCsrf(
         secondContext,
         `${appBaseURL}/api/lost-items/messages`,
         { itemId, receiverId: userIds[0], messageText: secondText },
       );
-      expect(firstPost.status()).toBe(201);
       expect(secondPost.status()).toBe(201);
+      const firstWhileBOpen = await postWithCsrf(
+        firstContext,
+        `${appBaseURL}/api/lost-items/messages`,
+        { itemId, receiverId: userIds[0], messageText: firstText },
+      );
+      expect(firstWhileBOpen.status()).toBe(409);
+      await openConversation(names[1], "Poster opened claimant A");
+      const firstPost = await postWithCsrf(
+        firstContext,
+        `${appBaseURL}/api/lost-items/messages`,
+        { itemId, receiverId: userIds[0], messageText: firstText },
+      );
+      expect(firstPost.status()).toBe(201);
       const firstMessageId = (await firstPost.json()).message.id as string;
       const secondMessageId = (await secondPost.json()).message.id as string;
 
@@ -285,25 +334,23 @@ test.describe("Lost & Found conversation privacy", () => {
         expect.arrayContaining([firstMessageId, secondMessageId]),
       );
       expect(strangerApiThread.status()).toBe(404);
-
-      const ownerPage = await ownerContext.newPage();
-      await ownerPage.goto(`/lost-and-found/${itemId}`);
+      await ownerPage.reload();
       await expect(ownerPage.getByRole("combobox", {
         name: "Conversation participant",
       })).toBeVisible();
-      const participantSelect = ownerPage.getByLabel("Conversation participant");
-      await expect(participantSelect.locator("option")).toHaveText([
-        names[1],
-        names[2],
-      ]);
-      await expect(participantSelect.locator("option").nth(0)).toHaveAttribute(
-        "value",
-        userIds[1],
+      const participantNames = await participantSelect
+        .locator("option")
+        .allTextContents();
+      expect(participantNames).toEqual(
+        expect.arrayContaining([names[1], names[2]]),
       );
-      await expect(participantSelect.locator("option").nth(1)).toHaveAttribute(
-        "value",
-        userIds[2],
-      );
+      await expect(
+        participantSelect.locator(`option[value="${userIds[1]}"]`),
+      ).toHaveText(names[1]);
+      await expect(
+        participantSelect.locator(`option[value="${userIds[2]}"]`),
+      ).toHaveText(names[2]);
+      await participantSelect.selectOption({ label: names[2] });
       await expect(participantSelect).toHaveValue(userIds[2]);
       await expect(ownerPage.getByText(secondText, { exact: true })).toBeVisible();
       await expect(ownerPage.getByText(firstText, { exact: true })).toHaveCount(0);
@@ -332,7 +379,7 @@ test.describe("Lost & Found conversation privacy", () => {
         }
       });
 
-      const composer = ownerPage.getByPlaceholder("Reply to this claimer...");
+      const composer = ownerPage.getByPlaceholder("Reply to this requester...");
       await participantSelect.selectOption({ label: names[1] });
       await composer.fill("Reply for A");
       await participantSelect.selectOption({ label: names[2] });
@@ -355,7 +402,7 @@ test.describe("Lost & Found conversation privacy", () => {
           response.request().method() === "POST" &&
           response.url().endsWith("/api/lost-items/messages"),
       );
-      await ownerPage.getByRole("button", { name: "Send Message" }).click();
+      await ownerPage.getByRole("button", { name: "Send message" }).click();
       const sendRequest = await sendRequestPromise;
       expect(sendRequest.postDataJSON()).toEqual({
         itemId,
@@ -376,11 +423,32 @@ test.describe("Lost & Found conversation privacy", () => {
       await firstPage.goto(`/lost-and-found/${itemId}`);
       await expect(firstPage.getByText(firstText, { exact: true })).toBeVisible();
       await expect(firstPage.getByText(secondText, { exact: true })).toHaveCount(0);
+      await expect(
+        firstPage.getByText("First claimer has a unique private detail"),
+      ).toHaveCount(2);
+      await expect(
+        firstPage.getByText("Second claimer has a separate private detail"),
+      ).toHaveCount(0);
+
+      const secondPage = await secondContext.newPage();
+      await secondPage.goto(`/lost-and-found/${itemId}`);
+      await expect(
+        secondPage.getByText("Second claimer has a separate private detail"),
+      ).toHaveCount(2);
+      await expect(
+        secondPage.getByText("First claimer has a unique private detail"),
+      ).toHaveCount(0);
 
       const strangerPage = await strangerContext.newPage();
       await strangerPage.goto(`/lost-and-found/${itemId}`);
       await expect(strangerPage.getByText(firstText, { exact: true })).toHaveCount(0);
       await expect(strangerPage.getByText(secondText, { exact: true })).toHaveCount(0);
+
+      await ownerPage.setViewportSize({ width: 390, height: 844 });
+      await expect(
+        ownerPage.getByText(/Requests to review/),
+      ).toBeVisible();
+      await expect(ownerPage.getByLabel("Conversation participant")).toBeVisible();
     } finally {
       await Promise.all([
         ownerContext.close(),
@@ -431,6 +499,16 @@ test.describe("Lost & Found conversation privacy", () => {
       expect(winnerClaim.status()).toBe(201);
       expect(losingClaim.status()).toBe(201);
       const winnerClaimId = (await winnerClaim.json()).id as string;
+      const ownerReply = await postWithCsrf(
+        ownerContext,
+        `${appBaseURL}/api/lost-items/messages`,
+        {
+          itemId,
+          receiverId: userIds[2],
+          messageText: "Poster opened the conversation before selecting a winner",
+        },
+      );
+      expect(ownerReply.status()).toBe(201);
 
       const approval = await patchWithCsrf(
         ownerContext,
@@ -447,13 +525,12 @@ test.describe("Lost & Found conversation privacy", () => {
         message_text: string;
       }[];
       expect(messages.map(({ message_text }) => message_text)).toContain(
-        "Claim submitted: \"Losing claim with synthetic details\"",
+        "Poster opened the conversation before selecting a winner",
       );
-      expect(messages.map(({ message_text }) => message_text)).toEqual(
+      expect(messages.map(({ message_text }) => message_text)).not.toEqual(
         expect.arrayContaining([
-          expect.stringContaining(
-            "was not approved because another claimant was selected.",
-          ),
+          expect.stringContaining("Claim submitted:"),
+          expect.stringContaining("was not approved because another claimant was selected."),
         ]),
       );
 
@@ -461,7 +538,7 @@ test.describe("Lost & Found conversation privacy", () => {
       await page.goto(`/lost-and-found/${itemId}`);
       await expect(
         page.getByText(
-          "This claim was not accepted. The conversation is read-only.",
+          "This request was declined. The conversation is read-only.",
         ),
       ).toBeVisible();
       await expect(
