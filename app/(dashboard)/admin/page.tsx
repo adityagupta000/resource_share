@@ -286,21 +286,21 @@ async function AdminContent({
       <AdminStats stats={stats} />
 
       <AdminTabs value={activeTab}>
-        <TabsList className="grid w-full grid-cols-3 sm:grid-cols-6 lg:w-auto lg:inline-grid">
-          <TabsTrigger value="users">Users</TabsTrigger>
-          <TabsTrigger value="resources">Resources</TabsTrigger>
-          <TabsTrigger value="lost-found">Lost & Found</TabsTrigger>
-          <TabsTrigger value="feedback">Feedback</TabsTrigger>
-          <TabsTrigger value="audit-log">Audit Log</TabsTrigger>
-          <TabsTrigger value="archive">Archive</TabsTrigger>
+        <TabsList className="grid h-auto w-full grid-cols-3 gap-1.5 rounded-lg border border-border/60 p-1.5 sm:h-9 sm:grid-cols-6 sm:gap-0 sm:p-[3px] lg:w-auto lg:inline-grid">
+          <TabsTrigger value="users" className="h-9 px-1 text-xs sm:h-auto sm:px-2 sm:text-sm">Users</TabsTrigger>
+          <TabsTrigger value="resources" className="h-9 px-1 text-xs sm:h-auto sm:px-2 sm:text-sm">Resources</TabsTrigger>
+          <TabsTrigger value="lost-found" className="h-9 px-1 text-xs sm:h-auto sm:px-2 sm:text-sm">Lost & Found</TabsTrigger>
+          <TabsTrigger value="feedback" className="h-9 px-1 text-xs sm:h-auto sm:px-2 sm:text-sm">Feedback</TabsTrigger>
+          <TabsTrigger value="audit-log" className="h-9 px-1 text-xs sm:h-auto sm:px-2 sm:text-sm">Audit Log</TabsTrigger>
+          <TabsTrigger value="archive" className="h-9 px-1 text-xs sm:h-auto sm:px-2 sm:text-sm">Archive</TabsTrigger>
         </TabsList>
 
         {activeTab === "users" && (
           <TabsContent value="users" className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Users className="h-5 w-5 text-blue-600" />
-              <h3 className="text-lg font-bold uppercase tracking-wide">
-                {isAdmin ? "User Management" : "User Directory"}
+            <div className="flex items-center gap-2.5">
+              <Users className="h-5 w-5 shrink-0 text-primary" />
+              <h3 className="text-base font-semibold tracking-tight sm:text-lg">
+                {isAdmin ? "User management" : "User directory"}
               </h3>
             </div>
             <UserManagement
