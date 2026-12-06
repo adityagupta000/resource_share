@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { performance } from "node:perf_hooks";
 import { getDashboardProfile, getUser } from "@/lib/auth/server";
 import { Sidebar } from "@/components/dashboard/sidebar";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { isSafeRequestId, logger } from "@/lib/logger";
 
 // ✅ PERFORMANCE: Cache layout for 5 minutes
@@ -57,6 +58,9 @@ export default async function DashboardLayout({
 
   return (
     <div className="min-h-svh bg-background">
+      <div className="fixed right-4 top-4 z-50">
+        <ThemeToggle />
+      </div>
       <Sidebar profile={profile as any} />
       {/* Responsive main content area */}
       <main className="pl-0 md:pl-16 transition-all duration-300">
