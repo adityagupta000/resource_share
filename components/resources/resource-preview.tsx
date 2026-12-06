@@ -21,6 +21,7 @@ import { format } from "date-fns";
 import Link from "next/link";
 import { fetchWithCSRF } from "@/lib/csrf";
 import dynamic from "next/dynamic"; // ✅ Import dynamic
+import { ThemeToggle } from "@/components/theme-toggle";
 
 // ✅ Dynamically import PDFViewer with SSR disabled
 const PDFViewer = dynamic(
@@ -164,7 +165,7 @@ export function ResourcePreview({
             Back to Resources
           </Link>
         </Button>
-        <div className="flex gap-2 flex-wrap">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             asChild
             variant="outline"
@@ -206,16 +207,19 @@ export function ResourcePreview({
                   <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary/10">
                     <FileText className="h-7 w-7 text-primary" />
                   </div>
-                  <div className="flex-1 min-w-0">
+                  <div className="min-w-0 flex-1">
                     <Badge
                       variant="outline"
                       className={`mb-2 rounded-full ${categoryColors[resource.category]}`}
                     >
                       {resource.category.toUpperCase()}
                     </Badge>
-                    <h1 className="text-2xl font-bold wrap-words md:text-3xl">
-                      {resource.title}
-                    </h1>
+                    <div className="flex items-start justify-between gap-3">
+                      <h1 className="min-w-0 break-words text-2xl font-bold md:text-3xl">
+                        {resource.title}
+                      </h1>
+                      <ThemeToggle />
+                    </div>
                     <p className="mt-1 text-muted-foreground">
                       {resource.subject}
                     </p>
