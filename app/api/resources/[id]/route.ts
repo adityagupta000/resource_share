@@ -6,7 +6,6 @@ import { withCSRFProtection } from "@/lib/csrf.server";
 import { revalidateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache";
 import {
-  verifyResourceOwnershipOrAdmin,
   AuthorizationError,
   validateUUID,
 } from "@/lib/authorization";
@@ -16,6 +15,7 @@ import {
 import { deletePrivateFile } from "@/lib/storage/local";
 import { updateResourceSchema } from "@/lib/validation";
 import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
+import { verifyStaffActionPassword } from "@/lib/security/staff-action-password";
 
 // GET /api/resources/:id - Get single resource (public read)
 export async function GET(
@@ -87,7 +87,7 @@ const handlePATCH = withCSRFProtection(
             { status: 400 },
           );
         }
-        const body = parsed.data;
+        const { actionPassword, ...body } = parsed.data;
 
         const rateLimit = await withAccountRateLimit(
           userId,
@@ -98,64 +98,99 @@ const handlePATCH = withCSRFProtection(
           return rateLimit.response!;
         }
 
-        await verifyResourceOwnershipOrAdmin(userId, id);
+        const updateOutcome = await transaction(async (client) => {
+          const resourceResult = await client.query<{ uploaded_by: string }>(
+            "SELECT uploaded_by FROM public.resources WHERE id = $1 FOR UPDATE",
+            [id],
+          );
+          const resource = resourceResult.rows[0];
+          if (!resource) {
+            return { kind: "not_found" as const };
+          }
 
-        // Check if user is admin
-        const profileResult = await query(
-          "SELECT role FROM profiles WHERE id = $1",
-          [userId]
-        );
-        const isAdmin = profileResult.rows[0]?.role === "admin" || profileResult.rows[0]?.role === "moderator";
+          const profileResult = await client.query<{ role: string }>(
+            "SELECT role FROM public.profiles WHERE id = $1",
+            [userId],
+          );
+          const role = profileResult.rows[0]?.role;
+          const isOwner = resource.uploaded_by === userId;
+          const isStaff = role === "admin" || role === "moderator";
+          if (!isOwner && !isStaff) {
+            return { kind: "not_found" as const };
+          }
+          if (body.verified !== undefined && !isStaff) {
+            return { kind: "verification_forbidden" as const };
+          }
 
-        const allowedFields = [
-          "title",
-          "description",
-          "category",
-          "subject",
-          "semester",
-          "branch",
-          "tags",
-        ] as const;
+          if (isStaff && (!isOwner || body.verified !== undefined)) {
+            const passwordCheck = await verifyStaffActionPassword(
+              userId,
+              actionPassword,
+              ["admin", "moderator"],
+              client,
+            );
+            if (!passwordCheck.ok) {
+              return {
+                kind: "password_failure" as const,
+                response: passwordCheck.response,
+              };
+            }
+          }
 
-        if (body.verified !== undefined && !isAdmin) {
+          const allowedFields = [
+            "title",
+            "description",
+            "category",
+            "subject",
+            "semester",
+            "branch",
+            "tags",
+          ] as const;
+          const fields: string[] = [];
+          const values: unknown[] = [];
+          let paramIndex = 1;
+
+          for (const field of allowedFields) {
+            if (body[field] !== undefined) {
+              fields.push(`${field} = $${paramIndex++}`);
+              values.push(body[field as keyof typeof body]);
+            }
+          }
+
+          if (body.verified !== undefined) {
+            fields.push(`verified = $${paramIndex++}`);
+            values.push(body.verified);
+          }
+
+          fields.push("updated_at = NOW()");
+          values.push(id);
+          const result = await client.query(
+            `UPDATE resources SET ${fields.join(", ")} WHERE id = $${paramIndex} RETURNING *`,
+            values,
+          );
+          return {
+            kind: "updated" as const,
+            data: result.rows[0],
+          };
+        });
+
+        if (updateOutcome.kind === "password_failure") {
+          return updateOutcome.response;
+        }
+        if (updateOutcome.kind === "verification_forbidden") {
           return NextResponse.json(
             { error: "Only administrators can change resource verification" },
             { status: 403 },
           );
         }
-
-        const fields: string[] = [];
-        const values: unknown[] = [];
-        let paramIndex = 1;
-
-        for (const field of allowedFields) {
-          if (body[field] !== undefined) {
-            fields.push(`${field} = $${paramIndex++}`);
-            values.push(body[field as keyof typeof body]);
-          }
-        }
-
-        if (body.verified !== undefined) {
-          fields.push(`verified = $${paramIndex++}`);
-          values.push(body.verified);
-        }
-
-        fields.push(`updated_at = NOW()`);
-        values.push(id);
-
-        const result = await query(
-          `UPDATE resources SET ${fields.join(', ')} WHERE id = $${paramIndex} RETURNING *`,
-          values
-        );
-
-        if (result.rows.length === 0) {
+        if (updateOutcome.kind === "not_found" || !updateOutcome.data) {
           return NextResponse.json(
             { error: "Resource not found" },
             { status: 404 },
           );
         }
 
-        const data = result.rows[0];
+        const data = updateOutcome.data;
 
         revalidateTag(CACHE_TAGS.RESOURCES, "default");
         revalidateTag(`resource-${id}`, "default");
@@ -191,9 +226,17 @@ const handleDELETE = withCSRFProtection(
   ) => {
     const { id } = await params;
 
-    return withAuth(async (userId, _req) => {
+    return withAuth(async (userId, req) => {
       try {
         validateUUID(id);
+        const requestBody = await req.json().catch(() => null);
+        const actionPassword =
+          requestBody &&
+          typeof requestBody === "object" &&
+          "actionPassword" in requestBody &&
+          typeof requestBody.actionPassword === "string"
+            ? requestBody.actionPassword
+            : undefined;
 
         const rateLimit = await withAccountRateLimit(
           userId,
@@ -204,16 +247,40 @@ const handleDELETE = withCSRFProtection(
           return rateLimit.response!;
         }
 
-        await verifyResourceOwnershipOrAdmin(userId, id);
-
         const deletion = await transaction(async (client) => {
-          const resourceResult = await client.query<{ file_url: string }>(
-            "SELECT file_url FROM public.resources WHERE id = $1 FOR UPDATE",
+          const resourceResult = await client.query<{
+            file_url: string;
+            uploaded_by: string;
+          }>(
+            "SELECT file_url, uploaded_by FROM public.resources WHERE id = $1 FOR UPDATE",
             [id],
           );
           const resource = resourceResult.rows[0];
           if (!resource) {
             return null;
+          }
+
+          const profileResult = await client.query<{ role: string }>(
+            "SELECT role FROM public.profiles WHERE id = $1",
+            [userId],
+          );
+          const isOwner = resource.uploaded_by === userId;
+          const isStaff =
+            profileResult.rows[0]?.role === "admin" ||
+            profileResult.rows[0]?.role === "moderator";
+          if (!isOwner && !isStaff) {
+            throw new AuthorizationError();
+          }
+          if (isStaff && !isOwner) {
+            const passwordCheck = await verifyStaffActionPassword(
+              userId,
+              actionPassword,
+              ["admin", "moderator"],
+              client,
+            );
+            if (!passwordCheck.ok) {
+              return { passwordFailure: passwordCheck.response };
+            }
           }
 
           const fileId = getFileIdFromReference(resource.file_url);
@@ -248,6 +315,9 @@ const handleDELETE = withCSRFProtection(
             { error: "Resource not found" },
             { status: 404 },
           );
+        }
+        if ("passwordFailure" in deletion) {
+          return deletion.passwordFailure;
         }
 
         if (deletion.storageKey) {

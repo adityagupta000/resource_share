@@ -11,6 +11,10 @@ import {
   setSecurityHeaders,
 } from '@/lib/security/headers';
 import { JwtConfigurationError } from '@/lib/auth/jwt-secret';
+import {
+  PREVIEW_COOKIE_NAME,
+  verifyPreviewToken,
+} from '@/lib/preview/session';
 
 const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || 'campusconnect_session';
 
@@ -20,11 +24,13 @@ function continueWithSecurityHeaders(request: NextRequest, requestId: string) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-request-id', requestId);
   requestHeaders.delete('x-telemetry-route');
-  if (request.method === 'GET' && request.nextUrl.pathname === '/admin') {
+  const previewMode = request.cookies.get(PREVIEW_COOKIE_NAME) !== undefined;
+  if (!previewMode && request.method === 'GET' && request.nextUrl.pathname === '/admin') {
     requestHeaders.set('x-telemetry-route', 'admin_dashboard');
-  } else if (request.method === 'GET' && request.nextUrl.pathname === '/resources') {
+  } else if (!previewMode && request.method === 'GET' && request.nextUrl.pathname === '/resources') {
     requestHeaders.set('x-telemetry-route', 'resource_search');
   } else if (
+    !previewMode &&
     request.method === 'GET' &&
     /^\/resources\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
       request.nextUrl.pathname,
@@ -32,6 +38,7 @@ function continueWithSecurityHeaders(request: NextRequest, requestId: string) {
   ) {
     requestHeaders.set('x-telemetry-route', 'resource_detail');
   } else if (
+    !previewMode &&
     request.method === 'POST' &&
     /^\/api\/resources\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/view$/i.test(
       request.nextUrl.pathname,
@@ -88,6 +95,8 @@ export async function proxy(request: NextRequest) {
     '/api/auth/resend-confirmation',
     '/api/auth/reset-password',
     '/api/health',
+    '/api/preview/start',
+    '/api/preview/exit',
   ];
 
   // Static files and Next.js internals
@@ -99,6 +108,47 @@ export async function proxy(request: NextRequest) {
     pathname.match(/\.(svg|png|jpg|jpeg|gif|webp|ico|woff|woff2|ttf|eot)$/)
   ) {
     return NextResponse.next();
+  }
+
+  const previewToken = request.cookies.get(PREVIEW_COOKIE_NAME)?.value;
+  if (previewToken) {
+    const canReplacePreview =
+      pathname === '/api/preview/start' || pathname === '/api/preview/exit';
+    let preview;
+    try {
+      preview = await verifyPreviewToken(previewToken);
+    } catch (error) {
+      if (error instanceof JwtConfigurationError) {
+        const response = NextResponse.json(
+          { error: 'Authentication service unavailable' },
+          { status: 503, headers: { 'Cache-Control': 'private, no-store' } },
+        );
+        response.cookies.delete(PREVIEW_COOKIE_NAME);
+        return response;
+      }
+      throw error;
+    }
+
+    if (!preview && !canReplacePreview) {
+      const response = pathname.startsWith('/api/')
+        ? NextResponse.json(
+            { error: 'Invalid preview session' },
+            { status: 401, headers: { 'Cache-Control': 'private, no-store' } },
+          )
+        : redirectToLogin(request);
+      response.cookies.delete(PREVIEW_COOKIE_NAME);
+      return response;
+    }
+
+    if (preview) {
+      if (pathname.startsWith('/api/auth/')) {
+        return NextResponse.json(
+          { error: 'Exit preview mode before using account actions.' },
+          { status: 403, headers: { 'Cache-Control': 'private, no-store' } },
+        );
+      }
+      return continueWithSecurityHeaders(request, requestId);
+    }
   }
 
   // Continue allowlisted paths without an edge JWT precheck.

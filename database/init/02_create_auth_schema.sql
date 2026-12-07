@@ -33,6 +33,16 @@ COMMENT ON COLUMN auth.users.email IS 'User email address (unique, case-insensit
 COMMENT ON COLUMN auth.users.encrypted_password IS 'Argon2id hashed password (m=64MiB, t=3, p=4)';
 COMMENT ON COLUMN auth.users.raw_user_meta_data IS 'Signup metadata (name, roll_number, branch, semester)';
 
+CREATE TABLE IF NOT EXISTS auth.staff_action_credentials (
+  user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  password_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+COMMENT ON TABLE auth.staff_action_credentials IS
+  'Restricted Argon2id action-password hashes for active staff accounts';
+
 -- ============================================
 -- AUTH SESSIONS TABLE
 -- ============================================

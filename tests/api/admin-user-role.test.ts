@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 const mockWithAuthenticatedRateLimit = jest.fn();
 const mockQuery = jest.fn();
 const mockExecuteAdminUserAction = jest.fn();
+const mockVerifyStaffActionPassword = jest.fn();
 const operatorId = "00000000-0000-4000-8000-000000000011";
 const targetId = "00000000-0000-4000-8000-000000000012";
 let operatorRole: "admin" | "moderator" | "student" = "admin";
@@ -20,6 +21,10 @@ jest.mock("@/lib/database/client", () => ({
   query: (...args: unknown[]) => mockQuery(...args),
   executeAdminUserAction: (...args: unknown[]) =>
     mockExecuteAdminUserAction(...args),
+}));
+jest.mock("@/lib/security/staff-action-password", () => ({
+  verifyStaffActionPassword: (...args: unknown[]) =>
+    mockVerifyStaffActionPassword(...args),
 }));
 
 import { PUT } from "@/app/api/admin/users/[id]/route";
@@ -48,11 +53,16 @@ describe("PUT /api/admin/users/[id]", () => {
       account_role: "moderator",
       is_suspended: false,
     });
+    mockVerifyStaffActionPassword.mockResolvedValue({ ok: true });
   });
 
   it("allows an admin to change a role through the privileged action function", async () => {
     const response = await PUT(
-      request({ role: "moderator", reason: "Assigning moderation duties" }),
+      request({
+        role: "moderator",
+        reason: "Assigning moderation duties",
+        actionPassword: "separate-action-password",
+      }),
       {
       params: Promise.resolve({ id: targetId }),
       },
@@ -89,11 +99,19 @@ describe("PUT /api/admin/users/[id]", () => {
       });
 
     const suspended = await PUT(
-      request({ action: "suspend", reason: "Repeated policy violations" }),
+      request({
+        action: "suspend",
+        reason: "Repeated policy violations",
+        actionPassword: "separate-action-password",
+      }),
       { params: Promise.resolve({ id: targetId }) },
     );
     const restored = await PUT(
-      request({ action: "restore", reason: "Appeal reviewed and approved" }),
+      request({
+        action: "restore",
+        reason: "Appeal reviewed and approved",
+        actionPassword: "separate-action-password",
+      }),
       { params: Promise.resolve({ id: targetId }) },
     );
 
@@ -119,7 +137,11 @@ describe("PUT /api/admin/users/[id]", () => {
       operatorRole = role;
 
       const response = await PUT(
-        request({ role: "admin", reason: "Grant administrator access" }),
+        request({
+          role: "admin",
+          reason: "Grant administrator access",
+          actionPassword: "separate-action-password",
+        }),
         {
         params: Promise.resolve({ id: targetId }),
         },
@@ -156,7 +178,11 @@ describe("PUT /api/admin/users/[id]", () => {
     });
 
     const response = await PUT(
-      request({ role: "moderator", reason: "Assigning moderation duties" }),
+      request({
+        role: "moderator",
+        reason: "Assigning moderation duties",
+        actionPassword: "separate-action-password",
+      }),
       {
       params: Promise.resolve({ id: targetId }),
       },
@@ -181,11 +207,19 @@ describe("PUT /api/admin/users/[id]", () => {
       });
 
     const lastAdmin = await PUT(
-      request({ role: "moderator", reason: "Change admin assignment" }),
+      request({
+        role: "moderator",
+        reason: "Change admin assignment",
+        actionPassword: "separate-action-password",
+      }),
       { params: Promise.resolve({ id: targetId }) },
     );
     const selfAction = await PUT(
-      request({ action: "suspend", reason: "Temporary suspension" }),
+      request({
+        action: "suspend",
+        reason: "Temporary suspension",
+        actionPassword: "separate-action-password",
+      }),
       { params: Promise.resolve({ id: targetId }) },
     );
 

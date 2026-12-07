@@ -12,6 +12,7 @@ import { getFileIdFromReference } from "@/lib/storage/assets";
 import { deletePrivateFile } from "@/lib/storage/local";
 import { updateLostItemSchema } from "@/lib/validation";
 import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
+import { verifyStaffActionPassword } from "@/lib/security/staff-action-password";
 
 class UnattachableLostItemImageError extends Error {}
 class InvalidLostItemImageReferenceError extends Error {}
@@ -90,7 +91,7 @@ const handlePATCH = withCSRFProtection(
             { status: 400 },
           );
         }
-        const body = parsed.data;
+        const { actionPassword, ...body } = parsed.data;
         const rateLimit = await withAccountRateLimit(
           userId,
           "lost-item-mutation",
@@ -139,6 +140,17 @@ const handlePATCH = withCSRFProtection(
             profileResult.rows[0]?.role === "moderator";
           if (!isOwner && !isAdmin) {
             throw new AuthorizationError();
+          }
+          if (isAdmin && !isOwner) {
+            const passwordCheck = await verifyStaffActionPassword(
+              userId,
+              actionPassword,
+              ["admin", "moderator"],
+              client,
+            );
+            if (!passwordCheck.ok) {
+              return { passwordFailure: passwordCheck.response };
+            }
           }
 
           const fields: string[] = [];
@@ -289,6 +301,9 @@ const handlePATCH = withCSRFProtection(
             { status: 404 },
           );
         }
+        if ("passwordFailure" in update) {
+          return update.passwordFailure;
+        }
 
         revalidateTag(CACHE_TAGS.LOST_ITEMS, {});
 
@@ -360,9 +375,17 @@ const handleDELETE = withCSRFProtection(
   ) => {
     const { id } = await params;
 
-    return withAuth(async (userId, _req) => {
+    return withAuth(async (userId, req) => {
       try {
         validateUUID(id);
+        const requestBody = await req.json().catch(() => null);
+        const actionPassword =
+          requestBody &&
+          typeof requestBody === "object" &&
+          "actionPassword" in requestBody &&
+          typeof requestBody.actionPassword === "string"
+            ? requestBody.actionPassword
+            : undefined;
 
         const rateLimit = await withAccountRateLimit(
           userId,
@@ -397,6 +420,17 @@ const handleDELETE = withCSRFProtection(
 
           if (!isOwner && !isAdmin) {
             throw new AuthorizationError();
+          }
+          if (isAdmin && !isOwner) {
+            const passwordCheck = await verifyStaffActionPassword(
+              userId,
+              actionPassword,
+              ["admin", "moderator"],
+              client,
+            );
+            if (!passwordCheck.ok) {
+              return { passwordFailure: passwordCheck.response };
+            }
           }
 
           const assetId = getFileIdFromReference(item.item_image_url);
@@ -449,6 +483,9 @@ const handleDELETE = withCSRFProtection(
             { error: "Item not found" },
             { status: 404 }
           );
+        }
+        if ("passwordFailure" in deletion) {
+          return deletion.passwordFailure;
         }
 
         if (deletion.storageKey) {

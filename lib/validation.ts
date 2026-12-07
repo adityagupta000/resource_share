@@ -72,11 +72,15 @@ export const updateResourceSchema = createResourceSchema
     description: z.string().max(1000, "Description too long").nullable().optional(),
     tags: z.array(z.string().max(50)).max(10, "Too many tags").nullable().optional(),
     verified: z.boolean().optional(),
+    actionPassword: z.string().optional(),
   })
   .strict()
-  .refine((data) => Object.keys(data).length > 0, {
+  .refine(
+    (data) => Object.keys(data).some((key) => key !== "actionPassword"),
+    {
     message: "At least one resource field must be provided",
-  });
+    },
+  );
 
 // ============================================
 // ASSIGNMENT SCHEMAS
@@ -132,6 +136,7 @@ export const updateFeedbackSchema = z.object({
 
 export const resolveFeedbackSchema = z.object({
   status: z.literal("resolved"),
+  actionPassword: z.string().optional(),
 }).strict();
 
 export const updateUserRoleSchema = z.object({
@@ -149,15 +154,22 @@ export const adminUserActionSchema = z
     z.object({
       role: z.enum(["student", "moderator", "admin"]),
       reason: adminActionReasonSchema,
+      actionPassword: z.string().optional(),
     }).strict(),
     z.object({
       action: z.enum(["suspend", "restore"]),
       reason: adminActionReasonSchema,
+      actionPassword: z.string().optional(),
     }).strict(),
   ])
   .transform((value) =>
     "role" in value
-      ? { action: "change_role" as const, role: value.role, reason: value.reason }
+      ? {
+          action: "change_role" as const,
+          role: value.role,
+          reason: value.reason,
+          actionPassword: value.actionPassword,
+        }
       : value,
   );
 
@@ -193,11 +205,15 @@ export const updateLostItemSchema = createLostItemSchema
       .nullable()
       .optional(),
     status: z.enum(["lost", "found", "claimed"]).optional(),
+    actionPassword: z.string().optional(),
   })
   .strict()
-  .refine((data) => Object.keys(data).length > 0, {
-    message: "At least one lost-item field must be provided",
-  });
+  .refine(
+    (data) => Object.keys(data).some((key) => key !== "actionPassword"),
+    {
+      message: "At least one lost-item field must be provided",
+    },
+  );
 
 // ============================================
 // CLAIM SCHEMAS

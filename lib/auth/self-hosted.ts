@@ -39,6 +39,8 @@ export interface User {
     semester?: number;
     role?: string;
   };
+  isPreview?: boolean;
+  previewRole?: 'student' | 'moderator' | 'admin';
 }
 
 interface Session {

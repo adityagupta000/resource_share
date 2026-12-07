@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getUserFromToken } from './self-hosted';
 import { query } from '@/lib/database/client';
 import { JwtConfigurationError } from './jwt-secret';
+import { PREVIEW_COOKIE_NAME, verifyPreviewToken } from '@/lib/preview/session';
 
 const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || 'campusconnect_session';
 
@@ -99,6 +100,13 @@ export class AuthenticationServiceError extends Error {
  * }
  */
 export async function requireAuth(request: NextRequest): Promise<{ id: string; email: string }> {
+  const previewToken = request.cookies.get(PREVIEW_COOKIE_NAME)?.value;
+  if (previewToken) {
+    if (await verifyPreviewToken(previewToken)) {
+      throw new ForbiddenError('preview', null);
+    }
+    throw new UnauthorizedError();
+  }
   const token = getSessionToken(request);
   if (!token) {
     throw new UnauthorizedError();

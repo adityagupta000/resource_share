@@ -7,6 +7,7 @@ const mockWithAdminAuth = jest.fn();
 const mockWithAccountRateLimit = jest.fn();
 const mockLogSecurityEvent = jest.fn();
 const mockClientQuery = jest.fn();
+const mockVerifyStaffActionPassword = jest.fn();
 const feedbackId = "00000000-0000-4000-8000-000000000010";
 const operatorId = "00000000-0000-4000-8000-000000000011";
 let mockStatus: "open" | "in-progress" | "resolved" | "closed" = "open";
@@ -23,6 +24,10 @@ jest.mock("@/lib/csrf.server", () => ({
 }));
 jest.mock("@/lib/database/client", () => ({
   transaction: (...args: unknown[]) => mockTransaction(...args),
+}));
+jest.mock("@/lib/security/staff-action-password", () => ({
+  verifyStaffActionPassword: (...args: unknown[]) =>
+    mockVerifyStaffActionPassword(...args),
 }));
 jest.mock("next/cache", () => ({ revalidateTag: jest.fn() }));
 jest.mock("@/lib/cache", () => ({
@@ -57,6 +62,7 @@ describe("PUT /api/admin/feedback/[id]", () => {
           : handler(operatorId, apiRequest),
     );
     mockWithAccountRateLimit.mockResolvedValue({ success: true });
+    mockVerifyStaffActionPassword.mockResolvedValue({ ok: true });
     mockLogSecurityEvent.mockResolvedValue(undefined);
     mockClientQuery.mockImplementation(async (sql: string) => {
       if (sql.includes("FOR UPDATE")) {
@@ -94,9 +100,15 @@ describe("PUT /api/admin/feedback/[id]", () => {
       mockCallerRole = role;
       mockStatus = initialStatus;
 
-      const response = await PUT(request({ status: "resolved" }), {
+      const response = await PUT(
+        request({
+          status: "resolved",
+          actionPassword: "separate-action-password",
+        }),
+        {
         params: Promise.resolve({ id: feedbackId }),
-      });
+        },
+      );
 
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({
@@ -105,6 +117,11 @@ describe("PUT /api/admin/feedback/[id]", () => {
         data: { id: feedbackId, status: "resolved" },
       });
       expect(mockClientQuery).toHaveBeenCalledTimes(2);
+      expect(mockVerifyStaffActionPassword).toHaveBeenCalledWith(
+        operatorId,
+        "separate-action-password",
+        ["admin", "moderator"],
+      );
       const updateSql = String(mockClientQuery.mock.calls[1][0]);
       expect(updateSql).toContain(
         "SET status = 'resolved', resolved_at = NOW()",
@@ -128,9 +145,13 @@ describe("PUT /api/admin/feedback/[id]", () => {
   it("rejects a student before opening a transaction", async () => {
     mockCallerRole = "student";
 
-    const response = await PUT(request({ status: "resolved" }), {
-      params: Promise.resolve({ id: feedbackId }),
-    });
+    const response = await PUT(
+      request({
+        status: "resolved",
+        actionPassword: "separate-action-password",
+      }),
+      { params: Promise.resolve({ id: feedbackId }) },
+    );
 
     expect(response.status).toBe(403);
     expect(mockTransaction).not.toHaveBeenCalled();
@@ -148,9 +169,13 @@ describe("PUT /api/admin/feedback/[id]", () => {
   it("rejects resolving feedback that is already closed", async () => {
     mockStatus = "closed";
 
-    const response = await PUT(request({ status: "resolved" }), {
-      params: Promise.resolve({ id: feedbackId }),
-    });
+    const response = await PUT(
+      request({
+        status: "resolved",
+        actionPassword: "separate-action-password",
+      }),
+      { params: Promise.resolve({ id: feedbackId }) },
+    );
 
     expect(response.status).toBe(409);
     expect(mockClientQuery).toHaveBeenCalledTimes(1);
@@ -160,9 +185,13 @@ describe("PUT /api/admin/feedback/[id]", () => {
   it("treats a repeated resolution as an idempotent no-op", async () => {
     mockStatus = "resolved";
 
-    const response = await PUT(request({ status: "resolved" }), {
-      params: Promise.resolve({ id: feedbackId }),
-    });
+    const response = await PUT(
+      request({
+        status: "resolved",
+        actionPassword: "separate-action-password",
+      }),
+      { params: Promise.resolve({ id: feedbackId }) },
+    );
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
@@ -171,6 +200,28 @@ describe("PUT /api/admin/feedback/[id]", () => {
       data: { id: feedbackId, status: "resolved" },
     });
     expect(mockClientQuery).toHaveBeenCalledTimes(1);
+    expect(mockLogSecurityEvent).not.toHaveBeenCalled();
+  });
+
+  it("does not enter the mutation transaction after action-password rejection", async () => {
+    mockVerifyStaffActionPassword.mockResolvedValueOnce({
+      ok: false,
+      response: NextResponse.json(
+        { error: "The action password is incorrect." },
+        { status: 403 },
+      ),
+    });
+
+    const response = await PUT(
+      request({
+        status: "resolved",
+        actionPassword: "incorrect-password",
+      }),
+      { params: Promise.resolve({ id: feedbackId }) },
+    );
+
+    expect(response.status).toBe(403);
+    expect(mockTransaction).not.toHaveBeenCalled();
     expect(mockLogSecurityEvent).not.toHaveBeenCalled();
   });
 });
