@@ -9,6 +9,8 @@ import { Plus } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
+import { previewAssignments } from "@/lib/preview/fixtures";
+import type { Assignment } from "@/lib/types";
 
 async function AssignmentsContent({
   searchParams,
@@ -20,26 +22,33 @@ async function AssignmentsContent({
 
   if (!user) return null;
 
-  // Build SQL query with filters
-  let sql = "SELECT * FROM assignments WHERE user_id = $1";
-  const queryParams: unknown[] = [user.id];
-  let paramIndex = 2;
+  let assignments: Assignment[];
+  if (user.isPreview) {
+    assignments = previewAssignments
+      .filter((assignment) => assignment.user_id === user.id)
+      .filter((assignment) => !params.status || assignment.status === params.status)
+      .filter((assignment) => !params.priority || assignment.priority === params.priority)
+      .sort((left, right) => left.due_date.localeCompare(right.due_date));
+  } else {
+    let sql = "SELECT * FROM assignments WHERE user_id = $1";
+    const queryParams: unknown[] = [user.id];
+    let paramIndex = 2;
 
-  if (params.status) {
-    sql += ` AND status = $${paramIndex}`;
-    queryParams.push(params.status);
-    paramIndex++;
+    if (params.status) {
+      sql += ` AND status = $${paramIndex}`;
+      queryParams.push(params.status);
+      paramIndex++;
+    }
+    if (params.priority) {
+      sql += ` AND priority = $${paramIndex}`;
+      queryParams.push(params.priority);
+      paramIndex++;
+    }
+
+    sql += " ORDER BY due_date ASC";
+    const result = await dbQuery(sql, queryParams);
+    assignments = result.rows;
   }
-  if (params.priority) {
-    sql += ` AND priority = $${paramIndex}`;
-    queryParams.push(params.priority);
-    paramIndex++;
-  }
-
-  sql += " ORDER BY due_date ASC";
-
-  const result = await dbQuery(sql, queryParams);
-  const assignments = result.rows;
 
   const stats = {
     total: assignments.length,

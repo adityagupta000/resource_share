@@ -4,6 +4,7 @@ import {
   UserManagement,
   type AdminUser,
 } from "@/components/admin/user-management";
+import { PreviewProvider } from "@/components/preview/preview-provider";
 
 const mockFetchWithCSRF = jest.fn();
 const mockRefresh = jest.fn();
@@ -136,6 +137,13 @@ describe("UserManagement", () => {
     await user.click(
       saveRoleButton,
     );
+    await user.type(
+      screen.getByLabelText("Action password"),
+      "separate-action-password",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Change role to moderator" }),
+    );
 
     await waitFor(() => {
       expect(mockFetchWithCSRF).toHaveBeenNthCalledWith(
@@ -146,6 +154,7 @@ describe("UserManagement", () => {
           body: JSON.stringify({
             role: "moderator",
             reason: "Assigning moderation duties",
+            actionPassword: "separate-action-password",
           }),
         }),
       );
@@ -158,6 +167,13 @@ describe("UserManagement", () => {
         name: `Suspend account for ${adminUser.name}`,
       }),
     );
+    await user.type(
+      screen.getByLabelText("Action password"),
+      "separate-action-password",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Suspend account" }),
+    );
     await waitFor(() => {
       expect(mockFetchWithCSRF).toHaveBeenNthCalledWith(
         2,
@@ -167,6 +183,7 @@ describe("UserManagement", () => {
           body: JSON.stringify({
             action: "suspend",
             reason: "Temporary access review",
+            actionPassword: "separate-action-password",
           }),
         }),
       );
@@ -186,5 +203,45 @@ describe("UserManagement", () => {
         name: `Restore access for ${adminUser.name}`,
       }),
     ).toBeInTheDocument();
+  });
+
+  it("does not ask for action passwords during an admin preview action", async () => {
+    const user = userEvent.setup();
+    render(
+      <PreviewProvider role="admin" hasRealSession={false} isPreview>
+        <UserManagement
+          users={[adminUser]}
+          canSearchEmail
+          canEditRoles
+          isPreview
+        />
+      </PreviewProvider>,
+    );
+
+    await user.type(
+      screen.getByRole("textbox", {
+        name: `Reason for actions on ${adminUser.name}`,
+      }),
+      "Reviewing account access",
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: `Suspend account for ${adminUser.name}`,
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Suspend account" }));
+    expect(
+      await screen.findByText(
+        "You can review this screen in preview mode. Only authorized staff can make changes.",
+      ),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Keep exploring" }));
+    expect(
+      screen.getByRole("button", {
+        name: `Suspend account for ${adminUser.name}`,
+      }),
+    ).toHaveFocus();
+    expect(screen.queryByLabelText("Action password")).not.toBeInTheDocument();
+    expect(mockFetchWithCSRF).not.toHaveBeenCalled();
   });
 });

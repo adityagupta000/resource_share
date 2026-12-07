@@ -21,6 +21,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Profile } from "@/lib/types";
+import { fetchWithCSRF } from "@/lib/csrf";
 
 const MOBILE_TOGGLE_POSITION_KEY = "campusconnect:sidebar-toggle-position";
 
@@ -51,9 +52,10 @@ const adminNavigation = [
 
 interface SidebarProps {
   profile: Profile | null;
+  isPreview?: boolean;
 }
 
-export function Sidebar({ profile }: SidebarProps) {
+export function Sidebar({ profile, isPreview = false }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
@@ -209,6 +211,19 @@ export function Sidebar({ profile }: SidebarProps) {
   };
 
   const handleSignOut = async () => {
+    if (isPreview) {
+      try {
+        const response = await fetchWithCSRF("/api/preview/exit", {
+          method: "POST",
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error("Could not exit preview mode.");
+        window.location.assign(result.destination || "/auth/login");
+      } catch {
+        router.push("/auth/login");
+      }
+      return;
+    }
     const supabase = createClient();
     await supabase.auth.signOut();
     router.push("/");
@@ -352,10 +367,10 @@ export function Sidebar({ profile }: SidebarProps) {
             collapsed && "justify-center px-2",
           )}
           onClick={handleSignOut}
-          title={collapsed ? "Sign out" : undefined}
+          title={collapsed ? (isPreview ? "Exit preview" : "Sign out") : undefined}
         >
           <LogOut className="h-5 w-5 shrink-0" />
-          {!collapsed && "Sign out"}
+          {!collapsed && (isPreview ? "Exit preview" : "Sign out")}
         </Button>
       </div>
     </div>

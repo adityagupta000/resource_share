@@ -28,13 +28,20 @@ interface LostItem {
 
 interface LostFoundManagementProps {
   items: LostItem[];
+  isPreview?: boolean;
 }
 
-export function LostFoundManagement({ items }: LostFoundManagementProps) {
+export function LostFoundManagement({
+  items,
+  isPreview = false,
+}: LostFoundManagementProps) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState<string | null>(null);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState<string | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState<{
+    itemId: string;
+    trigger: HTMLElement | null;
+  } | null>(null);
 
   const filteredItems = items.filter(
     (item) =>
@@ -43,26 +50,34 @@ export function LostFoundManagement({ items }: LostFoundManagementProps) {
       item.location.toLowerCase().includes(search.toLowerCase())
   );
 
-  const handleDeleteItem = async (itemId: string) => {
+  const handleDeleteItem = async (
+    itemId: string,
+    actionPassword?: string,
+  ): Promise<boolean> => {
     setLoading(itemId);
 
     try {
       const response = await fetchWithCSRF(`/api/lost-items/${itemId}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actionPassword }),
       });
 
       if (!response.ok) {
-        toast.error("Failed to delete item");
+        const result = await response.json().catch(() => null);
+        toast.error(result?.error || "Failed to delete item");
+        return false;
       } else {
         toast.success("Item deleted successfully");
         router.refresh();
+        return true;
       }
-    } catch (_error) {
+    } catch {
       toast.error("Failed to delete item");
+      return false;
+    } finally {
+      setLoading(null);
     }
-
-    setLoading(null);
-    setDeleteDialogOpen(null);
   };
 
   const getStatusColor = (status: string) => {
@@ -162,20 +177,31 @@ export function LostFoundManagement({ items }: LostFoundManagementProps) {
                     variant="outline"
                     size="sm"
                     aria-label={`Delete ${item.title}`}
-                    onClick={() => setDeleteDialogOpen(item.id)}
+                    onClick={(event) =>
+                      setDeleteDialogOpen({
+                        itemId: item.id,
+                        trigger: event.currentTarget,
+                      })
+                    }
                     disabled={loading === item.id}
                     className="hover:bg-red-500/10 hover:border-red-500/50"
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
                   <DeleteConfirmationDialog
-                    open={deleteDialogOpen === item.id}
+                    open={deleteDialogOpen?.itemId === item.id}
                     onOpenChange={(open) => !open && setDeleteDialogOpen(null)}
                     title="Delete Lost & Found Item"
                     description="Are you sure you want to delete this item? This will also delete any associated claims."
                     itemName={item.title}
                     isLoading={loading === item.id}
-                    onConfirm={() => handleDeleteItem(item.id)}
+                    confirmText="Delete item"
+                    actionPasswordRequired
+                    isPreview={isPreview}
+                    previewTrigger={deleteDialogOpen?.trigger}
+                    onConfirm={(actionPassword) =>
+                      handleDeleteItem(item.id, actionPassword)
+                    }
                   />
                 </div>
               </div>

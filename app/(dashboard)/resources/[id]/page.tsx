@@ -10,6 +10,10 @@ import {
 } from "@/lib/database/client";
 import { ResourceDetail } from "@/components/resources/resource-detail";
 import { isSafeRequestId, logger } from "@/lib/logger";
+import {
+  previewRatings,
+  previewResources,
+} from "@/lib/preview/fixtures";
 
 type ResourcePageProps = {
   params: Promise<{ id: string }>;
@@ -58,8 +62,9 @@ export async function generateMetadata({
     return { title: "Resource | CampusConnect" };
   }
 
-  const result = await getResourceDetails(id, telemetryRequestId);
-  const resource = result.rows[0];
+  const resource = user.isPreview
+    ? previewResources.find((item) => item.id === id)
+    : (await getResourceDetails(id, telemetryRequestId)).rows[0];
   if (!resource) {
     return { title: "Resource not found | CampusConnect" };
   }
@@ -91,9 +96,9 @@ export default async function ResourceDetailPage({
     redirect("/auth/login");
   }
 
-  const resourceResult = await getResourceDetails(id, telemetryRequestId);
-
-  const resource = resourceResult.rows[0];
+  const resource = user.isPreview
+    ? previewResources.find((item) => item.id === id)
+    : (await getResourceDetails(id, telemetryRequestId)).rows[0];
 
   if (!resource) {
     notFound();
@@ -116,11 +121,13 @@ export default async function ResourceDetailPage({
           label: "resource_ratings",
         }
       : undefined;
-  const ratingsResult = ratingsTelemetry
-    ? await query(ratingsQuery, [id], ratingsTelemetry)
-    : await query(ratingsQuery, [id]);
-
-  const ratings = ratingsResult.rows;
+  const ratings = user.isPreview
+    ? previewRatings.filter((rating) => rating.resource_id === id)
+    : (
+        ratingsTelemetry
+          ? await query(ratingsQuery, [id], ratingsTelemetry)
+          : await query(ratingsQuery, [id])
+      ).rows;
   if (telemetryRequestId) {
     logger.info("performance.resource_detail.page_complete", {
       requestId: telemetryRequestId,
@@ -141,6 +148,7 @@ export default async function ResourceDetailPage({
       ratings={ratings || []}
       userRating={userRating}
       userId={user.id}
+      isPreview={user.isPreview === true}
     />
   );
 }

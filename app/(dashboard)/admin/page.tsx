@@ -25,6 +25,15 @@ import { AdminSkeleton } from "@/components/skeletons/admin-skeleton";
 import { Suspense } from "react";
 import { isAdminTab, type AdminTab } from "@/lib/admin-tabs";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
+import {
+  previewAdminUsers,
+  previewArchive,
+  previewAuditLogs,
+  previewFeedback,
+  previewLostItems,
+  previewResources,
+  previewTotals,
+} from "@/lib/preview/fixtures";
 
 interface AdminPageSearchParams {
   tab?: string | string[];
@@ -174,21 +183,58 @@ async function AdminContent({
           label,
         })
       : query(text);
-  const [listResult, totalsResult] = await Promise.all([
-    adminQuery(getAdminListQuery(activeTab, isAdmin), "admin_dashboard_list"),
-    adminQuery(
-      `SELECT
-         (SELECT COUNT(*) FROM public.profiles)::text AS total_users,
-         (SELECT COUNT(*) FROM public.resources)::text AS total_resources,
-         (SELECT COUNT(*) FROM public.lost_items)::text AS total_lost_items,
-         (SELECT COUNT(*) FROM public.feedback)::text AS total_feedback,
-         (SELECT COUNT(*) FROM public.feedback WHERE status = 'open')::text
-           AS pending_feedback,
-         (SELECT COUNT(*) FROM public.assignments)::text AS total_assignments`,
-      "admin_dashboard_totals",
-    ),
-  ]);
-  const rows = listResult.rows;
+  let rows;
+  let totals;
+  if (user.isPreview) {
+    rows =
+      activeTab === "users"
+        ? previewAdminUsers
+        : activeTab === "resources"
+          ? previewResources.map((resource) => ({
+              id: resource.id,
+              title: resource.title,
+              category: resource.category,
+              subject: resource.subject,
+              semester: resource.semester,
+              verified: resource.verified,
+              uploader_name: resource.profile_name,
+            }))
+          : activeTab === "lost-found"
+            ? previewLostItems
+            : activeTab === "feedback"
+              ? previewFeedback.map((item) => ({
+                  ...item,
+                  user_name: item.profiles?.name ?? "Sample user",
+                }))
+              : activeTab === "audit-log"
+                ? previewAuditLogs
+                : previewArchive;
+    totals = {
+      total_users: String(previewTotals.totalUsers),
+      total_resources: String(previewTotals.totalResources),
+      total_lost_items: String(previewTotals.totalLostItems),
+      total_feedback: String(previewTotals.totalFeedback),
+      pending_feedback: String(previewTotals.pendingFeedback),
+      total_assignments: String(previewTotals.totalAssignments),
+    };
+  } else {
+    const [listResult, totalsResult] = await Promise.all([
+      adminQuery(getAdminListQuery(activeTab, isAdmin), "admin_dashboard_list"),
+      adminQuery(
+        `SELECT
+           (SELECT COUNT(*) FROM public.profiles)::text AS total_users,
+           (SELECT COUNT(*) FROM public.resources)::text AS total_resources,
+           (SELECT COUNT(*) FROM public.lost_items)::text AS total_lost_items,
+           (SELECT COUNT(*) FROM public.feedback)::text AS total_feedback,
+           (SELECT COUNT(*) FROM public.feedback WHERE status = 'open')::text
+             AS pending_feedback,
+           (SELECT COUNT(*) FROM public.assignments)::text AS total_assignments`,
+        "admin_dashboard_totals",
+      ),
+    ]);
+    rows = listResult.rows;
+    totals = totalsResult.rows[0];
+  }
   const users =
     activeTab === "users"
       ? rows.map((row) => ({
@@ -259,7 +305,6 @@ async function AdminContent({
         }))
       : [];
 
-  const totals = totalsResult.rows[0];
   const stats = {
     totalUsers: parseInt(totals?.total_users ?? "0", 10),
     totalResources: parseInt(totals?.total_resources ?? "0", 10),
@@ -307,6 +352,7 @@ async function AdminContent({
               canSearchEmail={isAdmin}
               canEditRoles={isAdmin}
               currentAdminId={isAdmin ? user.id : undefined}
+              isPreview={user.isPreview === true}
             />
           </TabsContent>
         )}
@@ -319,7 +365,10 @@ async function AdminContent({
                 Resource Management
               </h3>
             </div>
-            <ResourceManagement resources={resources || []} />
+            <ResourceManagement
+              resources={resources || []}
+              isPreview={user.isPreview === true}
+            />
           </TabsContent>
         )}
 
@@ -331,7 +380,10 @@ async function AdminContent({
                 Lost & Found Management
               </h3>
             </div>
-            <LostFoundManagement items={lostItems || []} />
+            <LostFoundManagement
+              items={lostItems || []}
+              isPreview={user.isPreview === true}
+            />
           </TabsContent>
         )}
 
@@ -343,7 +395,10 @@ async function AdminContent({
                 Feedback Management
               </h3>
             </div>
-            <FeedbackManagement feedback={feedback || []} />
+            <FeedbackManagement
+              feedback={feedback || []}
+              isPreview={user.isPreview === true}
+            />
           </TabsContent>
         )}
 

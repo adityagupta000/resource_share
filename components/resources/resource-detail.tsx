@@ -47,6 +47,7 @@ interface ResourceDetailProps {
   ratings: (Rating & { profiles?: { name: string; profile_picture: string | null } })[]
   userRating?: Rating
   userId?: string
+  isPreview?: boolean
 }
 
 const categoryColors: Record<string, string> = {
@@ -56,7 +57,13 @@ const categoryColors: Record<string, string> = {
   books: "bg-chart-4/10 text-chart-4 border-chart-4/20",
 }
 
-export function ResourceDetail({ resource, ratings, userRating, userId }: ResourceDetailProps) {
+export function ResourceDetail({
+  resource,
+  ratings,
+  userRating,
+  userId,
+  isPreview = false,
+}: ResourceDetailProps) {
   const router = useRouter()
   const countedResourceId = useRef<string | null>(null)
   const [rating, setRating] = useState(userRating?.rating || 0)
@@ -66,6 +73,7 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
   const [isDownloading, setIsDownloading] = useState(false)
 
   useEffect(() => {
+    if (isPreview) return;
     if (countedResourceId.current === resource.id) return
     countedResourceId.current = resource.id
 
@@ -82,7 +90,7 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
         console.error("Failed to record resource detail view:", error)
       }
     })()
-  }, [resource.id])
+  }, [isPreview, resource.id])
 
   // Safe file name extraction
   const getFileName = (): string => {
@@ -104,7 +112,9 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
     resource.file_type === "application/pdf" ||
     getFileName().toLowerCase().endsWith(".pdf")
 
-  const previewUrl = `/api/resources/${resource.id}/preview`
+  const previewUrl = isPreview
+    ? resource.file_url
+    : `/api/resources/${resource.id}/preview`
   const uploaderName = getUploaderDisplayName(
     resource.uploaded_by,
     resource.profile_name || resource.profiles?.name,
@@ -148,6 +158,14 @@ export function ResourceDetail({ resource, ratings, userRating, userId }: Resour
     setIsDownloading(true)
 
     try {
+      if (isPreview) {
+        const link = document.createElement("a")
+        link.href = resource.file_url
+        link.download = getFileName()
+        link.click()
+        return
+      }
+
       const response = await fetchWithCSRF(
         `/api/resources/${resource.id}/download`,
         {

@@ -1,0 +1,248 @@
+import { expect, test } from "@playwright/test";
+import type { Pool } from "pg";
+import {
+  appBaseURL,
+  createOwnerPool,
+  createUserContext,
+  createUsers,
+  deleteUsers,
+  phase08Enabled,
+} from "./phase08-fixture";
+
+const previewChoices = [
+  {
+    role: "student",
+    button: "Student preview",
+    landingPath: /\/dashboard$/,
+    landingHeading: /Welcome back,\s*Riya/,
+  },
+  {
+    role: "moderator",
+    button: "Moderator preview",
+    landingPath: /\/admin$/,
+    landingHeading: "Admin Dashboard",
+  },
+  {
+    role: "admin",
+    button: "Admin preview",
+    landingPath: /\/admin$/,
+    landingHeading: "Admin Dashboard",
+  },
+] as const;
+
+for (const choice of previewChoices) {
+  test(`starts the ${choice.role} preview in the actual dashboard`, async ({
+    page,
+  }) => {
+    await page.goto("/auth/login");
+    await page.getByRole("button", { name: choice.button }).click();
+
+    await expect(page).toHaveURL(choice.landingPath);
+    await expect(
+      page.getByRole("heading", { name: choice.landingHeading }),
+    ).toBeVisible();
+    expect(
+      (await page.context().cookies()).some(
+        (cookie) =>
+          cookie.name === "campusconnect_preview" &&
+          cookie.httpOnly &&
+          cookie.sameSite === "Lax",
+      ),
+    ).toBe(true);
+
+    if (choice.role === "moderator") {
+      await expect(
+        page.getByRole("heading", { name: "User directory" }),
+      ).toBeVisible();
+      await expect(
+        page.getByPlaceholder("Search by name or account reference..."),
+      ).toBeVisible();
+    }
+
+    if (choice.role === "admin") {
+      await expect(
+        page.getByRole("heading", { name: "User management" }),
+      ).toBeVisible();
+      await expect(
+        page.getByPlaceholder("Search by name, email, or roll number..."),
+      ).toBeVisible();
+    }
+  });
+}
+
+test("keeps staff preview actions read-only and restores focus", async ({
+  page,
+}) => {
+  const privilegedRequests: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/admin/")) {
+      privilegedRequests.push(`${request.method()} ${request.url()}`);
+    }
+  });
+
+  await page.goto("/auth/login");
+  await page.getByRole("button", { name: "Admin preview" }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+
+  const suspendButton = page.getByRole("button", {
+    name: "Suspend account for Sam Sample",
+  });
+  await page
+    .getByRole("textbox", { name: "Reason for actions on Sam Sample" })
+    .fill("Previewing the staff workflow");
+  await suspendButton.click();
+  await page.getByRole("button", { name: "Suspend account", exact: true }).click();
+
+  await expect(
+    page.getByText(
+      "You can review this screen in preview mode. Only authorized staff can make changes.",
+    ),
+  ).toBeVisible();
+  expect(page.getByLabel("Action password")).toHaveCount(0);
+  expect(privilegedRequests).toEqual([]);
+
+  await page.getByRole("button", { name: "Keep exploring" }).click();
+  await expect(suspendButton).toBeFocused();
+});
+
+test("denies anonymous direct calls to privileged endpoints", async ({
+  page,
+}) => {
+  await page.goto("/auth/login");
+
+  const response = await page.request.put(
+    "/api/admin/users/44444444-4444-4444-8444-444444444444",
+    {
+      data: {
+        action: "suspend",
+        reason: "Direct anonymous request",
+        actionPassword: "not-a-credential",
+      },
+    },
+  );
+
+  expect(response.status()).toBe(401);
+});
+
+test("keeps the sign-in role choices within a narrow phone viewport", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/auth/login");
+
+  for (const choice of previewChoices) {
+    await expect(page.getByRole("button", { name: choice.button })).toBeVisible();
+  }
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+});
+
+test("a real admin keeps their session while preview actions remain blocked", async ({
+  browser,
+}) => {
+  test.skip(!phase08Enabled, "Requires the isolated PostgreSQL browser fixture");
+
+  const pool: Pool = createOwnerPool();
+  const users = await createUsers(pool, ["admin"]);
+  const context = await createUserContext(browser, users[0]);
+  const page = await context.newPage();
+  const privilegedRequests: string[] = [];
+
+  try {
+    await page.goto(`${appBaseURL}/admin`);
+    await expect(
+      page.getByRole("heading", { name: "Admin Dashboard" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: users[0].name }),
+    ).toBeVisible();
+
+    const startStatus = await page.evaluate(async () => {
+      const csrfToken = document.cookie
+        .split("; ")
+        .find((cookie) => cookie.startsWith("csrf_token_value="))
+        ?.split("=")[1];
+      if (!csrfToken) {
+        throw new Error("Missing browser CSRF token.");
+      }
+      const response = await fetch("/api/preview/start", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-csrf-token": decodeURIComponent(csrfToken),
+        },
+        body: JSON.stringify({ role: "admin" }),
+      });
+      return response.status;
+    });
+    expect(startStatus).toBe(200);
+
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.startsWith("/api/admin/")) {
+        privilegedRequests.push(`${request.method()} ${request.url()}`);
+      }
+    });
+    await page.goto(`${appBaseURL}/admin`);
+    await expect(page.getByText("Sam Sample", { exact: true })).toBeVisible();
+
+    const suspendButton = page.getByRole("button", {
+      name: "Suspend account for Sam Sample",
+    });
+    await page
+      .getByRole("textbox", { name: "Reason for actions on Sam Sample" })
+      .fill("Testing session precedence");
+    await suspendButton.click();
+    await page
+      .getByRole("button", { name: "Suspend account", exact: true })
+      .click();
+    await expect(
+      page.getByText(
+        "You can review this screen in preview mode. Only authorized staff can make changes.",
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Return to my workspace" }),
+    ).toBeVisible();
+    expect(privilegedRequests).toEqual([]);
+    await page.getByRole("button", { name: "Keep exploring" }).click();
+
+    const deniedMutation = await page.request.put(
+      `${appBaseURL}/api/admin/users/44444444-4444-4444-8444-444444444444`,
+      {
+        data: {
+          action: "suspend",
+          reason: "Preview direct-call regression",
+          actionPassword: "not-a-credential",
+        },
+      },
+    );
+    expect([401, 403]).toContain(deniedMutation.status());
+
+    await page.getByTitle("Exit preview").click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    const cookies = await context.cookies();
+    expect(
+      cookies.find((cookie) => cookie.name === "campusconnect_preview"),
+    ).toBeUndefined();
+    expect(
+      cookies.find((cookie) => cookie.name === "campusconnect_session")?.value,
+    ).toBe(users[0].token);
+    await page.goto(`${appBaseURL}/admin`);
+    await expect(
+      page.getByRole("heading", { name: "Admin Dashboard" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: users[0].name }),
+    ).toBeVisible();
+    await expect(page.getByText("Sam Sample", { exact: true })).toHaveCount(0);
+    expect(privilegedRequests).toEqual([]);
+  } finally {
+    await page.close();
+    await context.close();
+    await deleteUsers(pool, users);
+    await pool.end();
+  }
+});

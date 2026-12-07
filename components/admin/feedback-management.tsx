@@ -9,6 +9,7 @@ import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { fetchWithCSRF } from "@/lib/csrf";
+import { StaffActionDialog } from "@/components/admin/staff-action-dialog";
 
 interface AdminFeedback {
   id: string;
@@ -22,12 +23,20 @@ interface AdminFeedback {
 
 interface FeedbackManagementProps {
   feedback: AdminFeedback[];
+  isPreview?: boolean;
 }
 
-export function FeedbackManagement({ feedback }: FeedbackManagementProps) {
+export function FeedbackManagement({
+  feedback,
+  isPreview = false,
+}: FeedbackManagementProps) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [pendingFeedback, setPendingFeedback] = useState<{
+    feedback: AdminFeedback;
+    trigger: HTMLElement | null;
+  } | null>(null);
 
   const filteredFeedback = feedback.filter(
     (item) =>
@@ -116,7 +125,11 @@ export function FeedbackManagement({ feedback }: FeedbackManagementProps) {
     return colors[status] || colors.open;
   };
 
-  const resolveFeedback = async (feedbackId: string) => {
+  const resolveFeedback = async (actionPassword: string): Promise<boolean> => {
+    if (!pendingFeedback) {
+      return false;
+    }
+    const feedbackId = pendingFeedback.feedback.id;
     setResolvingId(feedbackId);
     try {
       const response = await fetchWithCSRF(
@@ -124,18 +137,20 @@ export function FeedbackManagement({ feedback }: FeedbackManagementProps) {
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status: "resolved" }),
+          body: JSON.stringify({ status: "resolved", actionPassword }),
         },
       );
       const result = await response.json().catch(() => null);
       if (!response.ok) {
         toast.error(result?.error || "Failed to resolve feedback");
-        return;
+        return false;
       }
       toast.success("Feedback marked as resolved");
       router.refresh();
+      return true;
     } catch {
       toast.error("Failed to resolve feedback");
+      return false;
     } finally {
       setResolvingId(null);
     }
@@ -205,7 +220,12 @@ export function FeedbackManagement({ feedback }: FeedbackManagementProps) {
                     size="sm"
                     className="w-fit"
                     disabled={resolvingId !== null}
-                    onClick={() => resolveFeedback(item.id)}
+                    onClick={(event) =>
+                      setPendingFeedback({
+                        feedback: item,
+                        trigger: event.currentTarget,
+                      })
+                    }
                   >
                     {resolvingId === item.id ? "Resolving..." : "Mark resolved"}
                   </Button>
@@ -222,6 +242,22 @@ export function FeedbackManagement({ feedback }: FeedbackManagementProps) {
             No feedback found matching your search.
           </p>
         </Card>
+      )}
+      {pendingFeedback && (
+        <StaffActionDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setPendingFeedback(null);
+            }
+          }}
+          isPreview={isPreview}
+          previewTrigger={pendingFeedback.trigger}
+          actionLabel="Mark resolved"
+          targetName={pendingFeedback.feedback.subject}
+          isLoading={resolvingId !== null}
+          onConfirm={resolveFeedback}
+        />
       )}
     </div>
   );

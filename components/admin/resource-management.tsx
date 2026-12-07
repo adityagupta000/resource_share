@@ -9,8 +9,10 @@ import { Search, Trash2, CheckCircle, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { fetchWithCSRF } from "@/lib/csrf";
+import { StaffActionDialog } from "@/components/admin/staff-action-dialog";
 
 interface ResourceManagementProps {
+  isPreview?: boolean;
   resources: {
     id: string;
     title: string;
@@ -22,11 +24,23 @@ interface ResourceManagementProps {
   }[];
 }
 
-export function ResourceManagement({ resources }: ResourceManagementProps) {
+export function ResourceManagement({
+  resources,
+  isPreview = false,
+}: ResourceManagementProps) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState<string | null>(null);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState<string | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState<{
+    resourceId: string;
+    trigger: HTMLElement | null;
+  } | null>(null);
+  const [pendingVerification, setPendingVerification] = useState<{
+    resourceId: string;
+    verified: boolean;
+    title: string;
+    trigger: HTMLElement | null;
+  } | null>(null);
 
   const filteredResources = resources.filter(
     (resource) =>
@@ -34,52 +48,67 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
       resource.subject.toLowerCase().includes(search.toLowerCase()),
   );
 
-  const handleDeleteResource = async (resourceId: string) => {
+  const handleDeleteResource = async (
+    resourceId: string,
+    actionPassword?: string,
+  ): Promise<boolean> => {
     setLoading(resourceId);
 
     try {
       const response = await fetchWithCSRF(`/api/resources/${resourceId}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actionPassword }),
       });
 
       if (!response.ok) {
-        toast.error("Failed to delete resource");
+        const result = await response.json().catch(() => null);
+        toast.error(result?.error || "Failed to delete resource");
+        return false;
       } else {
         toast.success("Resource deleted successfully");
         router.refresh();
+        return true;
       }
-    } catch (_error) {
+    } catch {
       toast.error("Failed to delete resource");
+      return false;
+    } finally {
+      setLoading(null);
     }
-
-    setLoading(null);
-    setDeleteDialogOpen(null);
   };
 
   const handleVerifyResource = async (
-    resourceId: string,
-    verified: boolean,
-  ) => {
+    actionPassword: string,
+  ): Promise<boolean> => {
+    if (!pendingVerification) {
+      return false;
+    }
+    const { resourceId, verified } = pendingVerification;
     setLoading(resourceId);
 
     try {
       const response = await fetchWithCSRF(`/api/resources/${resourceId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ verified }),
+        body: JSON.stringify({ verified, actionPassword }),
       });
 
       if (!response.ok) {
-        toast.error("Failed to update resource");
+        const result = await response.json().catch(() => null);
+        toast.error(result?.error || "Failed to update resource");
+        return false;
       } else {
         toast.success(verified ? "Resource verified" : "Verification removed");
         router.refresh();
+        return true;
       }
-    } catch (_error) {
+    } catch {
       toast.error("Failed to update resource");
+      return false;
+    } finally {
+      setLoading(null);
     }
-
-    setLoading(null);
   };
 
   const getCategoryColor = (category: string) => {
@@ -161,8 +190,13 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
                     variant="outline"
                     size="sm"
                     aria-label={`${resource.verified ? "Remove verification from" : "Verify"} ${resource.title}`}
-                    onClick={() =>
-                      handleVerifyResource(resource.id, !resource.verified)
+                    onClick={(event) =>
+                      setPendingVerification({
+                        resourceId: resource.id,
+                        verified: !resource.verified,
+                        title: resource.title,
+                        trigger: event.currentTarget,
+                      })
                     }
                     disabled={loading === resource.id}
                     className={
@@ -181,20 +215,31 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
                     variant="outline"
                     size="sm"
                     aria-label={`Delete ${resource.title}`}
-                    onClick={() => setDeleteDialogOpen(resource.id)}
+                    onClick={(event) =>
+                      setDeleteDialogOpen({
+                        resourceId: resource.id,
+                        trigger: event.currentTarget,
+                      })
+                    }
                     disabled={loading === resource.id}
                     className="hover:bg-red-500/10 hover:border-red-500/50"
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
                   <DeleteConfirmationDialog
-                    open={deleteDialogOpen === resource.id}
+                    open={deleteDialogOpen?.resourceId === resource.id}
                     onOpenChange={(open) => !open && setDeleteDialogOpen(null)}
                     title="Delete Resource"
                     description="Are you sure you want to delete this resource?"
                     itemName={resource.title}
                     isLoading={loading === resource.id}
-                    onConfirm={() => handleDeleteResource(resource.id)}
+                    confirmText="Delete resource"
+                    actionPasswordRequired
+                    isPreview={isPreview}
+                    previewTrigger={deleteDialogOpen?.trigger}
+                    onConfirm={(actionPassword) =>
+                      handleDeleteResource(resource.id, actionPassword)
+                    }
                   />
                 </div>
               </div>
@@ -209,6 +254,26 @@ export function ResourceManagement({ resources }: ResourceManagementProps) {
             No resources found matching your search.
           </p>
         </Card>
+      )}
+      {pendingVerification && (
+        <StaffActionDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setPendingVerification(null);
+            }
+          }}
+          isPreview={isPreview}
+          previewTrigger={pendingVerification.trigger}
+          actionLabel={
+            pendingVerification.verified
+              ? "Verify resource"
+              : "Remove verification"
+          }
+          targetName={pendingVerification.title}
+          isLoading={loading !== null}
+          onConfirm={handleVerifyResource}
+        />
       )}
     </div>
   );

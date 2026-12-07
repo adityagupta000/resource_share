@@ -10,6 +10,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TrendingUp, BookOpen, Calendar, Target } from "lucide-react";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
+import {
+  previewAssignments,
+  previewResources,
+} from "@/lib/preview/fixtures";
+import type { Assignment, Resource } from "@/lib/types";
 
 export const revalidate = 60;
 
@@ -20,39 +25,71 @@ async function DashboardContent() {
 
   const profile = await getDashboardProfile(user.id);
 
-  // Fetch dashboard stats
-  const [resourcesCountResult, assignmentsCountResult, pendingAssignmentsResult, completedAssignmentsResult] = await Promise.all([
-    query("SELECT COUNT(*) as count FROM resources WHERE uploaded_by = $1", [user.id]),
-    query("SELECT COUNT(*) as count FROM assignments WHERE user_id = $1", [user.id]),
-    query("SELECT COUNT(*) as count FROM assignments WHERE user_id = $1 AND status <> 'completed'", [user.id]),
-    query("SELECT COUNT(*) as count FROM assignments WHERE user_id = $1 AND status = 'completed'", [user.id]),
-  ]);
-
-  const stats = {
-    totalResources: parseInt(resourcesCountResult.rows[0]?.count || '0'),
-    totalAssignments: parseInt(assignmentsCountResult.rows[0]?.count || '0'),
-    pendingAssignments: parseInt(pendingAssignmentsResult.rows[0]?.count || '0'),
-    completedAssignments: parseInt(completedAssignmentsResult.rows[0]?.count || '0'),
+  let resources: Resource[];
+  let assignments: Assignment[];
+  let recentAssignments: Assignment[];
+  let stats: {
+    totalResources: number;
+    totalAssignments: number;
+    pendingAssignments: number;
+    completedAssignments: number;
   };
-
-  // Fetch recent resources and assignments
-  const [resourcesResult, assignmentsResult, recentAssignmentsResult] = await Promise.all([
-    query(
-      "SELECT * FROM resources WHERE uploaded_by = $1 ORDER BY created_at DESC LIMIT 5",
-      [user.id]
-    ),
-    query(
-      "SELECT * FROM assignments WHERE user_id = $1 AND status <> 'completed' ORDER BY due_date ASC, id ASC LIMIT 5",
-      [user.id]
-    ),
-    query(
-      "SELECT * FROM assignments WHERE user_id = $1 ORDER BY created_at DESC, id ASC LIMIT 5",
-      [user.id]
-    ),
-  ]);
-
-  const resources = resourcesResult.rows;
-  const assignments = assignmentsResult.rows;
+  if (user.isPreview) {
+    resources = previewResources.filter((resource) => resource.uploaded_by === user.id);
+    assignments = previewAssignments.filter(
+      (assignment) =>
+        assignment.user_id === user.id && assignment.status !== "completed",
+    );
+    recentAssignments = previewAssignments.filter(
+      (assignment) => assignment.user_id === user.id,
+    );
+    stats = {
+      totalResources: resources.length,
+      totalAssignments: recentAssignments.length,
+      pendingAssignments: recentAssignments.filter(
+        (assignment) => assignment.status !== "completed",
+      ).length,
+      completedAssignments: recentAssignments.filter(
+        (assignment) => assignment.status === "completed",
+      ).length,
+    };
+  } else {
+    const [
+      resourcesCountResult,
+      assignmentsCountResult,
+      pendingAssignmentsResult,
+      completedAssignmentsResult,
+      resourcesResult,
+      assignmentsResult,
+      recentAssignmentsResult,
+    ] = await Promise.all([
+      query("SELECT COUNT(*) as count FROM resources WHERE uploaded_by = $1", [user.id]),
+      query("SELECT COUNT(*) as count FROM assignments WHERE user_id = $1", [user.id]),
+      query("SELECT COUNT(*) as count FROM assignments WHERE user_id = $1 AND status <> 'completed'", [user.id]),
+      query("SELECT COUNT(*) as count FROM assignments WHERE user_id = $1 AND status = 'completed'", [user.id]),
+      query(
+        "SELECT * FROM resources WHERE uploaded_by = $1 ORDER BY created_at DESC LIMIT 5",
+        [user.id],
+      ),
+      query(
+        "SELECT * FROM assignments WHERE user_id = $1 AND status <> 'completed' ORDER BY due_date ASC, id ASC LIMIT 5",
+        [user.id],
+      ),
+      query(
+        "SELECT * FROM assignments WHERE user_id = $1 ORDER BY created_at DESC, id ASC LIMIT 5",
+        [user.id],
+      ),
+    ]);
+    resources = resourcesResult.rows;
+    assignments = assignmentsResult.rows;
+    recentAssignments = recentAssignmentsResult.rows;
+    stats = {
+      totalResources: parseInt(resourcesCountResult.rows[0]?.count || "0"),
+      totalAssignments: parseInt(assignmentsCountResult.rows[0]?.count || "0"),
+      pendingAssignments: parseInt(pendingAssignmentsResult.rows[0]?.count || "0"),
+      completedAssignments: parseInt(completedAssignmentsResult.rows[0]?.count || "0"),
+    };
+  }
 
   return (
     <div className="space-y-6 sm:space-y-8">
@@ -99,7 +136,7 @@ async function DashboardContent() {
             </div>
             <RecentActivity
               resources={resources || []}
-              assignments={recentAssignmentsResult.rows}
+              assignments={recentAssignments}
             />
           </div>
 

@@ -14,6 +14,11 @@ import { validateUUID } from "@/lib/authorization";
 import { ItemConversationProvider } from "@/components/lost-and-found/item-conversation-context";
 import type { Claim } from "@/lib/types";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
+import {
+  previewClaims,
+  previewLostItems,
+  previewMessages,
+} from "@/lib/preview/fixtures";
 
 export default async function ItemDetailPage({
   params,
@@ -36,8 +41,10 @@ export default async function ItemDetailPage({
     notFound();
   }
 
-  // Fetch item with profiles
-  const itemResult = await query(
+  const item = user.isPreview
+    ? previewLostItems.find((previewItem) => previewItem.id === itemId)
+    : (
+        await query(
     `SELECT
       li.id,
       li.user_id,
@@ -57,10 +64,9 @@ export default async function ItemDetailPage({
     LEFT JOIN profiles p ON li.user_id = p.id
     WHERE li.id = $1
       AND (li.expires_at IS NULL OR li.expires_at > NOW() OR li.user_id = $2)`,
-    [itemId, user.id]
-  );
-
-  const item = itemResult.rows[0];
+    [itemId, user.id],
+        )
+      ).rows[0];
 
   if (!item) {
     notFound();
@@ -69,9 +75,17 @@ export default async function ItemDetailPage({
 
   const isOwner = user.id === item.user_id;
 
-  // Fetch messages for this item
-  const messagesResult = await query(
-    isOwner
+  const messages = user.isPreview
+    ? previewMessages.filter(
+        (message) =>
+          message.item_id === itemId &&
+          (isOwner ||
+            message.sender_id === user.id ||
+            message.receiver_id === user.id),
+      )
+    : (
+        await query(
+          isOwner
       ? `SELECT
       im.id,
       im.item_id,
@@ -99,25 +113,30 @@ export default async function ItemDetailPage({
     WHERE im.item_id = $1
       AND (im.sender_id = $2 OR im.receiver_id = $2)
     ORDER BY im.sent_at ASC`,
-    isOwner ? [itemId] : [itemId, user.id],
-  );
-
-  // Transform messages to match expected structure with nested profiles
-  const messages = messagesResult.rows.map((row: any) => ({
-    ...row,
-    profiles: {
-      name: row.name,
-      profile_picture: row.profile_picture
-    }
-  }));
+          isOwner ? [itemId] : [itemId, user.id],
+        )
+      ).rows.map((row: any) => ({
+        ...row,
+        profiles: {
+          name: row.name,
+          profile_picture: row.profile_picture,
+        },
+      }));
 
   // Fetch claims on this item
   type ClaimQueryRow = Omit<Claim, "profiles"> & {
     name: string | null;
     profile_picture: string | null;
   };
-  const claimsResult = await query<ClaimQueryRow>(
-    isOwner
+  const claims = user.isPreview
+    ? previewClaims.filter(
+        (claim) =>
+          claim.item_id === itemId &&
+          (isOwner || claim.claimer_id === user.id),
+      )
+    : (
+        await query<ClaimQueryRow>(
+          isOwner
       ? `SELECT
       c.id,
       c.item_id,
@@ -148,16 +167,15 @@ export default async function ItemDetailPage({
     LEFT JOIN profiles p ON c.claimer_id = p.id
     WHERE c.item_id = $1 AND c.claimer_id = $2
     ORDER BY c.claimed_at DESC`,
-    isOwner ? [itemId] : [itemId, user.id],
-  );
-
-  const claims = claimsResult.rows.map((row) => ({
-    ...row,
-    profiles: {
-      name: row.name || "Anonymous",
-      profile_picture: row.profile_picture,
-    },
-  }));
+          isOwner ? [itemId] : [itemId, user.id],
+        )
+      ).rows.map((row) => ({
+        ...row,
+        profiles: {
+          name: row.name || "Anonymous",
+          profile_picture: row.profile_picture,
+        },
+      }));
 
   // Check if current user has already claimed this item
   const userClaim = claims?.find((c) => c.claimer_id === user.id);

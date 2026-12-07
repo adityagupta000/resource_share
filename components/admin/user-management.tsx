@@ -15,6 +15,7 @@ import { Search, Crown, Shield } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { fetchWithCSRF } from "@/lib/csrf";
+import { StaffActionDialog } from "@/components/admin/staff-action-dialog";
 
 export interface AdminUser {
   account_ref: string;
@@ -35,6 +36,7 @@ interface UserManagementProps {
   canSearchEmail: boolean;
   canEditRoles: boolean;
   currentAdminId?: string;
+  isPreview?: boolean;
 }
 
 function getRoleMap(users: AdminUser[]) {
@@ -50,12 +52,18 @@ export function UserManagement({
   canSearchEmail,
   canEditRoles,
   currentAdminId,
+  isPreview = false,
 }: UserManagementProps) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [selectedRoles, setSelectedRoles] = useState(() => getRoleMap(users));
   const [actionReasons, setActionReasons] = useState<Record<string, string>>({});
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<{
+    user: AdminUser;
+    action: { role: RoleSelection } | { action: "suspend" | "restore" };
+    trigger: HTMLElement | null;
+  } | null>(null);
 
   useEffect(() => {
     setSelectedRoles(getRoleMap(users));
@@ -70,9 +78,10 @@ export function UserManagement({
           user.roll_number?.toLowerCase().includes(search.toLowerCase()))),
   );
 
-  const submitAction = async (
+  const openAction = (
     user: AdminUser,
     action: { role: RoleSelection } | { action: "suspend" | "restore" },
+    trigger: HTMLElement,
   ) => {
     const reason = actionReasons[user.account_ref]?.trim() ?? "";
     if (!user.user_id || !reason) {
@@ -97,20 +106,38 @@ export function UserManagement({
       return;
     }
 
-    setUpdatingUserId(user.user_id);
+    setPendingAction({ user, action, trigger });
+  };
+
+  const confirmAction = async (actionPassword: string): Promise<boolean> => {
+    if (!pendingAction) {
+      return false;
+    }
+    const { user, action } = pendingAction;
+    const userId = user.user_id;
+    if (!userId) {
+      return false;
+    }
+    const reason = actionReasons[user.account_ref]?.trim() ?? "";
+    const actionBody =
+      "role" in action
+        ? { role: action.role, reason, actionPassword }
+        : { action: action.action, reason, actionPassword };
+
+    setUpdatingUserId(userId);
     try {
       const response = await fetchWithCSRF(
-        `/api/admin/users/${encodeURIComponent(user.user_id)}`,
+        `/api/admin/users/${encodeURIComponent(userId)}`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify(actionBody),
         },
       );
       const result = await response.json().catch(() => null);
       if (!response.ok) {
         toast.error(result?.error || "Failed to update user access");
-        return;
+        return false;
       }
 
       toast.success(
@@ -125,10 +152,12 @@ export function UserManagement({
         [user.account_ref]: "",
       }));
       router.refresh();
+      return true;
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Failed to update user access",
       );
+      return false;
     } finally {
       setUpdatingUserId(null);
     }
@@ -295,8 +324,8 @@ export function UserManagement({
                       </div>
                       <Button
                         type="button"
-                        onClick={() =>
-                          submitAction(user, { role: selectedRole })
+                        onClick={(event) =>
+                          openAction(user, { role: selectedRole }, event.currentTarget)
                         }
                         disabled={
                           isBusy ||
@@ -312,10 +341,10 @@ export function UserManagement({
                       <Button
                         type="button"
                         variant={user.is_suspended ? "default" : "outline"}
-                        onClick={() =>
-                          submitAction(user, {
+                        onClick={(event) =>
+                          openAction(user, {
                             action: user.is_suspended ? "restore" : "suspend",
-                          })
+                          }, event.currentTarget)
                         }
                         disabled={isBusy || !reason.trim() || isSelf}
                         aria-label={
@@ -341,6 +370,28 @@ export function UserManagement({
             No users found matching your search.
           </p>
         </Card>
+      )}
+      {pendingAction && (
+        <StaffActionDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setPendingAction(null);
+            }
+          }}
+          isPreview={isPreview}
+          previewTrigger={pendingAction.trigger}
+          actionLabel={
+            "role" in pendingAction.action
+              ? `Change role to ${pendingAction.action.role}`
+              : pendingAction.action.action === "suspend"
+                ? "Suspend account"
+                : "Restore account access"
+          }
+          targetName={pendingAction.user.name}
+          isLoading={updatingUserId !== null}
+          onConfirm={confirmAction}
+        />
       )}
     </div>
   );

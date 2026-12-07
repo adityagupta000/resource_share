@@ -51,6 +51,7 @@ interface ResourcePreviewProps {
     };
   };
   previewUrl?: string;
+  isPreview?: boolean;
 }
 
 const categoryColors: Record<string, string> = {
@@ -63,6 +64,7 @@ const categoryColors: Record<string, string> = {
 export function ResourcePreview({
   resource,
   previewUrl,
+  isPreview = false,
 }: ResourcePreviewProps) {
   const [isDownloading, setIsDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -99,6 +101,14 @@ export function ResourcePreview({
     setError(null);
 
     try {
+      if (isPreview) {
+        const link = document.createElement("a");
+        link.href = previewUrl || resource.file_url;
+        link.download = getFileName();
+        link.click();
+        return;
+      }
+
       const response = await fetchWithCSRF(
         `/api/resources/${resource.id}/download`,
         {
