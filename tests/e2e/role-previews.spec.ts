@@ -140,6 +140,77 @@ test("keeps the sign-in role choices within a narrow phone viewport", async ({
   ).toBe(true);
 });
 
+test("keeps preview choices usable on tablets in light and dark themes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/auth/login");
+
+    for (const choice of previewChoices) {
+      await expect(
+        page.getByRole("button", { name: choice.button }),
+      ).toBeVisible();
+    }
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+  }
+});
+
+test("dropping a resource in preview preserves fields and sends no upload", async ({
+  page,
+}) => {
+  const uploadRequests: string[] = [];
+  page.on("request", (request) => {
+    const pathname = new URL(request.url()).pathname;
+    if (
+      request.method() !== "GET" &&
+      (pathname.startsWith("/api/upload") ||
+        pathname === "/api/resources")
+    ) {
+      uploadRequests.push(`${request.method()} ${pathname}`);
+    }
+  });
+
+  await page.goto("/auth/login");
+  await page.getByRole("button", { name: "Student preview" }).click();
+  await page.goto("/resources/upload");
+  await page.getByLabel("Title").fill("Preserved upload title");
+
+  await page.evaluate(() => {
+    const file = new File(["preview"], "preview.pdf", {
+      type: "application/pdf",
+    });
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(file);
+    document.querySelector("form")?.dispatchEvent(
+      new DragEvent("drop", {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer,
+      }),
+    );
+  });
+
+  await expect(
+    page.getByRole("heading", { name: "Upload files to your workspace" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Create an account or sign in to upload files to your workspace.",
+    ),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Keep exploring" }).click();
+  await expect(page.getByLabel("Title")).toHaveValue(
+    "Preserved upload title",
+  );
+  expect(uploadRequests).toEqual([]);
+});
+
 test("a real admin keeps their session while preview actions remain blocked", async ({
   browser,
 }) => {

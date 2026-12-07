@@ -86,6 +86,38 @@ describe("PreviewProvider", () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it("blocks drag-and-drop, preserves form values, and restores drop focus", async () => {
+    const user = userEvent.setup();
+    render(
+      <PreviewProvider role="student" hasRealSession={false} isPreview>
+        <form action="/api/upload" method="post">
+          <label htmlFor="draft-title">Title</label>
+          <input id="draft-title" name="title" defaultValue="" />
+          <div data-testid="drop-zone">Drop a file</div>
+        </form>
+      </PreviewProvider>,
+    );
+    const title = screen.getByLabelText("Title");
+    await user.type(title, "Preserved preview title");
+    const dropZone = screen.getByTestId("drop-zone");
+    fireEvent.drop(dropZone, {
+      dataTransfer: {
+        files: [new File(["sample"], "sample.pdf", { type: "application/pdf" })],
+      },
+    });
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Upload files to your workspace",
+      }),
+    ).toBeVisible();
+    expect(title).toHaveValue("Preserved preview title");
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Keep exploring" }));
+    expect(title).toHaveValue("Preserved preview title");
+  });
+
   it("shows staff restrictions without asking preview visitors for an action password", async () => {
     const user = userEvent.setup();
     render(
