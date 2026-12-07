@@ -153,6 +153,7 @@ html[data-theme-reveal]::view-transition-old(root) {
 
 html[data-theme-reveal]::view-transition-new(root) {
   z-index: 2;
+  will-change: clip-path;
   animation: theme-reveal 450ms ease-out both;
 }
 

@@ -44,6 +44,11 @@ describe("ThemeToggle", () => {
   });
 
   afterEach(() => {
+    delete document.documentElement.dataset.themeReveal;
+    document.documentElement.style.removeProperty("--theme-reveal-x");
+    document.documentElement.style.removeProperty("--theme-reveal-y");
+    document.documentElement.style.removeProperty("--theme-reveal-radius");
+
     if (originalMatchMedia) {
       Object.defineProperty(window, "matchMedia", originalMatchMedia);
     } else {
@@ -61,13 +66,19 @@ describe("ThemeToggle", () => {
     }
   });
 
-  it("switches theme without a view transition on touch devices", () => {
+  it("uses the radial reveal on touch devices", () => {
+    const pending = new Promise<void>(() => {});
+    mockStartViewTransition.mockReturnValue({
+      updateCallbackDone: pending,
+      ready: pending,
+      finished: pending,
+    });
     render(<ThemeToggle />);
 
     fireEvent.click(screen.getByRole("button", { name: "Toggle theme" }));
 
-    expect(mockSetTheme).toHaveBeenCalledWith("dark");
-    expect(mockStartViewTransition).not.toHaveBeenCalled();
-    expect(document.documentElement).not.toHaveAttribute("data-theme-reveal");
+    expect(mockStartViewTransition).toHaveBeenCalledTimes(1);
+    expect(mockSetTheme).not.toHaveBeenCalled();
+    expect(document.documentElement).toHaveAttribute("data-theme-reveal", "true");
   });
 });
