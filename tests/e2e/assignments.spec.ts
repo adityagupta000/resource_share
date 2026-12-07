@@ -58,7 +58,37 @@ test.describe("Phase 08 assignments", () => {
     const page = await studentContext.newPage();
     const title = `Phase 08 assignment ${Date.now()}`;
     try {
+      await page.setViewportSize({ width: 1280, height: 900 });
       await page.goto(`${appBaseURL}/assignments/create`);
+      const dueDateField = page.getByLabel("Due Date");
+      const dueTimeField = page.getByLabel("Due Time");
+      const priorityField = page.getByRole("combobox", { name: "Priority" });
+      const desktopFieldBounds = await Promise.all(
+        [dueDateField, dueTimeField, priorityField].map((field) =>
+          field.boundingBox(),
+        ),
+      );
+      expect(desktopFieldBounds.every(Boolean)).toBe(true);
+      expect(
+        Math.max(...desktopFieldBounds.map((bounds) => bounds?.y ?? 0)) -
+          Math.min(...desktopFieldBounds.map((bounds) => bounds?.y ?? 0)),
+      ).toBeLessThan(5);
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      const mobileFieldBounds = await Promise.all(
+        [dueDateField, dueTimeField, priorityField].map((field) =>
+          field.boundingBox(),
+        ),
+      );
+      expect(mobileFieldBounds.every(Boolean)).toBe(true);
+      expect(mobileFieldBounds[0]!.y).toBeLessThan(mobileFieldBounds[1]!.y);
+      expect(mobileFieldBounds[1]!.y).toBeLessThan(mobileFieldBounds[2]!.y);
+      const mobileWidth = await page.evaluate(
+        () => document.documentElement.clientWidth,
+      );
+      const fieldWidths = mobileFieldBounds.map((bounds) => bounds!.width);
+      expect(fieldWidths.every((width) => width <= mobileWidth)).toBe(true);
+
       await page.getByLabel("Title").fill(title);
       await page.getByLabel("Subject (optional)").fill("Release checks");
       await page

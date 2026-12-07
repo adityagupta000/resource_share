@@ -17,9 +17,24 @@ import {
   History,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Profile } from "@/lib/types";
+
+const MOBILE_TOGGLE_POSITION_KEY = "campusconnect:sidebar-toggle-position";
+
+type MobileTogglePosition = {
+  left: number;
+  top: number;
+};
+
+type MobileToggleDrag = MobileTogglePosition & {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  moved: boolean;
+};
 
 const navigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -44,10 +59,154 @@ export function Sidebar({ profile }: SidebarProps) {
   const [mounted, setMounted] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
+  const [mobileTogglePosition, setMobileTogglePosition] =
+    useState<MobileTogglePosition | null>(null);
+  const mobileToggleRef = useRef<HTMLButtonElement>(null);
+  const mobileToggleDragRef = useRef<MobileToggleDrag | null>(null);
+  const suppressToggleClickRef = useRef(false);
+
+  const clampMobileTogglePosition = useCallback(
+    (left: number, top: number): MobileTogglePosition => {
+      const button = mobileToggleRef.current;
+      const maxLeft = Math.max(0, window.innerWidth - (button?.offsetWidth || 40));
+      const maxTop = Math.max(0, window.innerHeight - (button?.offsetHeight || 40));
+
+      return {
+        left: Math.min(Math.max(0, left), maxLeft),
+        top: Math.min(Math.max(0, top), maxTop),
+      };
+    },
+    [],
+  );
+
+  const persistMobileTogglePosition = useCallback(
+    (position: MobileTogglePosition) => {
+      setMobileTogglePosition(position);
+      try {
+        window.localStorage.setItem(
+          MOBILE_TOGGLE_POSITION_KEY,
+          JSON.stringify(position),
+        );
+      } catch (error) {
+        console.error("Could not save the mobile sidebar toggle position.", error);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (!mounted) return;
+    const button = mobileToggleRef.current;
+    if (!button) return;
+
+    let restoredPosition: MobileTogglePosition | null = null;
+    try {
+      const storedPosition = window.localStorage.getItem(
+        MOBILE_TOGGLE_POSITION_KEY,
+      );
+      if (storedPosition) {
+        const parsedPosition = JSON.parse(storedPosition) as {
+          left?: unknown;
+          top?: unknown;
+        };
+        if (
+          typeof parsedPosition.left === "number" &&
+          Number.isFinite(parsedPosition.left) &&
+          typeof parsedPosition.top === "number" &&
+          Number.isFinite(parsedPosition.top)
+        ) {
+          restoredPosition = {
+            left: parsedPosition.left,
+            top: parsedPosition.top,
+          };
+        }
+      }
+    } catch (error) {
+      console.error("Could not restore the mobile sidebar toggle position.", error);
+    }
+
+    const initialPosition = restoredPosition || {
+      left: 8,
+      top: window.innerHeight - button.offsetHeight - 24,
+    };
+    setMobileTogglePosition(
+      clampMobileTogglePosition(initialPosition.left, initialPosition.top),
+    );
+
+    const handleResize = () => {
+      setMobileTogglePosition((position) =>
+        position
+          ? clampMobileTogglePosition(position.left, position.top)
+          : position,
+      );
+    };
+
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [clampMobileTogglePosition, mounted]);
+
+  const handleMobileTogglePointerDown = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+  ) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+
+    const bounds = event.currentTarget.getBoundingClientRect();
+    mobileToggleDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      left: bounds.left,
+      top: bounds.top,
+      moved: false,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handleMobileTogglePointerMove = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+  ) => {
+    const drag = mobileToggleDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    const deltaX = event.clientX - drag.startX;
+    const deltaY = event.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(deltaX, deltaY) < 6) return;
+
+    drag.moved = true;
+    setMobileTogglePosition(
+      clampMobileTogglePosition(drag.left + deltaX, drag.top + deltaY),
+    );
+  };
+
+  const handleMobileTogglePointerUp = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+  ) => {
+    const drag = mobileToggleDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    const deltaX = event.clientX - drag.startX;
+    const deltaY = event.clientY - drag.startY;
+    const didMove = drag.moved || Math.hypot(deltaX, deltaY) >= 6;
+    mobileToggleDragRef.current = null;
+
+    if (didMove) {
+      suppressToggleClickRef.current = true;
+      persistMobileTogglePosition(
+        clampMobileTogglePosition(drag.left + deltaX, drag.top + deltaY),
+      );
+      window.setTimeout(() => {
+        suppressToggleClickRef.current = false;
+      }, 0);
+    }
+
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
 
   const handleSignOut = async () => {
     const supabase = createClient();
@@ -217,14 +376,30 @@ export function Sidebar({ profile }: SidebarProps) {
         }
       `}</style>
 
-      {/* Mobile toggle - Centered vertically with chevron arrow */}
+      {/* Mobile toggle - Fixed and draggable with a chevron arrow */}
       <Button
         variant="ghost"
         size="icon"
-        className="fixed left-2 top-1/2 -translate-y-1/2 z-50 rounded-xl bg-background/95 hover:bg-accent border-2 border-border/50 shadow-lg md:hidden transition-all backdrop-blur-sm hover:shadow-xl"
-        onClick={() => setMobileOpen(!mobileOpen)}
+        ref={mobileToggleRef}
+        className="fixed z-50 touch-none select-none cursor-grab active:cursor-grabbing rounded-xl bg-background/95 hover:bg-accent border-2 border-border/50 shadow-lg md:hidden transition-[background-color,box-shadow] backdrop-blur-sm hover:shadow-xl"
+        style={{
+          left: mobileTogglePosition?.left ?? 8,
+          top: mobileTogglePosition?.top,
+          bottom: mobileTogglePosition ? undefined : 24,
+        }}
+        onPointerDown={handleMobileTogglePointerDown}
+        onPointerMove={handleMobileTogglePointerMove}
+        onPointerUp={handleMobileTogglePointerUp}
+        onPointerCancel={handleMobileTogglePointerUp}
+        onClick={() => {
+          if (suppressToggleClickRef.current) {
+            suppressToggleClickRef.current = false;
+            return;
+          }
+          setMobileOpen((open) => !open);
+        }}
         aria-label={mobileOpen ? "Close menu" : "Open menu"}
-        title={mobileOpen ? "Close menu" : "Open menu"}
+        title={mobileOpen ? "Close menu" : "Drag to move, or tap to open menu"}
       >
         <ChevronRight
           className={`h-5 w-5 transition-transform duration-300 ${

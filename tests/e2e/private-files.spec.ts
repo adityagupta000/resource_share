@@ -737,7 +737,34 @@ test.describe("authenticated private-file delivery with disposable PostgreSQL", 
       await route.continue();
     });
 
+    await ownerPage.setViewportSize({ width: 390, height: 844 });
     await ownerPage.goto(`${appBaseURL}/lost-and-found/post`);
+    const imageDropZone = ownerPage.locator("label:has(#item-image)");
+    const imageUploadInstructions = ownerPage.locator(
+      "p:has(#item-image-limits)",
+    );
+    await expect(imageDropZone).toBeVisible();
+    await expect(imageUploadInstructions).toBeVisible();
+    const imageUploadLayout = await Promise.all([
+      imageDropZone.evaluate((element) => ({
+        width: element.clientWidth,
+        scrollWidth: element.scrollWidth,
+      })),
+      imageUploadInstructions.evaluate((element) => ({
+        width: element.clientWidth,
+        scrollWidth: element.scrollWidth,
+      })),
+    ]);
+    const viewportWidth = await ownerPage.evaluate(
+      () => document.documentElement.clientWidth,
+    );
+    expect(imageUploadLayout[0].width).toBeLessThanOrEqual(viewportWidth);
+    expect(imageUploadLayout[0].scrollWidth).toBeLessThanOrEqual(
+      imageUploadLayout[0].width,
+    );
+    expect(imageUploadLayout[1].scrollWidth).toBeLessThanOrEqual(
+      imageUploadLayout[1].width,
+    );
     const photoUpload = ownerPage.waitForResponse(
       (response) =>
         response.url().endsWith("/api/upload") &&

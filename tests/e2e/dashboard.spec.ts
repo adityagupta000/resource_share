@@ -203,6 +203,45 @@ test.describe("Dashboard data and navigation", () => {
 
       const openMenu = page.getByRole("button", { name: "Open menu" });
       await expect(openMenu).toBeVisible();
+      await page.evaluate(() => {
+        localStorage.removeItem("campusconnect:sidebar-toggle-position");
+      });
+      await page.reload();
+      const defaultPosition = await openMenu.boundingBox();
+      expect(defaultPosition).not.toBeNull();
+
+      await page.evaluate(() => {
+        document.body.style.minHeight = "1800px";
+        window.scrollTo(0, 500);
+      });
+      await expect
+        .poll(async () => (await openMenu.boundingBox())?.y)
+        .toBeCloseTo(defaultPosition!.y, 0);
+
+      const startX = defaultPosition!.x + defaultPosition!.width / 2;
+      const startY = defaultPosition!.y + defaultPosition!.height / 2;
+      const targetPosition = { x: 120, y: 120 };
+      await page.mouse.move(startX, startY);
+      await page.mouse.down();
+      await page.mouse.move(
+        targetPosition.x + defaultPosition!.width / 2,
+        targetPosition.y + defaultPosition!.height / 2,
+        { steps: 8 },
+      );
+      await page.mouse.up();
+      const movedPosition = await openMenu.boundingBox();
+      expect(movedPosition?.x).toBeCloseTo(targetPosition.x, 0);
+      expect(movedPosition?.y).toBeCloseTo(targetPosition.y, 0);
+
+      await page.evaluate(() => window.scrollTo(0, 900));
+      const afterScrollPosition = await openMenu.boundingBox();
+      expect(afterScrollPosition?.x).toBeCloseTo(movedPosition!.x, 0);
+      expect(afterScrollPosition?.y).toBeCloseTo(movedPosition!.y, 0);
+
+      await page.reload();
+      const restoredPosition = await openMenu.boundingBox();
+      expect(restoredPosition?.x).toBeCloseTo(movedPosition!.x, 0);
+      expect(restoredPosition?.y).toBeCloseTo(movedPosition!.y, 0);
       await openMenu.click();
 
       const mobileSidebar = page.locator('aside[class*="md:hidden"]');
