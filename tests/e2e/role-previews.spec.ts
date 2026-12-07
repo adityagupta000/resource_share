@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { hash } from "argon2";
 import type { Pool } from "pg";
 import {
   appBaseURL,
@@ -138,6 +139,48 @@ test("keeps the sign-in role choices within a narrow phone viewport", async ({
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+});
+
+test("normal sign-in creates a session and opens the protected dashboard", async ({
+  browser,
+}) => {
+  test.skip(!phase08Enabled, "Requires the isolated PostgreSQL browser fixture");
+
+  const pool: Pool = createOwnerPool();
+  const users = await createUsers(pool, ["admin"]);
+  const loginPassword = "Disposable-Signin-Login-123!";
+  await pool.query(
+    "UPDATE auth.users SET encrypted_password = $2 WHERE id = $1",
+    [users[0].id, await hash(loginPassword)],
+  );
+
+  const context = await browser.newContext({ baseURL: appBaseURL });
+  await context.setExtraHTTPHeaders({
+    "x-campusconnect-client-ip": "127.0.0.59",
+  });
+  const page = await context.newPage();
+
+  try {
+    await page.goto("/auth/login");
+    await page.getByLabel("Email").fill(users[0].email);
+    await page.getByLabel("Password").fill(loginPassword);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+
+    await expect
+      .poll(async () =>
+        (await context.cookies()).some(
+          (cookie) =>
+            cookie.name === "campusconnect_session" &&
+            Boolean(cookie.value),
+        ),
+      )
+      .toBe(true);
+    await expect(page).toHaveURL(/\/(dashboard|admin)$/);
+  } finally {
+    await context.close();
+    await deleteUsers(pool, users);
+    await pool.end();
+  }
 });
 
 test("keeps preview choices usable on tablets in light and dark themes", async ({
