@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { FeedbackManagement } from "@/components/admin/feedback-management";
 
 const mockFetchWithCSRF = jest.fn();
@@ -72,6 +73,7 @@ describe("FeedbackManagement", () => {
   });
 
   it("submits a resolution and refreshes the staff view", async () => {
+    const user = userEvent.setup();
     mockFetchWithCSRF.mockResolvedValueOnce(
       {
         ok: true,
@@ -98,14 +100,19 @@ describe("FeedbackManagement", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Mark resolved" }));
+    await user.click(screen.getByRole("button", { name: "Mark resolved" }));
+    await user.type(screen.getByLabelText("Action password"), "staff-action-password");
+    await user.click(screen.getByRole("button", { name: "Mark resolved" }));
 
     await waitFor(() => {
       expect(mockFetchWithCSRF).toHaveBeenCalledWith(
         "/api/admin/feedback/open-id",
         expect.objectContaining({
           method: "PUT",
-          body: JSON.stringify({ status: "resolved" }),
+          body: JSON.stringify({
+            status: "resolved",
+            actionPassword: "staff-action-password",
+          }),
         }),
       );
       expect(mockRefresh).toHaveBeenCalledTimes(1);

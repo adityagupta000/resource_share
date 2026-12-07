@@ -43,7 +43,11 @@ describe("DELETE /api/resources/[id] private file cleanup", () => {
       .mockResolvedValueOnce({
         rows: [{
           file_url: "/api/files/00000000-0000-4000-8000-000000000002",
+          uploaded_by: "user-1",
         }],
+      } as never)
+      .mockResolvedValueOnce({
+        rows: [{ role: "student" }],
       } as never)
       .mockResolvedValueOnce({
         rows: [{ storage_key: "resources/00000000-0000-4000-8000-000000000004.pdf" }],
@@ -71,7 +75,7 @@ describe("DELETE /api/resources/[id] private file cleanup", () => {
       "resources/00000000-0000-4000-8000-000000000004.pdf",
     );
     expect(transaction).toHaveBeenCalledTimes(1);
-    expect(transactionQuery).toHaveBeenCalledTimes(4);
+    expect(transactionQuery).toHaveBeenCalledTimes(5);
     expect(query).toHaveBeenCalledTimes(1);
     expect(JSON.parse(await response.text())).toEqual({ success: true });
   });

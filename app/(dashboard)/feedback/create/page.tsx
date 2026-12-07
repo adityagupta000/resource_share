@@ -1,5 +1,6 @@
 import { FeedbackForm } from "@/components/feedback/feedback-form"
 import { getUser } from "@/lib/auth/server"
+import { getDashboardProfile } from "@/lib/auth/server"
 import { query } from "@/lib/database/client"
 import { redirect } from "next/navigation"
 import { DashboardPageHeader } from "@/components/dashboard/page-header"
@@ -9,11 +10,15 @@ export default async function CreateFeedbackPage() {
   if (!user) {
     redirect("/auth/login")
   }
-  const roleResult = await query<{ role: string }>(
-    "SELECT role FROM profiles WHERE id = $1",
-    [user.id],
-  )
-  if (roleResult.rows[0]?.role === "moderator") {
+  const role = user.isPreview
+    ? (await getDashboardProfile(user.id))?.role
+    : (
+        await query<{ role: string }>(
+          "SELECT role FROM profiles WHERE id = $1",
+          [user.id],
+        )
+      ).rows[0]?.role
+  if (role === "moderator") {
     redirect("/admin")
   }
   return (

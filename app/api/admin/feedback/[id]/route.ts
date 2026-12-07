@@ -14,6 +14,7 @@ import {
   SecuritySeverity,
 } from "@/lib/security/audit-log";
 import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
+import { verifyStaffActionPassword } from "@/lib/security/staff-action-password";
 
 type FeedbackStatus = Feedback["status"];
 type FeedbackResolution = {
@@ -59,6 +60,15 @@ const handlePUT = withCSRFProtection(
       );
       if (!rateLimit.success) {
         return rateLimit.response!;
+      }
+
+      const passwordCheck = await verifyStaffActionPassword(
+        operatorId,
+        parsed.data.actionPassword,
+        ["admin", "moderator"],
+      );
+      if (!passwordCheck.ok) {
+        return passwordCheck.response;
       }
 
       try {

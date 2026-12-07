@@ -10,6 +10,7 @@ import {
 import { validateUUID } from "@/lib/authorization";
 import { adminUserActionSchema } from "@/lib/validation";
 import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
+import { verifyStaffActionPassword } from "@/lib/security/staff-action-password";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -65,14 +66,25 @@ const handlePUT = withCSRFProtection(
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
 
+      const { actionPassword, ...actionData } = parsed.data;
       const action: AdminUserAction =
-        "role" in parsed.data
+        "role" in actionData
           ? {
               action: "change_role",
-              role: parsed.data.role,
-              reason: parsed.data.reason,
+              role: actionData.role,
+              reason: actionData.reason,
             }
-          : parsed.data;
+          : actionData;
+
+      const passwordCheck = await verifyStaffActionPassword(
+        operatorId,
+        actionPassword,
+        ["admin"],
+      );
+      if (!passwordCheck.ok) {
+        return passwordCheck.response;
+      }
+
       const outcome = await executeAdminUserAction(operatorId, id, action);
 
       if (outcome.result_code === "forbidden") {

@@ -184,15 +184,24 @@ describeIfEnabled("server-page access matrix with disposable PostgreSQL", () => 
       "admin",
       "student",
       "admin",
+      "admin",
     ]);
     const adminPasswordHash = await hashPassword(
       "Phase 08 synthetic role-change password",
     );
+    const adminActionPassword =
+      "Phase 08 synthetic staff action password";
+    const adminActionPasswordHash = await hashPassword(adminActionPassword);
     await ownerPool.query(
       `UPDATE auth.users
        SET encrypted_password = $1
        WHERE id = ANY($2::uuid[])`,
-      [adminPasswordHash, [users[3].id, users[4].id, users[5].id]],
+      [adminPasswordHash, [users[3].id, users[4].id, users[5].id, users[6].id]],
+    );
+    await ownerPool.query(
+      `INSERT INTO auth.staff_action_credentials (user_id, password_hash)
+       VALUES ($1, $2), ($3, $2), ($4, $2)`,
+      [users[3].id, adminActionPasswordHash, users[5].id, users[6].id],
     );
     feedbackIds = [randomUUID(), randomUUID()];
     auditId = randomUUID();
@@ -668,11 +677,14 @@ describeIfEnabled("server-page access matrix with disposable PostgreSQL", () => 
   });
 
   it("denies student and moderator role writes and serializes concurrent admin demotions", async () => {
+    const adminActionPassword =
+      "Phase 08 synthetic staff action password";
     const makeRoleRequest = (
       user: Phase08User,
       targetId: string,
       role: Phase08User["role"],
       reason = "Synthetic integration role change",
+      actionPassword?: string,
     ) => {
       const csrfToken = randomUUID();
       const request = new NextRequest(
@@ -684,7 +696,11 @@ describeIfEnabled("server-page access matrix with disposable PostgreSQL", () => 
             Cookie: `${process.env.SESSION_COOKIE_NAME || "campusconnect_session"}=${user.token}; csrf_token=${csrfToken}`,
             "x-csrf-token": csrfToken,
           },
-          body: JSON.stringify({ role, reason }),
+          body: JSON.stringify({
+            role,
+            reason,
+            ...(actionPassword ? { actionPassword } : {}),
+          }),
         },
       );
       return updateUserRole(request, {
@@ -701,13 +717,30 @@ describeIfEnabled("server-page access matrix with disposable PostgreSQL", () => 
     expect(studentDenied.status).toBe(403);
     expect(moderatorDenied.status).toBe(403);
 
+    const missingPassword = await makeRoleRequest(
+      users[3],
+      users[0].id,
+      "moderator",
+      "Synthetic integration promotion without confirmation",
+    );
+    expect(missingPassword.status).toBe(400);
+    const incorrectPassword = await makeRoleRequest(
+      users[3],
+      users[0].id,
+      "moderator",
+      "Synthetic integration promotion with incorrect confirmation",
+      "Incorrect disposable staff action password",
+    );
+    expect(incorrectPassword.status).toBe(403);
+
     const adminUpdate = await makeRoleRequest(
       users[3],
       users[0].id,
       "moderator",
       "Synthetic integration promotion",
+      adminActionPassword,
     );
-    expect(adminUpdate.status).toBe(200);
+    expect((await adminUpdate).status).toBe(200);
     const changedUser = await ownerPool.query(
       "SELECT role FROM public.profiles WHERE id = $1",
       [users[0].id],
@@ -718,6 +751,7 @@ describeIfEnabled("server-page access matrix with disposable PostgreSQL", () => 
       users[0].id,
       "student",
       "Synthetic integration role restoration",
+      adminActionPassword,
     );
     expect(resetUser.status).toBe(200);
 
@@ -728,12 +762,14 @@ describeIfEnabled("server-page access matrix with disposable PostgreSQL", () => 
           users[5].id,
           "moderator",
           "Synthetic concurrent demotion",
+          adminActionPassword,
         ),
         makeRoleRequest(
           users[5],
           users[3].id,
           "moderator",
           "Synthetic concurrent demotion",
+          adminActionPassword,
         ),
       ]);
       expect([first.status, second.status].sort()).toEqual([200, 403]);
@@ -743,10 +779,12 @@ describeIfEnabled("server-page access matrix with disposable PostgreSQL", () => 
          FROM public.profiles p
          JOIN auth.users u ON u.id = p.id
          LEFT JOIN auth.account_access a ON a.user_id = p.id
-         WHERE p.role = 'admin'
+         WHERE p.id = ANY($1::uuid[])
+           AND p.role = 'admin'
            AND u.email_confirmed_at IS NOT NULL
            AND u.encrypted_password LIKE '$argon2id$%'
            AND a.suspended_at IS NULL`,
+        [[users[3].id, users[5].id]],
       );
       expect(remainingAdmins.rows[0].count).toBe(1);
     } finally {
@@ -762,10 +800,16 @@ describeIfEnabled("server-page access matrix with disposable PostgreSQL", () => 
   });
 
   it("suspends accounts atomically, blocks sign-in, and restores access without reviving old sessions", async () => {
+    const adminActionPassword =
+      "Phase 08 synthetic staff action password";
     const makeActionRequest = (
       user: Phase08User,
       targetId: string,
-      body: { action: "suspend" | "restore"; reason: string },
+      body: {
+        action: "suspend" | "restore";
+        reason: string;
+        actionPassword?: string;
+      },
     ) => {
       const csrfToken = randomUUID();
       const request = new NextRequest(
@@ -785,7 +829,7 @@ describeIfEnabled("server-page access matrix with disposable PostgreSQL", () => 
       });
     };
 
-    const actor = users[3];
+    const actor = users[6];
     const target = users[4];
     const suspendedSignIn = () =>
       signIn(target.email, "Phase 08 synthetic role-change password");
@@ -802,12 +846,28 @@ describeIfEnabled("server-page access matrix with disposable PostgreSQL", () => 
         reason: "Synthetic forbidden moderator suspension",
       }),
     ).resolves.toMatchObject({ status: 403 });
-    await expect(
-      makeActionRequest(actor, actor.id, {
-        action: "suspend",
-        reason: "Synthetic forbidden self-suspension",
-      }),
-    ).resolves.toMatchObject({ status: 409 });
+    const missingPassword = await makeActionRequest(actor, actor.id, {
+      action: "suspend",
+      reason: "Synthetic self-suspension without confirmation",
+    });
+    expect(missingPassword.status).toBe(400);
+    const incorrectPassword = await makeActionRequest(actor, actor.id, {
+      action: "suspend",
+      reason: "Synthetic self-suspension with incorrect confirmation",
+      actionPassword: "Incorrect disposable staff action password",
+    });
+    expect(incorrectPassword.status).toBe(403);
+    const selfSuspension = await makeActionRequest(actor, actor.id, {
+      action: "suspend",
+      reason: "Synthetic forbidden self-suspension",
+      actionPassword: adminActionPassword,
+    });
+    expect(selfSuspension.status).toBe(409);
+    const selfAccess = await ownerPool.query(
+      "SELECT suspended_at IS NOT NULL AS suspended FROM auth.account_access WHERE user_id = $1",
+      [actor.id],
+    );
+    expect(selfAccess.rows[0]?.suspended ?? false).toBe(false);
 
     const before = await ownerPool.query(
       "SELECT count(*)::int AS count FROM auth.sessions WHERE user_id = $1",
@@ -820,6 +880,7 @@ describeIfEnabled("server-page access matrix with disposable PostgreSQL", () => 
       makeActionRequest(actor, target.id, {
         action: "suspend",
         reason: suspensionReason,
+        actionPassword: adminActionPassword,
       }),
     ).resolves.toMatchObject({ status: 200 });
 
@@ -866,6 +927,7 @@ describeIfEnabled("server-page access matrix with disposable PostgreSQL", () => 
       makeActionRequest(actor, target.id, {
         action: "restore",
         reason: "Synthetic integration restoration",
+        actionPassword: adminActionPassword,
       }),
     ).resolves.toMatchObject({ status: 200 });
 

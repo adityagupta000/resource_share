@@ -11,11 +11,13 @@ import { LostAndFoundFilters } from "@/components/lost-and-found/lost-and-found-
 import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 import { escapeLikePattern } from "@/lib/sanitize";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
+import { previewLostItems } from "@/lib/preview/fixtures";
 
 export const dynamic = "force-dynamic";
 
 async function LostAndFoundContent({
   userId,
+  isPreview,
   searchTerm,
   status,
   category,
@@ -23,6 +25,7 @@ async function LostAndFoundContent({
   pageSize: requestedPageSizeValue,
 }: {
   userId: string;
+  isPreview: boolean;
   searchTerm?: string;
   status?: string;
   category?: string;
@@ -30,6 +33,41 @@ async function LostAndFoundContent({
   pageSize?: string;
 }) {
   try {
+    let totalCount: number;
+    let currentPage: number;
+    let pageSize: number;
+    let totalPages: number;
+    let items: typeof previewLostItems;
+    if (isPreview) {
+      const filtered = previewLostItems
+        .filter((item) => !status || status === "all" || item.status === status)
+        .filter((item) => !category || category === "all" || item.category === category)
+        .filter((item) => {
+          const search = searchTerm?.toLocaleLowerCase();
+          return (
+            !search ||
+            item.title.toLocaleLowerCase().includes(search) ||
+            item.description.toLocaleLowerCase().includes(search)
+          );
+        });
+      totalCount = filtered.length;
+      const requestedPage = Number(requestedPageValue);
+      currentPage =
+        Number.isSafeInteger(requestedPage) && requestedPage > 0
+          ? requestedPage
+          : 1;
+      const requestedPageSize = Number(requestedPageSizeValue);
+      pageSize =
+        Number.isSafeInteger(requestedPageSize) && requestedPageSize > 0
+          ? Math.min(requestedPageSize, 50)
+          : 12;
+      totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+      currentPage = Math.min(currentPage, totalPages);
+      items = filtered.slice(
+        (currentPage - 1) * pageSize,
+        currentPage * pageSize,
+      );
+    } else {
     const filters = ["(li.expires_at IS NULL OR li.expires_at > NOW())"];
     const filterParams: unknown[] = [];
 
@@ -55,19 +93,19 @@ async function LostAndFoundContent({
       `SELECT COUNT(*) AS count FROM lost_items li ${whereClause}`,
       filterParams,
     );
-    const totalCount = Number(countResult.rows[0]?.count || 0);
+    totalCount = Number(countResult.rows[0]?.count || 0);
     const requestedPage = Number(requestedPageValue);
     const page =
       Number.isSafeInteger(requestedPage) && requestedPage > 0
         ? requestedPage
         : 1;
     const requestedPageSize = Number(requestedPageSizeValue);
-    const pageSize =
+    pageSize =
       Number.isSafeInteger(requestedPageSize) && requestedPageSize > 0
         ? Math.min(requestedPageSize, 50)
         : 12;
-    const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-    const currentPage = Math.min(page, totalPages);
+    totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+    currentPage = Math.min(page, totalPages);
     const queryParams = [
       ...filterParams,
       userId,
@@ -96,7 +134,8 @@ async function LostAndFoundContent({
       LIMIT $${filterParams.length + 2} OFFSET $${filterParams.length + 3}`,
       queryParams,
     );
-    const items = result.rows;
+    items = result.rows;
+    }
 
     if (items.length === 0) {
       return (
@@ -304,6 +343,7 @@ export default async function LostAndFoundPage({
       >
         <LostAndFoundContent
           userId={user.id}
+          isPreview={user.isPreview === true}
           searchTerm={params.search}
           status={params.status}
           category={params.category}

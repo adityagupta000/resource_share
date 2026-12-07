@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { query } from "@/lib/database/client";
 import { ResourcePreview } from "@/components/resources/resource-preview";
+import { getUser } from "@/lib/auth/server";
+import { previewResources } from "@/lib/preview/fixtures";
 
 export default async function ResourcePreviewPage({
   params,
@@ -8,9 +10,13 @@ export default async function ResourcePreviewPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const { user } = await getUser();
+  if (!user) notFound();
 
-  // Fetch resource with uploader profile
-  const resourceResult = await query(
+  const resource = user.isPreview
+    ? previewResources.find((item) => item.id === id)
+    : (
+        await query(
     `SELECT
       r.*,
       p.id as profile_id,
@@ -21,21 +27,23 @@ export default async function ResourcePreviewPage({
     FROM resources r
     LEFT JOIN profiles p ON r.uploaded_by = p.id
     WHERE r.id = $1`,
-    [id]
-  );
-
-  const resource = resourceResult.rows[0];
+    [id],
+        )
+      ).rows[0];
 
   if (!resource) {
     notFound();
   }
 
-  const previewUrl = `/api/resources/${resource.id}/preview`;
+  const previewUrl = user.isPreview
+    ? resource.file_url
+    : `/api/resources/${resource.id}/preview`;
 
   return (
     <ResourcePreview
       resource={resource}
       previewUrl={previewUrl}
+      isPreview={user.isPreview === true}
     />
   );
 }

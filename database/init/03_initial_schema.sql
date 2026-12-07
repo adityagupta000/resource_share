@@ -27,6 +27,27 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
+CREATE OR REPLACE FUNCTION auth.revoke_staff_action_credential_on_role_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, auth, pg_temp
+AS $function$
+BEGIN
+  IF NEW.role IS DISTINCT FROM OLD.role THEN
+    DELETE FROM auth.staff_action_credentials WHERE user_id = NEW.id;
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS revoke_staff_action_credential_on_role_change
+  ON public.profiles;
+CREATE TRIGGER revoke_staff_action_credential_on_role_change
+  AFTER UPDATE OF role ON public.profiles
+  FOR EACH ROW
+  EXECUTE FUNCTION auth.revoke_staff_action_credential_on_role_change();
+
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
 -- RLS Policies

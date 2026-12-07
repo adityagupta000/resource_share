@@ -81,6 +81,12 @@ REVOKE CREATE ON SCHEMA public, auth FROM PUBLIC;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public, auth TO campusconnect_app;
 GRANT SELECT ON ALL TABLES IN SCHEMA public, auth TO campusconnect_backup;
+REVOKE ALL ON TABLE auth.staff_action_credentials
+  FROM PUBLIC, campusconnect_app, campusconnect_cron, campusconnect_backup,
+       campusconnect_admin_actions, campusconnect_app_login,
+       campusconnect_cron_login, campusconnect_backup_login,
+       campusconnect_admin_actions_login;
+GRANT SELECT ON TABLE auth.staff_action_credentials TO campusconnect_app;
 GRANT SELECT ON public.resources, public.lost_items TO campusconnect_cron;
 GRANT SELECT, UPDATE, DELETE ON public.file_assets TO campusconnect_cron;
 

@@ -150,6 +150,38 @@ export async function getAuthorizedMaintenanceHistory(): Promise<MaintenanceHist
     redirect("/dashboard");
   }
 
+  if (user.isPreview) {
+    const makeRun = (
+      id: number,
+      runNumber: number,
+      status: string,
+      conclusion: string | null,
+      createdAt: string,
+    ): MaintenanceWorkflowRun => ({
+      id,
+      run_number: runNumber,
+      event: "schedule",
+      status,
+      conclusion,
+      html_url: `https://github.com/example/campusconnect-preview/actions/runs/${id}`,
+      created_at: createdAt,
+      run_started_at: createdAt,
+      head_branch: "main",
+    });
+    const backupRuns = [
+      makeRun(6000000001, 21, "completed", "success", "2026-01-16T10:00:00Z"),
+      makeRun(6000000002, 20, "completed", "success", "2026-01-15T10:00:00Z"),
+    ];
+    const cleanupRuns = [
+      makeRun(6000000011, 42, "completed", "success", "2026-01-16T11:00:00Z"),
+      makeRun(6000000012, 41, "completed", "skipped", "2026-01-15T11:00:00Z"),
+    ];
+    return {
+      backup: { available: true, runs: backupRuns },
+      cleanup: { available: true, runs: cleanupRuns },
+    };
+  }
+
   const [backup, cleanup] = await Promise.all([
     fetchWorkflowHistory(WORKFLOW_FILES.backup),
     fetchWorkflowHistory(WORKFLOW_FILES.cleanup),

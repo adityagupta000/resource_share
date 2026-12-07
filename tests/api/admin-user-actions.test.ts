@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 const mockRateLimit = jest.fn();
 const mockQuery = jest.fn();
 const mockExecuteAction = jest.fn();
+const mockVerifyStaffActionPassword = jest.fn();
 const actorId = "00000000-0000-4000-8000-000000000011";
 const targetId = "00000000-0000-4000-8000-000000000012";
 let actorRole: "admin" | "moderator" | "student" = "admin";
@@ -19,6 +20,10 @@ jest.mock("@/lib/database/client", () => ({
   query: (...args: unknown[]) => mockQuery(...args),
   executeAdminUserAction: (...args: unknown[]) =>
     mockExecuteAction(...args),
+}));
+jest.mock("@/lib/security/staff-action-password", () => ({
+  verifyStaffActionPassword: (...args: unknown[]) =>
+    mockVerifyStaffActionPassword(...args),
 }));
 
 import { PUT } from "@/app/api/admin/users/[id]/route";
@@ -45,6 +50,7 @@ describe("PUT /api/admin/users/[id]", () => {
     mockQuery.mockImplementation(async () => ({
       rows: [{ role: actorRole, is_suspended: false }],
     }));
+    mockVerifyStaffActionPassword.mockResolvedValue({ ok: true });
     mockExecuteAction.mockResolvedValue({
       result_code: "updated",
       account_role: "moderator",
@@ -56,6 +62,7 @@ describe("PUT /api/admin/users/[id]", () => {
     const response = await put({
       role: "moderator",
       reason: "Assigning moderation duties",
+      actionPassword: "separate-action-password",
     });
 
     expect(response.status).toBe(200);
@@ -68,6 +75,11 @@ describe("PUT /api/admin/users/[id]", () => {
       role: "moderator",
       reason: "Assigning moderation duties",
     });
+    expect(mockVerifyStaffActionPassword).toHaveBeenCalledWith(
+      actorId,
+      "separate-action-password",
+      ["admin"],
+    );
   });
 
   it.each(["student", "moderator"] as const)(
@@ -77,10 +89,12 @@ describe("PUT /api/admin/users/[id]", () => {
       const response = await put({
         role: "admin",
         reason: "Attempted privilege escalation",
+        actionPassword: "separate-action-password",
       });
 
       expect(response.status).toBe(403);
       expect(mockExecuteAction).not.toHaveBeenCalled();
+      expect(mockVerifyStaffActionPassword).not.toHaveBeenCalled();
     },
   );
 
@@ -93,6 +107,7 @@ describe("PUT /api/admin/users/[id]", () => {
         role: "admin",
         reason: "Grant admin",
         actorId: "00000000-0000-4000-8000-000000000099",
+        actionPassword: "separate-action-password",
       },
     ]) {
       expect((await put(body)).status).toBe(400);
@@ -119,6 +134,7 @@ describe("PUT /api/admin/users/[id]", () => {
         await put({
           action: "suspend",
           reason: "Temporary access review",
+          actionPassword: "separate-action-password",
         })
       ).status,
     ).toBe(200);
@@ -127,6 +143,7 @@ describe("PUT /api/admin/users/[id]", () => {
         await put({
           action: "restore",
           reason: "Review completed",
+          actionPassword: "separate-action-password",
         })
       ).status,
     ).toBe(200);
@@ -149,6 +166,7 @@ describe("PUT /api/admin/users/[id]", () => {
     const response = await put({
       action: "suspend",
       reason: "Temporary review",
+      actionPassword: "separate-action-password",
     });
 
     expect(response.status).toBe(429);
@@ -171,13 +189,40 @@ describe("PUT /api/admin/users/[id]", () => {
 
     expect(
       (
-        await put({ role: "moderator", reason: "Reassigning duties" })
+        await put({
+          role: "moderator",
+          reason: "Reassigning duties",
+          actionPassword: "separate-action-password",
+        })
       ).status,
     ).toBe(409);
     expect(
       (
-        await put({ action: "suspend", reason: "Review" })
+        await put({
+          action: "suspend",
+          reason: "Review",
+          actionPassword: "separate-action-password",
+        })
       ).status,
     ).toBe(409);
+  });
+
+  it("does not execute an action when the action password is rejected", async () => {
+    mockVerifyStaffActionPassword.mockResolvedValueOnce({
+      ok: false,
+      response: NextResponse.json(
+        { error: "The action password is incorrect." },
+        { status: 403 },
+      ),
+    });
+
+    const response = await put({
+      action: "suspend",
+      reason: "Temporary review",
+      actionPassword: "incorrect-password",
+    });
+
+    expect(response.status).toBe(403);
+    expect(mockExecuteAction).not.toHaveBeenCalled();
   });
 });
