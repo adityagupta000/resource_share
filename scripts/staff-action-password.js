@@ -3,6 +3,7 @@
 const argon2 = require("argon2");
 const { Pool } = require("pg");
 const readline = require("node:readline");
+const readlinePromises = require("node:readline/promises");
 const { getDirectDatabaseConfig } = require("./database-connection");
 
 function readMasked(prompt) {
@@ -54,12 +55,14 @@ function readMasked(prompt) {
 }
 
 async function askEmail() {
-  const prompt = readline.createInterface({
+  const prompt = readlinePromises.createInterface({
     input: process.stdin,
     output: process.stdout,
   });
   try {
-    return (await prompt.question("Staff account email: ")).trim().toLowerCase();
+    return (await prompt.question("Staff account email: "))
+      .trim()
+      .toLowerCase();
   } finally {
     prompt.close();
   }
@@ -115,13 +118,14 @@ async function main() {
       !["admin", "moderator"].includes(staff.role) ||
       staff.is_suspended
     ) {
-      throw new Error("The account is not an active administrator or moderator.");
+      throw new Error(
+        "The account is not an active administrator or moderator.",
+      );
     }
 
-    await client.query(
-      "SELECT pg_advisory_xact_lock(hashtext($1))",
-      [`campusconnect:staff-action-password:${staff.id}`],
-    );
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+      `campusconnect:staff-action-password:${staff.id}`,
+    ]);
 
     if (operation === "enroll" && staff.password_hash) {
       throw new Error("The account already has an action password.");
@@ -141,13 +145,18 @@ async function main() {
     if (newPassword !== confirmation) {
       throw new Error("The action-password entries do not match.");
     }
-    if (newPassword.length < 12 || Buffer.byteLength(newPassword, "utf8") > 1024) {
+    if (
+      newPassword.length < 12 ||
+      Buffer.byteLength(newPassword, "utf8") > 1024
+    ) {
       throw new Error(
         "Action passwords must contain at least 12 characters and at most 1024 UTF-8 bytes.",
       );
     }
     if (await verifyHash(newPassword, staff.encrypted_password)) {
-      throw new Error("The action password must differ from the login password.");
+      throw new Error(
+        "The action password must differ from the login password.",
+      );
     }
 
     const passwordHash = await argon2.hash(newPassword, {
@@ -165,7 +174,9 @@ async function main() {
       [staff.id, passwordHash],
     );
     await client.query("COMMIT");
-    console.log(`Action-password ${operation} completed for active staff account.`);
+    console.log(
+      `Action-password ${operation} completed for active staff account.`,
+    );
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     throw error;
@@ -178,7 +189,9 @@ async function main() {
 if (require.main === module) {
   main().catch((error) => {
     const message =
-      error instanceof Error ? error.message : "Action-password operation failed.";
+      error instanceof Error
+        ? error.message
+        : "Action-password operation failed.";
     console.error(message);
     process.exitCode = 1;
   });
