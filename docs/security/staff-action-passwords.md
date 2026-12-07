@@ -36,16 +36,19 @@ actions.
    revocation triggers; no existing accounts are changed.
 3. Verify the migration and confirm `campusconnect_app` has only `SELECT` on
    `auth.staff_action_credentials`; backup and cron roles have no access.
-4. Deploy the application release. Real admins and moderators can continue
-   browsing; privileged mutations fail closed until an action password is
-   enrolled.
-5. From a trusted operator workstation, run the masked `enroll` command for
-   each active staff member using the direct owner connection from
-   `.env.neon.local`. Enroll your real admin before enabling staff changes.
-6. Verify one permitted admin operation and one permitted moderator operation
+4. From a trusted operator workstation on the release revision, run the masked
+   `enroll` command for each active staff member using the direct owner
+   connection from `.env.neon.local`. Enroll your real admin before deploying
+   the application release.
+5. Verify the expected credential rows exist without selecting or displaying
+   their hashes. Confirm the application database role still has only `SELECT`
+   access to the credential table.
+6. Deploy the application release to Render. Existing staff can browse, and
+   enrolled staff can perform only the changes their role permits.
+7. Verify one permitted admin operation and one permitted moderator operation
    with disposable targets, then verify wrong and missing passwords make no
    changes.
-7. Keep the owner environment file out of source control and clear it from the
+8. Keep the owner environment file out of source control and clear it from the
    operator workstation according to the existing secret-handling policy.
 
 No production migration, enrollment, or deployment is performed by this
