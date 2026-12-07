@@ -89,6 +89,14 @@ The backup login has read-only access to this table; it cannot change
 suspensions or invoke administrator actions. Restoring the SQL archive
 therefore preserves suspension state.
 
+The SQL archive deliberately excludes `auth.staff_action_credentials`; the
+restricted backup login cannot lock or read that table. Restore bootstrapping
+recreates it empty and verifies that the migration tracker and table agree.
+Before staff can make privileged changes after a restore, an operator must
+reenroll each active administrator and moderator using the masked
+`scripts/staff-action-password.js enroll` command documented in
+[staff action-password operations](security/staff-action-passwords.md).
+
 Uploads completed after the snapshot are excluded together with their later
 database rows. If cleanup or a user deletion removes an object after the
 snapshot but before it is read, the backup fails and publishes no complete

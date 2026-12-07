@@ -28,6 +28,11 @@ The script does not print passwords or hashes. Suspending staff or changing thei
 restoration does not recreate it; enroll again before performing privileged
 actions.
 
+After restoring a database, the credential hashes are absent by design and
+restore bootstrap recreates the table empty. Each active administrator and
+moderator must be enrolled again with the masked `enroll` command before
+performing privileged actions; missing credentials fail closed.
+
 ## Neon and Render rollout order
 
 1. Back up the database using the established operator procedure.

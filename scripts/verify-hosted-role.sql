@@ -134,6 +134,7 @@ BEGIN
        OR has_table_privilege(current_user, 'public.profiles', 'UPDATE')
        OR has_table_privilege(current_user, 'auth.users', 'INSERT')
        OR NOT has_table_privilege(current_user, 'auth.account_access', 'SELECT')
+       OR has_table_privilege(current_user, 'auth.staff_action_credentials', 'SELECT')
        OR has_table_privilege(current_user, 'auth.account_access', 'INSERT')
        OR has_table_privilege(current_user, 'auth.account_access', 'UPDATE')
        OR has_table_privilege(current_user, 'auth.account_access', 'DELETE')
