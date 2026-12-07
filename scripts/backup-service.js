@@ -266,6 +266,7 @@ function getPgDumpArgs(snapshotId) {
     "--no-owner",
     "--no-acl",
     "--enable-row-security",
+    "--exclude-table=auth.staff_action_credentials",
     ...(snapshotId ? [`--snapshot=${snapshotId}`] : []),
   ];
 }

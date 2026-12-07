@@ -138,6 +138,28 @@ export PGPASSWORD="$db_password"
   db psql -v ON_ERROR_STOP=1 -U "$db_owner" -d "$db_name" \
   < "$repo_root/database/init/09_runtime_roles.sql"
 
+"${compose[@]}" exec -T db psql -v ON_ERROR_STOP=1 -U "$db_owner" -d "$db_name" <<'SQL'
+DO $restore_check$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM public.campusconnect_schema_migrations
+    WHERE migration_name = '20261204_staff_action_passwords.sql'
+  ) AND to_regclass('auth.staff_action_credentials') IS NULL THEN
+    RAISE EXCEPTION 'The staff action-password migration is recorded but its table is missing.';
+  END IF;
+
+  IF to_regclass('auth.staff_action_credentials') IS NULL THEN
+    RAISE EXCEPTION 'The staff action-password table was not recreated during restore.';
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM auth.staff_action_credentials) THEN
+    RAISE EXCEPTION 'The restored staff action-password table must be empty.';
+  END IF;
+END
+$restore_check$;
+SQL
+
 upload_volume="${project}_private_uploads"
 docker volume create \
   --label "com.docker.compose.project=$project" \

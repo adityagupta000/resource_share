@@ -204,6 +204,7 @@ SQL
       pg_dump --dbname="$database_url" \
         --username="${DB_BACKUP_USER:-campusconnect_backup_login}" \
         --no-owner --no-acl --enable-row-security --schema-only \
+        --exclude-table=auth.staff_action_credentials \
         --file="$backup_probe"; then
       rm -f "$backup_probe"
       echo "Direct read-only backup probe failed." >&2

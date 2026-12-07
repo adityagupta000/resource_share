@@ -66,6 +66,16 @@ ALTER ROLE campusconnect_cron_login WITH LOGIN INHERIT NOCREATEDB NOCREATEROLE N
 ALTER ROLE campusconnect_backup_login WITH LOGIN INHERIT NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'DB_BACKUP_PASSWORD';
 ALTER ROLE campusconnect_admin_actions_login WITH LOGIN INHERIT NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'DB_ADMIN_ACTIONS_PASSWORD';
 
+CREATE TABLE IF NOT EXISTS auth.staff_action_credentials (
+  user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  password_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+COMMENT ON TABLE auth.staff_action_credentials IS
+  'Restricted Argon2id action-password hashes for active staff accounts';
+
 GRANT campusconnect_app TO campusconnect_app_login;
 GRANT campusconnect_cron TO campusconnect_cron_login;
 GRANT campusconnect_backup TO campusconnect_backup_login;

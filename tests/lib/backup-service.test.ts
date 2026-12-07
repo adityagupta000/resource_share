@@ -236,7 +236,10 @@ describe("paired private-file backups", () => {
     );
     expect(childProcess.spawn).toHaveBeenCalledWith(
       "pg_dump",
-      expect.arrayContaining(["--snapshot=00000001-00000001-1"]),
+      expect.arrayContaining([
+        "--snapshot=00000001-00000001-1",
+        "--exclude-table=auth.staff_action_credentials",
+      ]),
       expect.any(Object),
     );
   });
