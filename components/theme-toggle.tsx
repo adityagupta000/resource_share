@@ -25,6 +25,9 @@ export function ThemeToggle() {
     const nextTheme = resolvedTheme === "dark" ? "light" : "dark";
     const root = document.documentElement;
     const button = toggleRef.current;
+    const shouldSkipReveal =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(pointer: coarse), (max-width: 768px)").matches;
 
     if (root.hasAttribute("data-theme-reveal") || transitionInProgress.current) {
       return;
@@ -33,7 +36,8 @@ export function ThemeToggle() {
     if (
       !button ||
       typeof document.startViewTransition !== "function" ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      shouldSkipReveal
     ) {
       setTheme(nextTheme);
       return;

@@ -202,8 +202,8 @@ export default function PostItemPage() {
                     </button>
                   </div>
                 ) : (
-                  <label className={`flex flex-col items-center justify-center w-full h-64 border-2 border-dashed ${imageError ? "border-destructive" : "border-sidebar-border"} rounded-lg cursor-pointer hover:bg-sidebar-accent/50 transition bg-muted/30`}>
-                    <div className="flex flex-col items-center justify-center pt-5 pb-6">
+                  <label className={`flex h-64 w-full min-w-0 flex-col items-center justify-center rounded-lg border-2 border-dashed px-4 py-6 text-center cursor-pointer hover:bg-sidebar-accent/50 transition bg-muted/30 ${imageError ? "border-destructive" : "border-sidebar-border"}`}>
+                    <div className="flex min-w-0 max-w-full flex-col items-center justify-center">
                       {uploading ? (
                         <>
                           <Loader2 className="h-8 w-8 animate-spin text-sidebar-primary mb-2" />
@@ -214,11 +214,15 @@ export default function PostItemPage() {
                       ) : (
                         <>
                           <Upload className="h-8 w-8 text-sidebar-primary mb-2" />
-                          <p className="text-sm font-medium">
+                          <p className="max-w-full break-words text-sm font-medium">
                             Click to upload or drag and drop
                           </p>
-                          <p className="text-xs text-sidebar-foreground/60 mt-1">
-                            <span id="item-image-limits">PNG, JPG, JPEG, GIF, or WebP up to {IMAGE_MAX_BYTES / (1024 * 1024)} MiB. If you refresh, reselect the image.</span>
+                          <p className="mt-1 max-w-full break-words text-xs leading-relaxed text-sidebar-foreground/60">
+                            <span id="item-image-limits">
+                              PNG, JPG, JPEG, GIF, or WebP up to{" "}
+                              {IMAGE_MAX_BYTES / (1024 * 1024)} MiB. If you
+                              refresh, reselect the image.
+                            </span>
                           </p>
                         </>
                       )}
