@@ -230,8 +230,13 @@ again.
 All write operations require auth + CSRF token.
 
 Browsing resources is provided by the authenticated server-rendered
-`GET /resources` page, not an API endpoint. Its query parameters include
-`category`, `semester`, `branch`, `search`, `uploaded`, `page`, and `pageSize`.
+`GET /resources` page, not an API endpoint. It supports exact `category` and
+`branch` filters, `semester` values 1–8, and a case-insensitive literal
+substring `search` across title, description, and subject. Results are ordered
+by `created_at DESC, id ASC`; there is no resource-sort parameter. `page`
+defaults to 1, `pageSize` defaults to 12 and is capped at 50, and out-of-range
+pages clamp to the final page. `uploaded=true` only displays the post-upload
+success banner; it does not filter results.
 
 ---
 
@@ -265,21 +270,28 @@ Get a single resource by ID.
 
 ### POST /api/resources/[id]/view
 
-Record one successfully loaded, authenticated resource-detail visit. This
-includes visits by the uploader and page refreshes; metadata/prefetch requests,
-failed detail reads, and document previews do not increment the count.
+Record a successfully loaded, authenticated resource-detail visit. A given
+resource increments at most once per signed-in session, including across
+refreshes, retries, and concurrent tabs; a different session may increment it
+again. This includes visits by the uploader. Metadata/prefetch requests, failed
+detail reads, and document previews do not increment the count.
 
 ---
 
 ### PATCH /api/resources/[id]
 
-Update resource (owner or admin only).
+Update an owner's resource metadata or perform a staff-authorized update.
+Administrators and moderators can change verification; the owner cannot change
+the verification flag. Staff-authorized mutations require the separate action
+password.
 
 ---
 
 ### DELETE /api/resources/[id]
 
-Delete resource and its storage file (owner or admin only).
+Delete a resource and its storage file as its owner or as an administrator or
+moderator. Staff deletion of another user's resource requires the separate
+action password.
 
 ---
 
@@ -302,6 +314,20 @@ Increment download count and return the file URL.
 ### GET /api/resources/[id]/preview
 
 Get a presigned URL for PDF preview.
+
+---
+
+## Admin Maintenance Timeline
+
+### GET /api/admin/maintenance-timeline?from=YYYY-MM-DD&to=YYYY-MM-DD
+
+Admin-only, private/no-store date-range data for the Maintenance History chart.
+Both dates are required valid calendar dates, and `from` must not be after
+`to`. Live requests paginate workflow runs for that range with a 10-page cap;
+the response reports availability/completeness so uncovered or partially
+loaded buckets remain unknown. Preview accounts receive fictional, date-relative
+data locally without a GitHub request. The Admin page's summary cards and
+run-history tables continue to use the latest 10 runs per workflow.
 
 ---
 

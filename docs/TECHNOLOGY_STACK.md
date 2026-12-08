@@ -152,7 +152,7 @@ The supported Node.js runtime is 22.13 or newer, matching the locked
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Browser               | React, Next.js 16, TypeScript, Tailwind CSS v4, shadcn/ui, Zod and Lucide                                                                                              |
 | Node.js 22.13+ server | API routes and server components. Proxy JWT precheck, security headers and CSRF cookies. Route-specific session, role, CSRF and quota checks. Argon2id and HS256 JWTs. |
-| PostgreSQL 17         | Auth and public schemas, row-level policies, indexes and full-text search                                                                                              |
+| PostgreSQL 17         | Auth and public schemas, row-level policies, B-tree/GIN indexes; resource listing uses escaped substring search rather than full-text token search                     |
 | Private storage       | Authenticated file routes over local filesystem or S3-compatible storage                                                                                               |
 
 ---

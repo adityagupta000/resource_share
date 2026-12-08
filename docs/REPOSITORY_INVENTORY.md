@@ -14,6 +14,13 @@ file counts and lists; they include `app/api/health/ready/route.ts` and
 additional E2E specs that the disposable runner can execute. The entry-point
 and tooling notes were checked against the current working-tree files.
 
+The capture date and source SHA were not recorded. Treat all counts, branch
+references, and wording such as “current” in this inventory as historical, not
+as a description of the review base
+`381ee0ea20391b1f442e1a8e08072c0b5437a604`. In particular, the obsolete
+one-command verification runner listed later in this snapshot has since been
+removed because its referenced SQL files were absent.
+
 No saved unused-code report or `knip`/`depcheck` script was found. Static
 unused-counts should therefore be treated as leads, not proof.
 
@@ -157,7 +164,7 @@ the Supabase SDK.
 
 ## Scripts and operations
 
-### Tracked `scripts/` files
+### Tracked `scripts/` files in the captured inventory
 
 - `scripts/backup-service.js`
 - `scripts/check-backup-freshness.js`
@@ -180,7 +187,7 @@ the Supabase SDK.
 - `scripts/private-object-storage.js`
 - `scripts/restore-backup.sh`
 - `scripts/run-e2e-disposable.ps1`
-- `scripts/run-verification.ps1`
+- Legacy one-command verification runner (present in the captured inventory; removed in this review)
 - `scripts/seed-admin.js`
 - `scripts/verify-backup-objects.js`
 - `scripts/verify-hosted-role.sql`

@@ -4,6 +4,14 @@
 
 [Hosted cleanup and disaster recovery](DISASTER_RECOVERY.md)
 
+**Historical checkpoint:** the entries below record decisions and observations
+from December 1–3, 2026. References to `current main`, unmerged branches, hosted
+variables, and pending actions describe that checkpoint, not the current
+repository or live service. The review base `381ee0ea20391b1f442e1a8e08072c0b5437a604`
+has different cleanup gates; current hosted variables and runs were not queried.
+See the current source configuration in
+[disaster recovery](DISASTER_RECOVERY.md#current-repository-workflow-configuration).
+
 ## Cleanup policy and authorization matrix — 2026-12-03
 
 ### Approval chronology and trigger boundaries

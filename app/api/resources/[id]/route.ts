@@ -179,7 +179,10 @@ const handlePATCH = withCSRFProtection(
         }
         if (updateOutcome.kind === "verification_forbidden") {
           return NextResponse.json(
-            { error: "Only administrators can change resource verification" },
+            {
+              error:
+                "Only administrators and moderators can change resource verification",
+            },
             { status: 403 },
           );
         }

@@ -7,6 +7,24 @@
 
 Dates, settings, and approvals below belong to the recorded run or checkpoint. Confirm the deployed workflow and its gates to determine the current schedule.
 
+## Current repository workflow configuration
+
+The following describes the workflow files at review base
+`381ee0ea20391b1f442e1a8e08072c0b5437a604`; it is source configuration, not a
+claim about live GitHub variables, Worker deployment, or production runs.
+
+| Workflow                | Configured triggers                                                        | Source-level enablement gates                                                                                                                                                                                                                                                                               |
+| ----------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hosted encrypted backup | `workflow_dispatch` only; no native cron and no external-scheduler mapping | Verifies the default branch and storage target, then requires its configured secrets and variables. There is no `ENABLE_HOSTED_SCHEDULES` job condition.                                                                                                                                                    |
+| Hosted cleanup          | `workflow_dispatch` and `47 3 * * *` UTC                                   | Scheduled runs require `ENABLE_HOSTED_SCHEDULES=true`, `ENABLE_HOSTED_CLEANUP=true`, and `HOSTED_SCHEDULER_MODE` other than `external`. Direct manual runs require `ENABLE_HOSTED_CLEANUP=true` and `confirm_full_scope=true`. External dispatches require both gates and `HOSTED_SCHEDULER_MODE=external`. |
+| Hosted backup freshness | `workflow_dispatch` and `*/15 * * * *` UTC                                 | Scheduled runs require `ENABLE_HOSTED_SCHEDULES=true` and scheduler mode other than `external`. Direct manual runs do not require that schedule gate; external dispatches require the gate and external mode. This workflow reads Drive inventory and does not write database, storage, or Drive data.      |
+
+The tracked Cloudflare Worker defaults to `SCHEDULER_MODE=probe` with an
+offset probe cron, not a production dispatch mode. Repository files establish
+the triggers and conditions above, but do not reveal current GitHub variable
+values, deployed Worker settings, or whether any hosted job ran. Verify those
+separately before rollout or operational action.
+
 ## Backup and recovery path
 
 ```mermaid
@@ -28,22 +46,25 @@ flowchart TD
 
 ## Status and cost estimate
 
-The Phase 5 historical workflow was manual-only. Work package C scheduling
-merged to `main` as `20cee1332f741555b55c474cf0ff1dc77f8e6001`; PR #5 added
-recovery-pair protection and the hosted Drive inventory, merging as
-`c9257723d919d7c65f015a56945827eb7b124016`. CI passed on that SHA. The daily
-backup and cleanup schedules are enabled: `ENABLE_HOSTED_SCHEDULES=true` was
-saved during rollout and confirmed at 2026-12-01 15:11:22 UTC. GitHub showed
-the update as "now"; the exact save timestamp was not exposed. The first
-schedule-triggered backup and cleanup remained missing as of 2026-12-02
-10:47 IST; see the follow-up below.
-Manual backup dispatch remains available. The current `main` cleanup workflow
-still permits direct manual dispatch without a per-run confirmation. The
-`confirm_full_scope` guard in this worktree is an unmerged change and does not
-protect production. External-scheduler cleanup remains gated by the scheduler
-mode and `ENABLE_HOSTED_SCHEDULES`. Audit purge remains disabled. No automatic
-production cleanup has been verified for package C. Both maintenance
-workflows share a non-cancelling concurrency group so they do not overlap.
+Historical activation snapshot: work package C scheduling merged to `main` as
+`20cee1332f741555b55c474cf0ff1dc77f8e6001`; PR #5 added recovery-pair
+protection and the hosted Drive inventory, merging as
+`c9257723d919d7c65f015a56945827eb7b124016`. At the December 1, 2026 checkpoint,
+`ENABLE_HOSTED_SCHEDULES=true` was reported saved and confirmed at 15:11:22
+UTC; the exact save timestamp was not exposed. The first scheduled backup and
+cleanup events were still missing as of December 2 10:47 IST. Later dated
+entries record skipped schedule events and one correlated one-time backup.
+Those are historical observations, not current schedule or production-run
+evidence. The source configuration for this review is listed above; live
+variables and runs were not queried.
+
+At the December 3, 2026 checkpoint, the production cleanup workflow did not
+yet have the `confirm_full_scope` guard; the unmerged-change statements in the
+historical entries refer to that revision. The reviewed source now includes
+`ENABLE_HOSTED_CLEANUP` and the full-scope confirmation required for direct
+manual cleanup. Audit-log purge remains explicitly disabled in the workflow.
+Backup and cleanup use a shared non-cancelling concurrency group; freshness
+uses a separate group.
 
 The one-shot hosted cleanup command is `npm run db:cleanup:neon:once`. It uses
 the direct database endpoint, the restricted cron role, and the ignored Neon
@@ -188,17 +209,15 @@ Repository **Settings → Secrets and variables → Actions → Variables**:
 
 GitHub documents repository [Actions secrets and
 variables](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets).
-The merged default-branch workflows include daily schedules gated by
-`ENABLE_HOSTED_SCHEDULES=true`; the gate is now enabled. Backup workflow
-manual dispatch remains available and can read production data, write
-encrypted backup files to Drive, and permanently prune old Drive files. As of
-2026-12-03, the `security-audit` worktree added a `confirm_full_scope` input
-for direct manual cleanup dispatch, but that change is not on `main`; the
-production workflow remains manually dispatchable without that confirmation.
-External-scheduler cleanup remains gated by the schedule variable and
-scheduler mode. No manual dispatch was made as part of the activation.
-Recovery remains possible without Neon or GitHub: use the age private key
-stored separately to decrypt the copy retrieved from Drive.
+The December 1–3 records below preserve the settings and approvals observed at
+those checkpoints. They do not establish current hosted variable values or
+deployment state. At the reviewed source revision, backup has no scheduled
+trigger, cleanup and freshness have the triggers and gates listed above, and
+the Worker default is probe-only. A manual backup can still read production
+data, write encrypted backup files to Drive, and permanently prune old Drive
+files; this is an operational capability, not authorization to run it.
+Recovery remains possible without Neon or GitHub by using the separately held
+age private key to decrypt a retrieved copy.
 
 Use the direct endpoint and restricted Neon roles; do not put pooled application
 credentials in the backup or cleanup secrets. Storage credentials are

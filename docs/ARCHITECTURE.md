@@ -170,7 +170,7 @@ campus-connect/
 │   ├── sanitize.ts
 │   └── types.ts
 ├── database/
-│   └── init/                 # 7 SQL init scripts (run once on fresh volume)
+│   └── init/                 # 9 ordered SQL init scripts (run on fresh database bootstrap)
 │       ├── 01_create_schemas.sql
 │       ├── 02_create_auth_schema.sql   # auth.users, auth.sessions
 │       ├── 03_initial_schema.sql       # public tables
@@ -185,10 +185,10 @@ campus-connect/
 │   ├── backup-service.js
 │   ├── manual-backup.sh      # Paired backup entry point with writer pause/resume
 │   ├── restore-backup.sh     # Checksum-verified restore into a new Compose project
-│   ├── verify-db.sql
-│   ├── benchmark-search.sql
+│   ├── verify-hosted-role.sql
+│   ├── verify-required-postgres-suites.js
 │   ├── delete-all-data.sql
-│   └── run-verification.ps1
+│   └── run-e2e-disposable.ps1
 ├── hooks/
 ├── tests/
 ├── public/
