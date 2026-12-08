@@ -185,7 +185,11 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
     await page.goto("/auth/forgot-password");
     await page.locator('input[type="email"]').fill(email);
     await page.getByRole("button", { name: "Send reset link" }).click();
-    await expect(page.getByText(/Check your email!/i)).toBeVisible();
+    await expect(
+      page.getByText(
+        "If an account exists for that email, a reset link has been sent.",
+      ),
+    ).toBeVisible();
 
     const resetEmail = await waitForMessage(
       page,
@@ -201,7 +205,7 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
       .getByLabel("Confirm New Password", { exact: true })
       .fill(resetPassword);
     await page.getByRole("button", { name: "Reset password" }).click();
-    await expect(page.getByText("Password reset successfully!")).toBeVisible();
+    await expect(page.getByText("Password reset successfully.")).toBeVisible();
 
     const reusedReset = await page.request.post(
       `${baseURL}/api/auth/reset-password/confirm`,
