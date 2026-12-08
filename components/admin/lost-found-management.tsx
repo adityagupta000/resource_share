@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +9,6 @@ import { Search, Trash2, MapPin } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { fetchWithCSRF } from "@/lib/csrf";
-import { getPrivateFileReference } from "@/lib/private-file-reference";
 
 interface LostItem {
   id: string;
@@ -21,7 +19,6 @@ interface LostItem {
   status: string;
   reward_offered?: string;
   date_lost?: string;
-  item_image_url?: string;
   created_at: string;
   name?: string;
 }
@@ -117,29 +114,17 @@ export function LostFoundManagement({
       <div className="grid gap-3">
         {filteredItems.map((item) => {
           const statusColor = getStatusColor(item.status);
-          const imageReference = getPrivateFileReference(item.item_image_url);
           return (
             <Card
               key={item.id}
               className={`border-2 p-4 sm:p-6 transition-all hover:shadow-md hover:border-primary/50 ${statusColor.border} bg-linear-to-br ${statusColor.bg} to-transparent`}
             >
               <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <div className="flex gap-4 flex-1">
-                  {imageReference && (
-                    <div className="w-20 h-20 rounded-lg overflow-hidden bg-muted shrink-0">
-                      <Image
-                        src={imageReference}
-                        alt={item.title}
-                        width={80}
-                        height={80}
-                        unoptimized
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  )}
-                  <div className="flex-1 space-y-2 min-w-0">
+                <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-bold text-base">{item.title}</h3>
+                      <h3 className="min-w-0 break-words font-bold text-base">
+                        {item.title}
+                      </h3>
                       <div
                         className={`px-2 py-1 rounded-lg ${statusColor.bg} ${statusColor.text} ${statusColor.border} border text-xs font-semibold uppercase tracking-wide`}
                       >
@@ -157,22 +142,23 @@ export function LostFoundManagement({
                     <div className="flex flex-wrap gap-4 text-xs text-muted-foreground font-mono">
                       <span className="inline-flex items-center gap-1">
                         <MapPin className="h-3 w-3" />
-                        {item.location}
+                        <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+                          {item.location}
+                        </span>
                       </span>
                       {item.name && (
-                        <span className="inline-flex items-center gap-1">
+                        <span className="inline-flex min-w-0 items-center gap-1 break-words [overflow-wrap:anywhere]">
                           By: {item.name}
                         </span>
                       )}
                       {item.reward_offered && (
-                        <span className="inline-flex items-center gap-1 text-primary font-semibold">
+                        <span className="inline-flex min-w-0 items-center gap-1 break-words text-primary font-semibold [overflow-wrap:anywhere]">
                           Reward: {item.reward_offered}
                         </span>
                       )}
                     </div>
-                  </div>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex shrink-0 gap-2">
                   <Button
                     variant="outline"
                     size="sm"

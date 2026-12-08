@@ -327,7 +327,11 @@ export function MaintenanceHistory({
         <h2 id="workflow-history-heading" className="text-xl font-semibold">
           GitHub Actions
         </h2>
-        <WorkflowExecutionTimeline initialRange={initialTimelineRange} />
+        <WorkflowExecutionTimeline
+          initialRange={initialTimelineRange}
+          backup={backup}
+          cleanup={cleanup}
+        />
         {(backup.available && backup.runs.length > 0) ||
         (cleanup.available && cleanup.runs.length > 0) ? (
           <section aria-labelledby="run-outcomes-heading" className="space-y-3">
