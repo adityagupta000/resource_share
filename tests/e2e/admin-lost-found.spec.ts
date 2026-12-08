@@ -33,6 +33,12 @@ test("Admin preview Lost & Found cards do not load thumbnails when filtered", as
     .first();
   await expect(bottleCard).toBeVisible();
   await expect(bottleCard.locator("img")).toHaveCount(0);
+  const calculatorCard = page
+    .locator('[data-slot="card"]')
+    .filter({ hasText: "Found calculator" })
+    .first();
+  await expect(calculatorCard).toBeVisible();
+  await expect(calculatorCard.locator("img")).toHaveCount(0);
   const title = bottleCard.getByRole("heading", {
     name: "Blue water bottle",
   });

@@ -15,6 +15,7 @@ import { ItemConversationProvider } from "@/components/lost-and-found/item-conve
 import type { Claim } from "@/lib/types";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import {
+  getPreviewLostItemImageReference,
   previewClaims,
   previewLostItems,
   previewMessages,
@@ -71,7 +72,11 @@ export default async function ItemDetailPage({
   if (!item) {
     notFound();
   }
-  const imageReference = getPrivateFileReference(item.item_image_url);
+  const imageReference =
+    getPrivateFileReference(item.item_image_url) ??
+    (user.isPreview === true
+      ? getPreviewLostItemImageReference(item.item_image_url)
+      : null);
 
   const isOwner = user.id === item.user_id;
 
