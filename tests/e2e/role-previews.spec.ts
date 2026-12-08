@@ -35,7 +35,7 @@ for (const choice of previewChoices) {
   test(`starts the ${choice.role} preview in the actual dashboard`, async ({
     page,
   }) => {
-    await page.goto("/auth/login");
+    await page.goto("/");
     await page.getByRole("button", { name: choice.button }).click();
 
     await expect(page).toHaveURL(choice.landingPath);
@@ -81,7 +81,7 @@ test("keeps staff preview actions read-only and restores focus", async ({
     }
   });
 
-  await page.goto("/auth/login");
+  await page.goto("/");
   await page.getByRole("button", { name: "Admin preview" }).click();
   await expect(page).toHaveURL(/\/admin$/);
 
@@ -125,11 +125,11 @@ test("denies anonymous direct calls to privileged endpoints", async ({
   expect(response.status()).toBe(401);
 });
 
-test("keeps the sign-in role choices within a narrow phone viewport", async ({
+test("keeps homepage preview choices within a narrow phone viewport", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/auth/login");
+  await page.goto("/");
 
   for (const choice of previewChoices) {
     await expect(page.getByRole("button", { name: choice.button })).toBeVisible();
@@ -139,6 +139,36 @@ test("keeps the sign-in role choices within a narrow phone viewport", async ({
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+});
+
+test("top demo link scrolls to preview on desktop and mobile", async ({
+  page,
+}) => {
+  for (const viewport of [
+    { width: 1280, height: 900 },
+    { width: 375, height: 812 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+
+    if (viewport.width < 768) {
+      await page.getByRole("button", { name: "Open menu" }).click();
+    }
+
+    await page.getByRole("link", { name: "Try a demo" }).click();
+    await expect(page).toHaveURL(/#preview$/);
+    await expect(
+      page.getByRole("region", { name: "Explore CampusConnect" }),
+    ).toBeVisible();
+  }
+});
+
+test("does not show preview choices on the sign-in page", async ({ page }) => {
+  await page.goto("/auth/login");
+
+  for (const choice of previewChoices) {
+    await expect(page.getByRole("button", { name: choice.button })).toHaveCount(0);
+  }
 });
 
 test("normal sign-in creates a session and opens the protected dashboard", async ({
@@ -189,7 +219,7 @@ test("keeps preview choices usable on tablets in light and dark themes", async (
   await page.setViewportSize({ width: 768, height: 1024 });
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
-    await page.goto("/auth/login");
+    await page.goto("/");
 
     for (const choice of previewChoices) {
       await expect(
@@ -219,7 +249,7 @@ test("dropping a resource in preview preserves fields and sends no upload", asyn
     }
   });
 
-  await page.goto("/auth/login");
+  await page.goto("/");
   await page.getByRole("button", { name: "Student preview" }).click();
   await page.goto("/resources/upload");
   await page.getByLabel("Title").fill("Preserved upload title");

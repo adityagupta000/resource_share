@@ -25,7 +25,7 @@ test("Admin preview filters its fictional runs without loading live history", as
   });
 
   try {
-    await page.goto("/auth/login");
+    await page.goto("/");
     await page.getByRole("button", { name: "Admin preview" }).click();
     await expect(page).toHaveURL(/\/admin$/);
     await page.goto("/admin/maintenance");

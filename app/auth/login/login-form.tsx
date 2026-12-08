@@ -21,8 +21,6 @@ import { useFormDraft } from "@/hooks/use-form-draft";
 import { getApiFieldErrors } from "@/lib/api-field-errors";
 import { getPostLoginDestination } from "@/lib/auth/redirect-destination";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { fetchWithCSRF } from "@/lib/csrf";
-import type { PreviewRole } from "@/lib/preview/session";
 
 export function LoginForm() {
   const {
@@ -39,7 +37,6 @@ export function LoginForm() {
   const [isLoading, setIsLoading] = useState(false);
   const [isBlocked, setIsBlocked] = useState(false);
   const [countdown, setCountdown] = useState<number>(0);
-  const [previewLoading, setPreviewLoading] = useState<PreviewRole | null>(null);
   const searchParams = useSearchParams();
 
   // Countdown timer for blocked state
@@ -105,26 +102,6 @@ export function LoginForm() {
     const minutes = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${minutes}:${secs.toString().padStart(2, "0")}`;
-  };
-
-  const enterPreview = async (role: PreviewRole) => {
-    setPreviewLoading(role);
-    try {
-      const response = await fetchWithCSRF("/api/preview/start", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role }),
-      });
-      if (!response.ok) {
-        throw new Error("Could not start the preview. Please try again.");
-      }
-      window.location.assign(
-        role === "student" ? "/dashboard" : "/admin",
-      );
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not start preview.");
-      setPreviewLoading(null);
-    }
   };
 
   return (
@@ -255,36 +232,6 @@ export function LoginForm() {
             </CardContent>
           </Card>
 
-          <Card className="border-border/50">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-lg">Explore CampusConnect</CardTitle>
-              <CardDescription>
-                Browse sample campus activity as a student, moderator, or admin.
-                <br />
-                No account needed.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid gap-2 sm:grid-cols-3">
-                {([
-                  ["student", "Student preview"],
-                  ["moderator", "Moderator preview"],
-                  ["admin", "Admin preview"],
-                ] as const).map(([role, label]) => (
-                  <Button
-                    key={role}
-                    type="button"
-                    variant="outline"
-                    className="w-full"
-                    disabled={previewLoading !== null}
-                    onClick={() => void enterPreview(role)}
-                  >
-                    {previewLoading === role ? "Opening..." : label}
-                  </Button>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
         </div>
       </main>
     </div>

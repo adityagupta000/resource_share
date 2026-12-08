@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
+import { PreviewEntry } from "@/components/preview/preview-entry"
 
 const navigation = [
   { href: "#features", label: "What you can do" },
@@ -75,7 +76,7 @@ export default function HomePage() {
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-50 border-b border-border/80 bg-background/95 backdrop-blur">
+      <header className="sticky top-0 z-50 bg-background/95 backdrop-blur">
         <div className="container mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link
             href="/"
@@ -110,6 +111,9 @@ export default function HomePage() {
             <ThemeToggle />
             <Button asChild variant="ghost" className="font-medium">
               <Link href="/auth/login">Sign in</Link>
+            </Button>
+            <Button asChild variant="destructive" className="font-semibold">
+              <Link href="#preview">Try a demo</Link>
             </Button>
             <Button asChild className="font-semibold">
               <Link href="/auth/sign-up">
@@ -152,6 +156,11 @@ export default function HomePage() {
                   {item.label}
                 </Link>
               ))}
+              <Button asChild variant="destructive" className="mt-1 w-full font-semibold">
+                <Link href="#preview" onClick={closeMobileMenu}>
+                  Try a demo
+                </Link>
+              </Button>
               <div className="mt-2 flex items-center gap-2 border-t border-border pt-3">
                 <ThemeToggle />
                 <Button asChild variant="outline" className="flex-1">
@@ -172,7 +181,7 @@ export default function HomePage() {
       </header>
 
       <main id="main-content">
-        <section className="border-b border-border">
+        <section>
           <div className="container mx-auto grid max-w-7xl items-center gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16 lg:px-8 lg:py-24">
             <div className="max-w-2xl">
               <p className="mb-5 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
@@ -285,7 +294,17 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className="border-t border-border bg-muted/30">
+        <section
+          id="preview"
+          aria-label="Explore CampusConnect"
+          className="scroll-mt-20"
+        >
+          <div className="container mx-auto max-w-7xl px-4 pb-14 sm:px-6 sm:pb-16 lg:px-8">
+            <PreviewEntry />
+          </div>
+        </section>
+
+        <section className="bg-muted/30">
           <div className="container mx-auto flex max-w-7xl flex-col gap-6 px-4 py-12 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
             <div>
               <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
@@ -305,7 +324,7 @@ export default function HomePage() {
         </section>
       </main>
 
-      <footer className="border-t border-border">
+      <footer>
         <div className="container mx-auto flex max-w-7xl flex-col gap-3 px-4 py-6 text-sm sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
           <Link href="/" className="font-semibold tracking-tight">
             CampusConnect

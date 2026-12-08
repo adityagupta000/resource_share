@@ -18,7 +18,7 @@ test("Admin preview Lost & Found cards do not load thumbnails when filtered", as
     }
   });
 
-  await page.goto("/auth/login");
+  await page.goto("/");
   await page.getByRole("button", { name: "Admin preview" }).click();
   await page.goto("/admin?tab=lost-found");
   await expect(
