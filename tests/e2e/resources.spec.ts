@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { hash } from "argon2";
 import { expect, test, type BrowserContext } from "@playwright/test";
 import type { Pool } from "pg";
 import {
@@ -33,11 +34,21 @@ test.describe("Phase 08 resources and admin actions", () => {
   let adminResourceTitle = "";
   let adminLostItemTitle = "";
   let ratedResourceTitle = "";
+  const adminActionPassword = "Disposable-Admin-Action-456!";
 
   test.beforeAll(async ({ browser }) => {
     pool = createOwnerPool();
     users = await createUsers(pool, ["student", "student", "admin"]);
     [student, uploader, admin] = users;
+    await pool.query(
+      "UPDATE auth.users SET encrypted_password = $2 WHERE id = $1",
+      [admin.id, await hash("Disposable-Admin-Login-123!")],
+    );
+    await pool.query(
+      `INSERT INTO auth.staff_action_credentials (user_id, password_hash)
+       VALUES ($1, $2)`,
+      [admin.id, await hash(adminActionPassword)],
+    );
     studentContext = await createUserContext(browser, student);
     uploaderContext = await createUserContext(browser, uploader);
     adminContext = await createUserContext(browser, admin);
@@ -387,6 +398,10 @@ test.describe("Phase 08 resources and admin actions", () => {
       await page
         .getByRole("button", { name: `Verify ${adminResourceTitle}` })
         .click();
+      await page.getByLabel("Action password").fill(adminActionPassword);
+      await page
+        .getByRole("button", { name: "Verify resource", exact: true })
+        .click();
       await expect(page.getByText("Verified", { exact: true })).toBeVisible();
       const verified = await pool.query(
         "SELECT verified FROM public.resources WHERE id = $1",
@@ -402,9 +417,12 @@ test.describe("Phase 08 resources and admin actions", () => {
       await page
         .getByRole("button", { name: `Delete ${adminResourceTitle}` })
         .click();
-      await page
-        .getByRole("alertdialog")
-        .getByRole("button", { name: "Delete", exact: true })
+      const deleteResourceDialog = page.getByRole("alertdialog");
+      await deleteResourceDialog
+        .getByLabel("Action password")
+        .fill(adminActionPassword);
+      await deleteResourceDialog
+        .getByRole("button", { name: "Delete resource", exact: true })
         .click();
       const resourceResponse = await deleteResourceResponse;
       expect([200, 202]).toContain(resourceResponse.status());
@@ -423,9 +441,12 @@ test.describe("Phase 08 resources and admin actions", () => {
       await page
         .getByRole("button", { name: `Delete ${adminLostItemTitle}` })
         .click();
-      await page
-        .getByRole("alertdialog")
-        .getByRole("button", { name: "Delete", exact: true })
+      const deleteLostItemDialog = page.getByRole("alertdialog");
+      await deleteLostItemDialog
+        .getByLabel("Action password")
+        .fill(adminActionPassword);
+      await deleteLostItemDialog
+        .getByRole("button", { name: "Delete item", exact: true })
         .click();
       const lostItemResponse = await deleteLostItemResponse;
       expect([200, 202]).toContain(lostItemResponse.status());
@@ -457,7 +478,15 @@ test.describe("Phase 08 resources and admin actions", () => {
       await page
         .getByRole("button", { name: `Save role for ${student.name}` })
         .click();
-      expect((await promoteResponse).status()).toBe(200);
+      await page.getByLabel("Action password").fill(adminActionPassword);
+      await page
+        .getByRole("button", {
+          name: "Change role to moderator",
+          exact: true,
+        })
+        .click();
+      const promoted = await promoteResponse;
+      expect(promoted.status(), await promoted.text()).toBe(200);
       let updatedRole = await pool.query(
         "SELECT role FROM public.profiles WHERE id = $1",
         [student.id],
@@ -475,7 +504,15 @@ test.describe("Phase 08 resources and admin actions", () => {
       await page
         .getByRole("button", { name: `Save role for ${student.name}` })
         .click();
-      expect((await demoteResponse).status()).toBe(200);
+      await page.getByLabel("Action password").fill(adminActionPassword);
+      await page
+        .getByRole("button", {
+          name: "Change role to student",
+          exact: true,
+        })
+        .click();
+      const demoted = await demoteResponse;
+      expect(demoted.status(), await demoted.text()).toBe(200);
       updatedRole = await pool.query(
         "SELECT role FROM public.profiles WHERE id = $1",
         [student.id],

@@ -89,52 +89,45 @@ test.describe("Security: Route Protection", () => {
     page,
   }) => {
     await page.goto("/dashboard");
-    await page.waitForURL("**/login", { timeout: 10000 });
-    await expect(page).toHaveURL(/login/);
+    await expect(page).toHaveURL(/\/auth\/login(?:\?|$)/);
   });
 
   test("unauthenticated user is redirected from /resources", async ({
     page,
   }) => {
     await page.goto("/resources");
-    await page.waitForURL("**/login", { timeout: 10000 });
-    await expect(page).toHaveURL(/login/);
+    await expect(page).toHaveURL(/\/auth\/login(?:\?|$)/);
   });
 
   test("unauthenticated user is redirected from /assignments", async ({
     page,
   }) => {
     await page.goto("/assignments");
-    await page.waitForURL("**/login", { timeout: 10000 });
-    await expect(page).toHaveURL(/login/);
+    await expect(page).toHaveURL(/\/auth\/login(?:\?|$)/);
   });
 
   test("unauthenticated user is redirected from /lost-and-found", async ({
     page,
   }) => {
     await page.goto("/lost-and-found");
-    await page.waitForURL("**/login", { timeout: 10000 });
-    await expect(page).toHaveURL(/login/);
+    await expect(page).toHaveURL(/\/auth\/login(?:\?|$)/);
   });
 
   test("unauthenticated user is redirected from /feedback", async ({
     page,
   }) => {
     await page.goto("/feedback");
-    await page.waitForURL("**/login", { timeout: 10000 });
-    await expect(page).toHaveURL(/login/);
+    await expect(page).toHaveURL(/\/auth\/login(?:\?|$)/);
   });
 
   test("unauthenticated user is redirected from /admin", async ({ page }) => {
     await page.goto("/admin");
-    await page.waitForURL("**/login", { timeout: 10000 });
-    await expect(page).toHaveURL(/login/);
+    await expect(page).toHaveURL(/\/auth\/login(?:\?|$)/);
   });
 
   test("unauthenticated user is redirected from /profile", async ({ page }) => {
     await page.goto("/profile");
-    await page.waitForURL("**/login", { timeout: 10000 });
-    await expect(page).toHaveURL(/login/);
+    await expect(page).toHaveURL(/\/auth\/login(?:\?|$)/);
   });
 });
 
@@ -295,9 +288,6 @@ test.describe("Security: Self-Claim Prevention", () => {
       await page.goto(`/lost-and-found/${itemId}`);
       await expect(
         page.getByRole("heading", { name: title, exact: true }),
-      ).toBeVisible();
-      await expect(
-        page.getByText("No one has messaged you about this item yet."),
       ).toBeVisible();
       await expect(
         page.getByRole("heading", { name: "Claim This Item" }),

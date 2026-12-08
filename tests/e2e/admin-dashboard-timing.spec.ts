@@ -257,7 +257,7 @@ test.describe("Admin dashboard initial-load baseline", () => {
       await moderatorPage.goto(`${appBaseURL}/admin?tab=users`);
       await expect(
         moderatorPage.getByPlaceholder(
-          "Search the latest 50 users by name or account reference...",
+          "Search by name or account reference...",
         ),
       ).toBeVisible();
 

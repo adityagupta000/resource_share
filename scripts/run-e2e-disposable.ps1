@@ -31,6 +31,7 @@ $composeStarted = $false
 $locationPushed = $false
 $trackedEnvironment = @(
     "PLAYWRIGHT_BASE_URL",
+    "PLAYWRIGHT_EXPECT_PRODUCTION_CSP",
     "MAILPIT_BASE_URL",
     "DB_HOST",
     "DB_PORT",
@@ -181,6 +182,7 @@ try {
     $env:UPLOAD_STORAGE_DIR = $privateStorageDir
 
     Write-Host "Running the complete Chromium E2E suite."
+    $env:PLAYWRIGHT_EXPECT_PRODUCTION_CSP = "true"
     $playwrightArgs = @(
         "test",
         "--project=chromium",
