@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Textarea } from "@/components/ui/textarea";
 import { Upload, ArrowLeft, Loader2 } from "lucide-react";
 import Image from "next/image";
@@ -367,11 +368,10 @@ export default function PostItemPage() {
               <label className="block text-sm font-semibold mb-2 text-foreground">
                 Date Lost/Found
               </label>
-              <Input
-                type="date"
+              <DatePicker
                 value={formData.date_lost}
-                onChange={(e) =>
-                  setFormData({ ...formData, date_lost: e.target.value })
+                onChange={(date_lost) =>
+                  setFormData({ ...formData, date_lost })
                 }
                 className="rounded-lg border-2 border-sidebar-border focus:border-sidebar-primary"
                 aria-invalid={Boolean(fieldErrors.date_lost)}

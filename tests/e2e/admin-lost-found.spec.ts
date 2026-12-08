@@ -11,6 +11,7 @@ import {
 test("Admin preview Lost & Found cards do not load thumbnails when filtered", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   const fileRequests: string[] = [];
   page.on("request", (request) => {
     if (new URL(request.url()).pathname.startsWith("/api/files/")) {
@@ -32,6 +33,34 @@ test("Admin preview Lost & Found cards do not load thumbnails when filtered", as
     .first();
   await expect(bottleCard).toBeVisible();
   await expect(bottleCard.locator("img")).toHaveCount(0);
+  const title = bottleCard.getByRole("heading", {
+    name: "Blue water bottle",
+  });
+  const status = bottleCard.getByText("lost", { exact: true });
+  const category = bottleCard.getByText("Bottle", { exact: true });
+  const titleBounds = await title.boundingBox();
+  const statusBounds = await status.boundingBox();
+  const categoryBounds = await category.boundingBox();
+  expect(titleBounds).not.toBeNull();
+  expect(statusBounds).not.toBeNull();
+  expect(categoryBounds).not.toBeNull();
+  expect(Math.abs(titleBounds!.y - statusBounds!.y)).toBeLessThan(12);
+  expect(Math.abs(titleBounds!.y - categoryBounds!.y)).toBeLessThan(12);
+  for (const viewport of [
+    { width: 375, height: 812 },
+    { width: 768, height: 1024 },
+    { width: 1280, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+    }
+  }
   await page
     .getByPlaceholder("Search the latest 50 items by title, description, or location...")
     .fill("calculator");
