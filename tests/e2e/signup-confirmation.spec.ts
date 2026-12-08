@@ -114,7 +114,7 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
     );
     await submit.click();
     const signup = await signupResponse;
-    expect(signup.status(), await signup.text()).toBe(200);
+    expect(signup.status(), await signup.text()).toBe(201);
     await expect(page).toHaveURL(/\/auth\/sign-up-success/);
 
     const firstEmail = await waitForMessage(
