@@ -4,12 +4,12 @@ const sampleItems = [
   {
     id: "a5000000-0000-4000-8000-000000000001",
     title: "Blue water bottle",
-    imagePath: "/demo/bottle.svg",
+    imagePath: "/demo/lost-and-found/bottle.png",
   },
   {
     id: "a5000000-0000-4000-8000-000000000002",
     title: "Found calculator",
-    imagePath: "/demo/calculator.svg",
+    imagePath: "/demo/lost-and-found/calculator.png",
   },
 ] as const;
 
