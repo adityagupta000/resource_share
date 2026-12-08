@@ -130,7 +130,7 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
       `${baseURL}/api/auth/resend-confirmation`,
       { data: { email } },
     );
-    expect(resend.status()).toBe(200);
+    expect(resend.status(), await resend.text()).toBe(200);
     const resendBody = await resend.json();
     expect(resendBody.success).toBe(true);
 
