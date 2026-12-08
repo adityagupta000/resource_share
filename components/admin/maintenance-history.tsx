@@ -5,11 +5,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { WorkflowExecutionTimeline } from "@/components/admin/workflow-execution-timeline";
 import type {
   MaintenanceHistoryData,
   MaintenanceWorkflowRun,
   WorkflowHistory,
 } from "@/lib/maintenance-history";
+import type { TimelineRange } from "@/lib/maintenance-timeline";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 
 const RUNBOOK_ROLLBACK_URL =
@@ -49,244 +51,6 @@ const RUN_OUTCOMES = [
 ] as const;
 
 type RunOutcomeKey = (typeof RUN_OUTCOMES)[number]["key"];
-
-type DailyRunCount = {
-  date: string;
-  backups: number;
-  cleanups: number;
-};
-
-function getISTDateKey(run: MaintenanceWorkflowRun): string {
-  const date = new Date(run.run_started_at ?? run.created_at);
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-  return `${values.year}-${values.month}-${values.day}`;
-}
-
-function getDailyRunCounts(
-  backup: WorkflowHistory,
-  cleanup: WorkflowHistory,
-): DailyRunCount[] {
-  const countsByDate = new Map<string, DailyRunCount>();
-  const addRuns = (history: WorkflowHistory, workflow: "backups" | "cleanups") => {
-    if (!history.available) return;
-    for (const run of history.runs) {
-      const date = getISTDateKey(run);
-      const counts = countsByDate.get(date) ?? { date, backups: 0, cleanups: 0 };
-      counts[workflow] += 1;
-      countsByDate.set(date, counts);
-    }
-  };
-
-  addRuns(backup, "backups");
-  addRuns(cleanup, "cleanups");
-
-  const runDates = [...countsByDate.keys()].sort();
-  if (runDates.length === 0) return [];
-
-  const start = Date.parse(`${runDates[0]}T00:00:00Z`);
-  const end = Date.parse(`${runDates[runDates.length - 1]}T00:00:00Z`);
-  const dailyCounts: DailyRunCount[] = [];
-  for (let timestamp = start; timestamp <= end; timestamp += 86_400_000) {
-    const date = new Date(timestamp).toISOString().slice(0, 10);
-    dailyCounts.push(
-      countsByDate.get(date) ?? { date, backups: 0, cleanups: 0 },
-    );
-  }
-  return dailyCounts;
-}
-
-function DailyRunTrend({
-  backup,
-  cleanup,
-}: MaintenanceHistoryData) {
-  const data = getDailyRunCounts(backup, cleanup);
-  if (data.length === 0) return null;
-
-  const left = 72;
-  const right = 724;
-  const top = 24;
-  const bottom = 214;
-  const maxRuns = Math.max(
-    2,
-    ...data.map(({ backups, cleanups }) => Math.max(backups, cleanups)),
-  );
-  const yTicks = [...new Set([0, Math.ceil(maxRuns / 2), maxRuns])];
-  const x = (index: number) =>
-    data.length === 1
-      ? (left + right) / 2
-      : left + (index / (data.length - 1)) * (right - left);
-  const y = (count: number) =>
-    bottom - (count / maxRuns) * (bottom - top);
-  const formatDate = (date: string) =>
-    new Intl.DateTimeFormat("en-IN", {
-      month: "short",
-      day: "numeric",
-      timeZone: "UTC",
-    }).format(new Date(`${date}T12:00:00Z`));
-  const firstDate = formatDate(data[0].date);
-  const lastDate = formatDate(data[data.length - 1].date);
-  const describeHistory = (history: WorkflowHistory) =>
-    history.available
-      ? `${history.runs.length} ${history.runs.length === 1 ? "run" : "runs"}`
-      : "unavailable";
-  const chartDescription = `Daily workflow run counts from ${firstDate} to ${lastDate}. Backups: ${describeHistory(backup)}; Cleanups: ${describeHistory(cleanup)}.`;
-  const tickCount = Math.min(6, data.length);
-  const visibleDateIndices =
-    tickCount === 1
-      ? new Set([0])
-      : new Set(
-          Array.from({ length: tickCount }, (_, index) =>
-            Math.round((index * (data.length - 1)) / (tickCount - 1)),
-          ),
-        );
-  const series = [
-    { key: "backups", label: "Backups", color: "stroke-primary", dot: "bg-primary" },
-    { key: "cleanups", label: "Cleanups", color: "stroke-blue-500", dot: "bg-blue-500" },
-  ] as const;
-
-  return (
-    <Card className="min-w-0 overflow-hidden">
-      <CardHeader>
-        <CardTitle>Workflow run activity</CardTitle>
-        <CardDescription>
-          Daily run volume · {firstDate}–{lastDate} (IST)
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <svg
-          role="img"
-          aria-label={chartDescription}
-          viewBox="0 0 760 280"
-          className="mx-auto h-auto w-full max-w-5xl"
-        >
-          <text
-            x="18"
-            y={(top + bottom) / 2}
-            textAnchor="middle"
-            transform={`rotate(-90 18 ${(top + bottom) / 2})`}
-            className="fill-muted-foreground text-[22px] sm:text-[11px]"
-          >
-            Runs per day
-          </text>
-          {yTicks.map((tick) => (
-            <g key={tick}>
-              <line
-                x1={left}
-                x2={right}
-                y1={y(tick)}
-                y2={y(tick)}
-                className="stroke-border"
-                strokeDasharray="3 5"
-              />
-              <text
-                x={left - 12}
-                y={y(tick) + 4}
-                textAnchor="end"
-                className="fill-muted-foreground text-[22px] sm:text-[11px]"
-              >
-                {tick}
-              </text>
-            </g>
-          ))}
-          <line
-            x1={left}
-            x2={right}
-            y1={bottom}
-            y2={bottom}
-            className="stroke-border"
-          />
-          {series.map(({ key, color, label }) => {
-            if (
-              (key === "backups" && !backup.available) ||
-              (key === "cleanups" && !cleanup.available)
-            ) {
-              return null;
-            }
-            const points = data
-              .map((item, index) => `${x(index)},${y(item[key])}`)
-              .join(" ");
-            return (
-              <g key={key}>
-                <polyline
-                  points={points}
-                  fill="none"
-                  className={color}
-                  strokeWidth="2.5"
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                  vectorEffect="non-scaling-stroke"
-                />
-                {data.map((item, index) => (
-                  <g key={item.date}>
-                    <circle
-                      cx={x(index)}
-                      cy={y(item[key])}
-                      r="4"
-                      className={`fill-background ${color}`}
-                      strokeWidth="2.5"
-                      vectorEffect="non-scaling-stroke"
-                      role="img"
-                      aria-label={`${label} · ${formatDate(item.date)}: ${item[key]} ${item[key] === 1 ? "run" : "runs"}`}
-                    />
-                  </g>
-                ))}
-              </g>
-            );
-          })}
-          {data.map((item, index) =>
-            visibleDateIndices.has(index) ? (
-              <text
-                key={item.date}
-                x={x(index)}
-                y={bottom + 24}
-                textAnchor="middle"
-                className="fill-muted-foreground text-[22px] sm:text-[11px]"
-              >
-                {formatDate(item.date)}
-              </text>
-            ) : null,
-          )}
-          <text
-            x={(left + right) / 2}
-            y="272"
-            textAnchor="middle"
-            className="fill-muted-foreground text-[22px] sm:text-[11px]"
-          >
-            Date (IST)
-          </text>
-        </svg>
-        <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm">
-          {series.map(({ key, label, dot }) => {
-            if (
-              (key === "backups" && !backup.available) ||
-              (key === "cleanups" && !cleanup.available)
-            ) {
-              return null;
-            }
-            return (
-              <span key={key} className="inline-flex items-center gap-2">
-                <span
-                  aria-hidden="true"
-                  className={`h-2.5 w-2.5 rounded-full ${dot}`}
-                />
-                {label}
-              </span>
-            );
-          })}
-        </div>
-        <p className="text-center text-xs text-muted-foreground">
-          Source: latest available GitHub Actions runs on main.
-        </p>
-      </CardContent>
-    </Card>
-  );
-}
 
 function getRunOutcome(run: MaintenanceWorkflowRun): RunOutcomeKey {
   const status = run.conclusion ?? run.status;
@@ -521,14 +285,18 @@ function WorkflowRuns({
                     </td>
                     <td className="px-3 py-3">{getEventLabel(run.event)}</td>
                     <td className="px-3 py-3">
-                      <a
-                        className="font-medium text-primary underline-offset-4 hover:underline"
-                        href={run.html_url}
-                        rel="noreferrer"
-                        target="_blank"
-                      >
-                        View run
-                      </a>
+                      {run.html_url ? (
+                        <a
+                          className="font-medium text-primary underline-offset-4 hover:underline"
+                          href={run.html_url}
+                          rel="noreferrer"
+                          target="_blank"
+                        >
+                          View run
+                        </a>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -544,7 +312,8 @@ function WorkflowRuns({
 export function MaintenanceHistory({
   backup,
   cleanup,
-}: MaintenanceHistoryData) {
+  initialTimelineRange,
+}: MaintenanceHistoryData & { initialTimelineRange: TimelineRange }) {
   return (
     <div className="space-y-8">
       <DashboardPageHeader
@@ -558,7 +327,7 @@ export function MaintenanceHistory({
         <h2 id="workflow-history-heading" className="text-xl font-semibold">
           GitHub Actions
         </h2>
-        <DailyRunTrend backup={backup} cleanup={cleanup} />
+        <WorkflowExecutionTimeline initialRange={initialTimelineRange} />
         {(backup.available && backup.runs.length > 0) ||
         (cleanup.available && cleanup.runs.length > 0) ? (
           <section aria-labelledby="run-outcomes-heading" className="space-y-3">
