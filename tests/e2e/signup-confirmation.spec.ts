@@ -89,7 +89,7 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
 
   try {
     await page.goto("/");
-    await page.getByRole("link", { name: "Get Started Free" }).click();
+    await page.getByRole("link", { name: "Get started", exact: true }).click();
     await expect(page).toHaveURL(/\/auth\/sign-up$/);
 
     const logoResponse = await page.request.get(
