@@ -258,6 +258,10 @@ test.describe("Phase 08 assignments", () => {
       await expect(dueTime).toContainText("14:35");
       await kolkataPage.keyboard.press("Escape");
       await expect(dueTime).toBeFocused();
+      const scrollbarColors: Record<"light" | "dark", string> = {
+        light: "",
+        dark: "",
+      };
       for (const viewport of [
         { width: 375, height: 812 },
         { width: 768, height: 1024 },
@@ -266,6 +270,9 @@ test.describe("Phase 08 assignments", () => {
         await kolkataPage.setViewportSize(viewport);
         for (const colorScheme of ["light", "dark"] as const) {
           await kolkataPage.emulateMedia({ colorScheme });
+          await expect(kolkataPage.locator("html")).toHaveClass(
+            new RegExp(colorScheme),
+          );
           await dueTime.click();
           const timePopover = kolkataPage.locator(
             '[data-slot="popover-content"][data-state="open"]',
@@ -276,10 +283,34 @@ test.describe("Phase 08 assignments", () => {
           expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(
             viewport.width,
           );
+          const hours = kolkataPage.getByRole("listbox", { name: "Hours" });
+          const styles = await hours.evaluate((element) => ({
+            scrollbarWidth: getComputedStyle(element).scrollbarWidth,
+            scrollbarColor: getComputedStyle(element).scrollbarColor,
+            thumbColor: getComputedStyle(
+              element,
+              "::-webkit-scrollbar-thumb",
+            ).backgroundColor,
+            scrollable: element.scrollHeight > element.clientHeight,
+          }));
+          const pageScrollbar = await kolkataPage
+            .locator("html")
+            .evaluate((element) => ({
+              width: getComputedStyle(element).scrollbarWidth,
+              color: getComputedStyle(element).scrollbarColor,
+            }));
+          expect(styles.scrollbarWidth).toBe("thin");
+          expect(styles.scrollbarColor).not.toBe("auto");
+          expect(styles.thumbColor).not.toBe("rgba(0, 0, 0, 0)");
+          expect(styles.scrollable).toBe(true);
+          expect(pageScrollbar.width).toBe("thin");
+          expect(pageScrollbar.color).toBe(styles.scrollbarColor);
+          scrollbarColors[colorScheme] = styles.scrollbarColor;
           await kolkataPage.keyboard.press("Escape");
           await expect(dueTime).toBeFocused();
         }
       }
+      expect(scrollbarColors.light).not.toBe(scrollbarColors.dark);
 
       const createRequestPromise = kolkataPage.waitForRequest(
         (request) =>
