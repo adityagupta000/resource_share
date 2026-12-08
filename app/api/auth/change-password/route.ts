@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { changePassword } from "@/lib/auth/self-hosted";
+import {
+  changePassword,
+  StaffActionPasswordReuseError,
+} from "@/lib/auth/self-hosted";
 import { deleteSessionCookie } from "@/lib/auth/middleware";
 import { withAuthenticatedRateLimit } from "@/lib/api-utils";
 import { withCSRFProtection } from "@/lib/csrf.server";
@@ -64,6 +67,16 @@ const handlePOST = withCSRFProtection(async (request: NextRequest) => {
     deleteSessionCookie(response);
     return response;
   } catch (error) {
+    if (error instanceof StaffActionPasswordReuseError) {
+      return NextResponse.json(
+        {
+          error: error.message,
+          fieldErrors: { new_password: error.message },
+        },
+        { status: 400 },
+      );
+    }
+
     if (
       error instanceof Error &&
       error.message === "Current password is incorrect"

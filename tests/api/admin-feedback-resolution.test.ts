@@ -121,6 +121,10 @@ describe("PUT /api/admin/feedback/[id]", () => {
         operatorId,
         "separate-action-password",
         ["admin", "moderator"],
+        expect.objectContaining({ query: mockClientQuery }),
+      );
+      expect(mockTransaction.mock.invocationCallOrder[0]).toBeLessThan(
+        mockVerifyStaffActionPassword.mock.invocationCallOrder[0],
       );
       const updateSql = String(mockClientQuery.mock.calls[1][0]);
       expect(updateSql).toContain(
@@ -203,7 +207,7 @@ describe("PUT /api/admin/feedback/[id]", () => {
     expect(mockLogSecurityEvent).not.toHaveBeenCalled();
   });
 
-  it("does not enter the mutation transaction after action-password rejection", async () => {
+  it("does not query or update feedback after action-password rejection", async () => {
     mockVerifyStaffActionPassword.mockResolvedValueOnce({
       ok: false,
       response: NextResponse.json(
@@ -221,7 +225,14 @@ describe("PUT /api/admin/feedback/[id]", () => {
     );
 
     expect(response.status).toBe(403);
-    expect(mockTransaction).not.toHaveBeenCalled();
+    expect(mockTransaction).toHaveBeenCalledTimes(1);
+    expect(mockClientQuery).not.toHaveBeenCalled();
+    expect(mockVerifyStaffActionPassword).toHaveBeenCalledWith(
+      operatorId,
+      "incorrect-password",
+      ["admin", "moderator"],
+      expect.objectContaining({ query: mockClientQuery }),
+    );
     expect(mockLogSecurityEvent).not.toHaveBeenCalled();
   });
 });

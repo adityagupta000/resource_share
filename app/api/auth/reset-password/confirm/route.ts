@@ -4,7 +4,10 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { resetPassword } from "@/lib/auth/self-hosted";
+import {
+  resetPassword,
+  StaffActionPasswordReuseError,
+} from "@/lib/auth/self-hosted";
 import { getCanonicalAppUrl } from "@/lib/email/service";
 import { validatePasswordStrength } from "@/lib/auth/password-validation";
 import { z } from "zod";
@@ -97,6 +100,16 @@ async function handleResetConfirmation(request: NextRequest) {
       { status: 200 },
     );
   } catch (error) {
+    if (error instanceof StaffActionPasswordReuseError) {
+      return NextResponse.json(
+        {
+          error: error.message,
+          fieldErrors: { password: error.message },
+        },
+        { status: 400 },
+      );
+    }
+
     logSafeError("auth.password_reset.confirmation_failed", error, {
       requestId,
       operation: "confirm_password_reset",
