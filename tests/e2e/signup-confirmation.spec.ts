@@ -85,6 +85,9 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
   const initialPassword = "Initial-Demo-123!";
   const resetPassword = "Reset-Demo-456!";
   const secondaryContext = await browser.newContext({ baseURL });
+  await secondaryContext.setExtraHTTPHeaders({
+    "x-campusconnect-client-ip": "198.51.100.78",
+  });
   const secondaryPage = await secondaryContext.newPage();
 
   try {
@@ -128,7 +131,10 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
 
     const resend = await page.request.post(
       `${baseURL}/api/auth/resend-confirmation`,
-      { data: { email } },
+      {
+        data: { email },
+        headers: { "x-campusconnect-client-ip": "198.51.100.77" },
+      },
     );
     expect(resend.status(), await resend.text()).toBe(200);
     const resendBody = await resend.json();
@@ -166,6 +172,7 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
         password: initialPassword,
         name: "Release Demo Student",
       },
+      headers: { "x-campusconnect-client-ip": "198.51.100.77" },
     });
     expect(duplicate.status()).toBe(409);
 
@@ -198,7 +205,10 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
 
     const reusedReset = await page.request.post(
       `${baseURL}/api/auth/reset-password/confirm`,
-      { data: { token: resetLink.searchParams.get("token"), password: resetPassword } },
+      {
+        data: { token: resetLink.searchParams.get("token"), password: resetPassword },
+        headers: { "x-campusconnect-client-ip": "198.51.100.77" },
+      },
     );
     expect(reusedReset.status()).toBe(400);
 
