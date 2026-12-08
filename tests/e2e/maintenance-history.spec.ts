@@ -28,6 +28,56 @@ function addDays(date: string, days: number): string {
   return value.toISOString().slice(0, 10);
 }
 
+async function selectRangeOption(
+  page: import("@playwright/test").Page,
+  option: string,
+) {
+  await page.getByRole("combobox", {
+    name: "Workflow timeline range",
+  }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
+async function selectCalendarDate(
+  page: import("@playwright/test").Page,
+  fieldName: string,
+  targetDate: string,
+) {
+  const field = page.getByRole("button", { name: fieldName, exact: true });
+  const displayedDate = (await field.innerText()).trim();
+  const startDate = displayedDate.split("-").reverse().join("-");
+  await field.click();
+  const monthOffset = (date: string) => {
+    const [year, month] = date.split("-").map(Number);
+    return year * 12 + month - 1;
+  };
+  const difference = monthOffset(targetDate) - monthOffset(startDate);
+  const datePopover = page.locator(
+    '[data-slot="popover-content"][data-state="open"]',
+  );
+  const viewport = page.viewportSize();
+  const bounds = await datePopover.boundingBox();
+  expect(bounds).not.toBeNull();
+  expect(viewport).not.toBeNull();
+  expect(bounds!.x).toBeGreaterThanOrEqual(0);
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport!.width);
+  const calendar = datePopover.locator('[data-slot="calendar"]');
+  const navigation = calendar.getByRole("button", {
+    name: difference < 0 ? "Go to the Previous Month" : "Go to the Next Month",
+    exact: true,
+  });
+  for (let index = 0; index < Math.abs(difference); index += 1) {
+    await navigation.click();
+  }
+  const dateToken = await page.evaluate((date) => {
+    const [year, month, day] = date.split("-").map(Number);
+    return new Date(year, month - 1, day).toLocaleDateString();
+  }, targetDate);
+  await calendar
+    .locator(`button[data-day="${dateToken}"]`)
+    .click();
+}
+
 test("Admin preview filters its fictional runs without loading live history", async ({
   browser,
 }) => {
@@ -57,7 +107,7 @@ test("Admin preview filters its fictional runs without loading live history", as
     const rangePicker = page.getByRole("combobox", {
       name: "Workflow timeline range",
     });
-    await expect(rangePicker).toHaveValue("30d");
+    await expect(rangePicker).toHaveText("Last 30 days");
     const summary = page.locator('[aria-label^="Run outcome summary"]');
     await expect(summary).toHaveAttribute(
       "aria-label",
@@ -76,18 +126,17 @@ test("Admin preview filters its fictional runs without loading live history", as
       page.getByRole("table", { name: /Workflow run outcomes/ }),
     ).toHaveCount(0);
 
-    await rangePicker.selectOption("7d");
+    await selectRangeOption(page, "Last 7 days");
     await expect(page.getByText(/daily buckets/)).toBeVisible();
-    await rangePicker.selectOption("12m");
+    await selectRangeOption(page, "Last 12 months");
     await expect(page.getByText(/monthly buckets/)).toBeVisible();
 
-    await rangePicker.selectOption("custom");
-    const from = page.getByRole("textbox", { name: "From" });
-    const to = page.getByRole("textbox", { name: "To" });
+    await selectRangeOption(page, "Custom");
+    const from = page.getByRole("button", { name: "From", exact: true });
     await expect(from).toBeVisible();
     const olderDate = addDays(today, -400);
-    await from.fill(olderDate);
-    await to.fill(olderDate);
+    await selectCalendarDate(page, "From", olderDate);
+    await selectCalendarDate(page, "To", olderDate);
     await page.getByRole("button", { name: "Apply", exact: true }).click();
     await expect(page.getByText(/daily buckets/)).toBeVisible();
     await expect(
@@ -97,10 +146,10 @@ test("Admin preview filters its fictional runs without loading live history", as
       page.getByRole("table", { name: /Workflow run outcomes/ }),
     ).toHaveCount(0);
 
-    await page.getByRole("combobox", { name: "Workflow timeline range" }).selectOption("custom");
+    await selectRangeOption(page, "Custom");
     const mixedOutcomeDate = addDays(today, -1);
-    await from.fill(mixedOutcomeDate);
-    await to.fill(mixedOutcomeDate);
+    await selectCalendarDate(page, "From", mixedOutcomeDate);
+    await selectCalendarDate(page, "To", mixedOutcomeDate);
     await page.getByRole("button", { name: "Apply", exact: true }).click();
     await expect(summary).toHaveAttribute(
       "aria-label",
@@ -170,6 +219,22 @@ test("Admin preview filters its fictional runs without loading live history", as
       await page.setViewportSize(viewport);
       for (const colorScheme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme });
+        const fromPicker = page.getByRole("button", {
+          name: "From",
+          exact: true,
+        });
+        await fromPicker.click();
+        const datePopover = page.locator(
+          '[data-slot="popover-content"][data-state="open"]',
+        );
+        const popoverBounds = await datePopover.boundingBox();
+        expect(popoverBounds).not.toBeNull();
+        expect(popoverBounds!.x).toBeGreaterThanOrEqual(0);
+        expect(popoverBounds!.x + popoverBounds!.width).toBeLessThanOrEqual(
+          viewport.width,
+        );
+        await page.keyboard.press("Escape");
+        await expect(fromPicker).toBeFocused();
         const layout = await page.evaluate(() => ({
           pageWidth: document.documentElement.scrollWidth,
           viewportWidth: window.innerWidth,
@@ -211,9 +276,9 @@ test("a real Admin sees the same range picker over the existing run loader", asy
     const rangePicker = page.getByRole("combobox", {
       name: "Workflow timeline range",
     });
-    await expect(rangePicker).toHaveValue("30d");
+    await expect(rangePicker).toHaveText("Last 30 days");
     await expect(page.getByRole("textbox", { name: "From" })).toHaveCount(0);
-    await rangePicker.selectOption("12m");
+    await selectRangeOption(page, "Last 12 months");
     await expect(page.getByText(/monthly buckets/)).toBeVisible();
     await expect(page.getByText(/latest 10 loaded runs per workflow/)).toBeVisible();
     await expect(
@@ -222,6 +287,18 @@ test("a real Admin sees the same range picker over the existing run loader", asy
     await expect(
       page.getByRole("heading", { name: "Recorded Rollbacks" }),
     ).toBeVisible();
+    await selectRangeOption(page, "Custom");
+    await page.getByRole("button", { name: "From", exact: true }).click();
+    await page
+      .locator('[data-slot="popover-content"][data-state="open"]')
+      .getByRole("button", { name: "Today", exact: true })
+      .click();
+    await page.getByRole("button", { name: "To", exact: true }).click();
+    await page
+      .locator('[data-slot="popover-content"][data-state="open"]')
+      .getByRole("button", { name: "Today", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
 
     for (const viewport of [
       { width: 375, height: 812 },
@@ -231,6 +308,22 @@ test("a real Admin sees the same range picker over the existing run loader", asy
       await page.setViewportSize(viewport);
       for (const colorScheme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme });
+        const fromPicker = page.getByRole("button", {
+          name: "From",
+          exact: true,
+        });
+        await fromPicker.click();
+        const datePopover = page.locator(
+          '[data-slot="popover-content"][data-state="open"]',
+        );
+        const popoverBounds = await datePopover.boundingBox();
+        expect(popoverBounds).not.toBeNull();
+        expect(popoverBounds!.x).toBeGreaterThanOrEqual(0);
+        expect(popoverBounds!.x + popoverBounds!.width).toBeLessThanOrEqual(
+          viewport.width,
+        );
+        await page.keyboard.press("Escape");
+        await expect(fromPicker).toBeFocused();
         expect(
           await page.evaluate(
             () => document.documentElement.scrollWidth <= window.innerWidth,

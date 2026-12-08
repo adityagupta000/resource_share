@@ -11,6 +11,56 @@ import {
   type Phase08User,
 } from "./phase08-fixture";
 
+async function selectCalendarDate(
+  page: import("@playwright/test").Page,
+  fieldName: string,
+  targetDate: string,
+) {
+  const field = page.getByRole("button", { name: fieldName, exact: true });
+  const displayedDate = (await field.innerText()).trim();
+  const startDate = displayedDate === "Select date"
+    ? await page.evaluate(() => {
+        const now = new Date();
+        return [
+          now.getFullYear(),
+          String(now.getMonth() + 1).padStart(2, "0"),
+          String(now.getDate()).padStart(2, "0"),
+        ].join("-");
+      })
+    : displayedDate.split("-").reverse().join("-");
+
+  await field.click();
+  const monthOffset = (date: string) => {
+    const [year, month] = date.split("-").map(Number);
+    return year * 12 + month - 1;
+  };
+  const difference = monthOffset(targetDate) - monthOffset(startDate);
+  const datePopover = page.locator(
+    '[data-slot="popover-content"][data-state="open"]',
+  );
+  const viewport = page.viewportSize();
+  const bounds = await datePopover.boundingBox();
+  expect(bounds).not.toBeNull();
+  expect(viewport).not.toBeNull();
+  expect(bounds!.x).toBeGreaterThanOrEqual(0);
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport!.width);
+  const calendar = datePopover.locator('[data-slot="calendar"]');
+  const navigation = calendar.getByRole("button", {
+    name: difference < 0 ? "Go to the Previous Month" : "Go to the Next Month",
+    exact: true,
+  });
+  for (let index = 0; index < Math.abs(difference); index += 1) {
+    await navigation.click();
+  }
+  const dateToken = await page.evaluate((date) => {
+    const [year, month, day] = date.split("-").map(Number);
+    return new Date(year, month - 1, day).toLocaleDateString();
+  }, targetDate);
+  await calendar
+    .locator(`button[data-day="${dateToken}"]`)
+    .click();
+}
+
 test.describe("Phase 08 assignments", () => {
   test.describe.configure({ mode: "serial" });
   test.skip(
@@ -101,9 +151,7 @@ test.describe("Phase 08 assignments", () => {
         String(dueDate.getMonth() + 1).padStart(2, "0"),
         String(dueDate.getDate()).padStart(2, "0"),
       ].join("-");
-      await page
-        .getByLabel("Due Date")
-        .fill(localDueDate);
+      await selectCalendarDate(page, "Due Date", localDueDate);
       await page.getByRole("combobox").click();
       await page.getByRole("option", { name: "High" }).click();
       await page.getByRole("button", { name: "Add Assignment" }).click();
@@ -183,20 +231,55 @@ test.describe("Phase 08 assignments", () => {
         "America/Los_Angeles",
         "2026-12-05T03:00:00.000Z",
       );
-      await expect(losAngelesPage.getByLabel("Due Date")).toHaveAttribute(
-        "min",
-        "2026-12-04",
-      );
+      await expect(
+        losAngelesPage.locator('input[type="date"][name="dueDate"]'),
+      ).toHaveAttribute("min", "2026-12-04");
 
       const kolkataPage = await openAt(
         "Asia/Kolkata",
         "2026-12-04T19:00:00.000Z",
       );
-      const dueDate = kolkataPage.getByLabel("Due Date");
-      await expect(dueDate).toHaveAttribute("min", "2026-12-05");
-      await expect(kolkataPage.getByLabel("Due Time")).toHaveValue("23:59");
+      await expect(
+        kolkataPage.locator('input[type="date"][name="dueDate"]'),
+      ).toHaveAttribute("min", "2026-12-05");
+      const dueTime = kolkataPage.getByRole("button", { name: "Due Time" });
+      await expect(dueTime).toContainText("23:59");
       await kolkataPage.getByLabel("Title").fill(title);
-      await dueDate.fill("2026-12-05");
+      await selectCalendarDate(kolkataPage, "Due Date", "2026-12-05");
+      await dueTime.click();
+      await kolkataPage
+        .getByRole("listbox", { name: "Hours" })
+        .getByRole("option", { name: "14", exact: true })
+        .click();
+      await kolkataPage
+        .getByRole("listbox", { name: "Minutes" })
+        .getByRole("option", { name: "35", exact: true })
+        .click();
+      await expect(dueTime).toContainText("14:35");
+      await kolkataPage.keyboard.press("Escape");
+      await expect(dueTime).toBeFocused();
+      for (const viewport of [
+        { width: 375, height: 812 },
+        { width: 768, height: 1024 },
+        { width: 1280, height: 900 },
+      ]) {
+        await kolkataPage.setViewportSize(viewport);
+        for (const colorScheme of ["light", "dark"] as const) {
+          await kolkataPage.emulateMedia({ colorScheme });
+          await dueTime.click();
+          const timePopover = kolkataPage.locator(
+            '[data-slot="popover-content"][data-state="open"]',
+          );
+          const bounds = await timePopover.boundingBox();
+          expect(bounds).not.toBeNull();
+          expect(bounds!.x).toBeGreaterThanOrEqual(0);
+          expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(
+            viewport.width,
+          );
+          await kolkataPage.keyboard.press("Escape");
+          await expect(dueTime).toBeFocused();
+        }
+      }
 
       const createRequestPromise = kolkataPage.waitForRequest(
         (request) =>
@@ -215,7 +298,7 @@ test.describe("Phase 08 assignments", () => {
       const createRequest = await createRequestPromise;
       expect(createRequest.postDataJSON()).toMatchObject({
         title,
-        due_date: "2026-12-05T18:29:00.000Z",
+        due_date: "2026-12-05T09:05:00.000Z",
       });
       expect((await createResponsePromise).status()).toBe(201);
       await expect(kolkataPage).toHaveURL(/\/assignments$/);

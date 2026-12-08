@@ -13,6 +13,8 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { DatePicker } from "@/components/ui/date-picker"
+import { TimePicker } from "@/components/ui/time-picker"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ArrowLeft, CheckSquare, Loader2 } from "lucide-react"
@@ -159,14 +161,13 @@ export default function CreateAssignmentPage() {
             <div className="grid gap-4 md:grid-cols-3">
               <div className="space-y-2">
                 <Label htmlFor="dueDate">Due Date</Label>
-                <Input
+                <DatePicker
                   id="dueDate"
                   name="dueDate"
-                  type="date"
+                  required
                   min={today}
                   value={formData.dueDate}
-                  onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })}
-                  required
+                  onChange={(dueDate) => setFormData({ ...formData, dueDate })}
                   aria-invalid={Boolean(fieldErrors.due_date)}
                   aria-describedby={fieldErrors.due_date ? "due-date-error" : undefined}
                   className="bg-background"
@@ -176,11 +177,10 @@ export default function CreateAssignmentPage() {
 
               <div className="space-y-2">
                 <Label htmlFor="dueTime">Due Time</Label>
-                <Input
+                <TimePicker
                   id="dueTime"
-                  type="time"
                   value={formData.dueTime}
-                  onChange={(e) => setFormData({ ...formData, dueTime: e.target.value })}
+                  onChange={(dueTime) => setFormData({ ...formData, dueTime })}
                   className="bg-background"
                 />
               </div>

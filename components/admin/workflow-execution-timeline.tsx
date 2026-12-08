@@ -19,6 +19,14 @@ import {
 } from "recharts";
 import { Button } from "@/components/ui/button";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { DatePicker } from "@/components/ui/date-picker";
+import {
   Card,
   CardContent,
   CardDescription,
@@ -399,11 +407,9 @@ export function WorkflowExecutionTimeline({
         <div className="w-full min-w-0 space-y-3 md:w-auto md:max-w-full">
           <label className="grid gap-1 text-sm font-medium md:min-w-48">
             Range
-            <select
-              aria-label="Workflow timeline range"
+            <Select
               value={selectedPreset}
-              onChange={(event) => {
-                const value = event.currentTarget.value;
+              onValueChange={(value) => {
                 if (value === "custom") {
                   setSelectedPreset("custom");
                   setRangeError(null);
@@ -411,14 +417,21 @@ export function WorkflowExecutionTimeline({
                   applyPreset(value);
                 }
               }}
-              className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {RANGE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger
+                aria-label="Workflow timeline range"
+                className="h-9 w-full min-w-0 bg-background"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {RANGE_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
           {selectedPreset === "custom" ? (
             <form
@@ -428,26 +441,26 @@ export function WorkflowExecutionTimeline({
             >
               <label className="grid min-w-0 gap-1 text-sm font-medium">
                 From
-                <input
-                  type="date"
+                <DatePicker
+                  ariaLabel="From"
                   value={fromValue}
-                  onChange={(event) => {
-                    setFromValue(event.target.value);
+                  onChange={(value) => {
+                    setFromValue(value);
                     setRangeError(null);
                   }}
-                  className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  allowClear
                 />
               </label>
               <label className="grid min-w-0 gap-1 text-sm font-medium">
                 To
-                <input
-                  type="date"
+                <DatePicker
+                  ariaLabel="To"
                   value={toValue}
-                  onChange={(event) => {
-                    setToValue(event.target.value);
+                  onChange={(value) => {
+                    setToValue(value);
                     setRangeError(null);
                   }}
-                  className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  allowClear
                 />
               </label>
               <Button type="submit" variant="outline">
