@@ -71,6 +71,26 @@ for (const choice of previewChoices) {
   });
 }
 
+test("exiting a demo preview returns to homepage preview choices", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Admin preview" }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+
+  await page.getByTitle("Exit preview").click();
+
+  await expect(page).toHaveURL(new URL("/", appBaseURL).toString());
+  await expect(
+    page.getByRole("button", { name: "Admin preview" }),
+  ).toBeVisible();
+  expect(
+    (await page.context().cookies()).some(
+      (cookie) => cookie.name === "campusconnect_preview",
+    ),
+  ).toBe(false);
+});
+
 test("keeps staff preview actions read-only and restores focus", async ({
   page,
 }) => {

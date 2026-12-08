@@ -218,9 +218,9 @@ export function Sidebar({ profile, isPreview = false }: SidebarProps) {
         });
         const result = await response.json();
         if (!response.ok) throw new Error("Could not exit preview mode.");
-        window.location.assign(result.destination || "/auth/login");
+        window.location.assign(result.destination || "/");
       } catch {
-        router.push("/auth/login");
+        router.push("/");
       }
       return;
     }

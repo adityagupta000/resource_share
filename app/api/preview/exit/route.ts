@@ -37,7 +37,7 @@ async function getWorkspaceDestination(
   }
 
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
-  if (!token) return "/auth/login";
+  if (!token) return "/";
   try {
     return (await verifyJWTOnly(token)) ? "/dashboard" : "/auth/login";
   } catch {
