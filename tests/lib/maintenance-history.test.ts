@@ -5,6 +5,10 @@ import { getDashboardProfile, getUser } from "@/lib/auth/server";
 import MaintenancePage from "@/app/(dashboard)/admin/maintenance/page";
 import type { MaintenanceWorkflowRun } from "@/lib/maintenance-history";
 import { redirect } from "next/navigation";
+import {
+  getMaintenanceTimeline,
+  getPreviewMaintenanceTimelineData,
+} from "@/lib/maintenance-history";
 
 jest.mock("@/lib/auth/server", () => ({
   getDashboardProfile: jest.fn(),
@@ -65,10 +69,11 @@ function workflowRun(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function apiResponse(runs: unknown[]) {
+function apiResponse(runs: unknown[], link?: string) {
   return {
     ok: true,
     status: 200,
+    headers: new Headers(link ? { link } : undefined),
     json: async () => ({ workflow_runs: runs }),
   } as Response;
 }
@@ -241,6 +246,146 @@ describe("admin maintenance history page data", () => {
     expect(
       page.props.backup.runs.every(
         (run: MaintenanceWorkflowRun) => run.head_branch === "main",
+      ),
+    ).toBe(true);
+  });
+
+  it("uses date-scoped paginated reads and the existing server cache", async () => {
+    const requestUrls: URL[] = [];
+    fetchMock.mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      requestUrls.push(url);
+      const workflow = url.pathname.includes("hosted-backup.yml")
+        ? "backup"
+        : "cleanup";
+      const page = url.searchParams.get("page");
+      if (workflow === "backup" && page === "1") {
+        return apiResponse(
+          [workflowRun({ id: 401 })],
+          '<https://api.github.com/next?page=2>; rel="next"',
+        );
+      }
+      if (workflow === "backup" && page === "2") {
+        return apiResponse([workflowRun({ id: 402 })]);
+      }
+      return apiResponse([]);
+    });
+
+    const data = await getMaintenanceTimeline({
+      from: "2026-12-01",
+      to: "2026-12-07",
+    });
+
+    const backupRequests = requestUrls.filter((url) =>
+      url.pathname.includes("hosted-backup.yml"),
+    );
+    expect(backupRequests).toHaveLength(2);
+    for (const url of requestUrls) {
+      expect(url.searchParams.get("branch")).toBe("main");
+      expect(url.searchParams.get("created")).toBe(
+        "2026-11-30T18:30:00.000Z..2026-12-07T18:29:59.999Z",
+      );
+      expect(url.searchParams.get("per_page")).toBe("100");
+      const call = fetchMock.mock.calls.find(
+        ([input]) => String(input) === url.toString(),
+      );
+      expect(call?.[1]).toMatchObject({
+        cache: "force-cache",
+        next: { revalidate: 900 },
+      });
+    }
+    expect(data.backup).toMatchObject({
+      available: true,
+      complete: true,
+      runs: [{ id: 401 }, { id: 402 }],
+    });
+    expect(data.cleanup).toMatchObject({
+      available: true,
+      complete: true,
+      runs: [],
+    });
+  });
+
+  it("marks a workflow incomplete when a later page fails", async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes("hosted-backup.yml")) {
+        if (url.searchParams.get("page") === "1") {
+          return apiResponse(
+            [workflowRun({ id: 501 })],
+            '<https://api.github.com/next?page=2>; rel="next"',
+          );
+        }
+        return {
+          ok: false,
+          status: 503,
+          headers: new Headers(),
+        } as Response;
+      }
+      return apiResponse([]);
+    });
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    const data = await getMaintenanceTimeline({
+      from: "2026-12-01",
+      to: "2026-12-07",
+    });
+
+    expect(data.backup).toMatchObject({
+      available: true,
+      complete: false,
+      runs: [{ id: 501 }],
+      message: "GitHub history could not be fully loaded for this period.",
+    });
+    expect(data.cleanup).toMatchObject({
+      available: true,
+      complete: true,
+      runs: [],
+    });
+    errorSpy.mockRestore();
+  });
+
+  it("reports the pagination cap instead of claiming complete history", async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes("hosted-backup.yml")) {
+        return apiResponse(
+          [workflowRun({ id: Number(url.searchParams.get("page")) })],
+          '<https://api.github.com/next?page=next>; rel="next"',
+        );
+      }
+      return apiResponse([]);
+    });
+
+    const data = await getMaintenanceTimeline({
+      from: "2026-01-01",
+      to: "2026-12-31",
+    });
+
+    expect(
+      fetchMock.mock.calls.filter(([input]) =>
+        String(input).includes("hosted-backup.yml"),
+      ),
+    ).toHaveLength(10);
+    expect(data.backup).toMatchObject({
+      available: true,
+      complete: false,
+      message: "GitHub history reached the page limit for this period.",
+    });
+  });
+
+  it("creates preview timeline data locally with complete fictional runs", () => {
+    const data = getPreviewMaintenanceTimelineData({
+      from: "2026-12-01",
+      to: "2026-12-07",
+    });
+
+    expect(data.bucketSize).toBe("daily");
+    expect(data.backup.complete).toBe(true);
+    expect(data.cleanup.complete).toBe(true);
+    expect(
+      [...data.backup.runs, ...data.cleanup.runs].every(
+        (run) => run.html_url === null,
       ),
     ).toBe(true);
   });

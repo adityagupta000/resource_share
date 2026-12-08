@@ -154,6 +154,8 @@ flowchart TD
 | Scheduler rollback | An operator restores the prior Worker version, cron settings, and scheduler mode after a cutover or test. | The December 2 record identifies the restored Worker and settings. This rollback changed scheduling configuration. |
 | Data restore | An operator restores a backup into an isolated target and checks database state and file access. | The timed restore record identifies the tested archive and the checks performed on the recovered data. |
 
+Admin Maintenance History includes a date-filtered workflow execution timeline. Its filters apply only to the chart; the outcome summaries and run-history tables continue to show their existing recent-run data.
+
 [Backup and key handling](docs/DISASTER_RECOVERY.md) · [Restore evidence](docs/RESTORE_EVIDENCE.md) · [Scheduler and rollback records](docs/SCHEDULER_EVIDENCE.md) · [Cleanup policy](docs/CLEANUP_POLICY.md)
 
 ## How to verify a change

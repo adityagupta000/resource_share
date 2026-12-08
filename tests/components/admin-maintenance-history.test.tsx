@@ -2,6 +2,12 @@ import { render, screen } from "@testing-library/react";
 import { MaintenanceHistory } from "@/components/admin/maintenance-history";
 import type { MaintenanceHistoryData } from "@/lib/maintenance-history";
 
+jest.mock("@/components/admin/workflow-execution-timeline", () => ({
+  WorkflowExecutionTimeline: () => (
+    <div>Workflow execution timeline</div>
+  ),
+}));
+
 const run = {
   id: 101,
   run_number: 14,
@@ -15,6 +21,20 @@ const run = {
   head_branch: "main",
 };
 
+const initialTimelineRange = {
+  from: "2026-12-01",
+  to: "2026-12-07",
+};
+
+function renderHistory(history: MaintenanceHistoryData) {
+  return render(
+    <MaintenanceHistory
+      {...history}
+      initialTimelineRange={initialTimelineRange}
+    />,
+  );
+}
+
 describe("MaintenanceHistory", () => {
   it("shows skipped workflow dispatch runs with IST time and a GitHub link", () => {
     const history: MaintenanceHistoryData = {
@@ -22,7 +42,7 @@ describe("MaintenanceHistory", () => {
       cleanup: { available: true, runs: [run] },
     };
 
-    render(<MaintenanceHistory {...history} />);
+    renderHistory(history);
 
     expect(screen.getAllByText("Skipped")).toHaveLength(4);
     expect(screen.getAllByText("Workflow dispatch")).toHaveLength(2);
@@ -48,7 +68,7 @@ describe("MaintenanceHistory", () => {
       },
     };
 
-    render(<MaintenanceHistory {...history} />);
+    renderHistory(history);
 
     expect(
       screen.getByRole("img", {
@@ -64,7 +84,7 @@ describe("MaintenanceHistory", () => {
     expect(screen.getByText("Outcome mix · latest 3 runs")).toBeInTheDocument();
   });
 
-  it("plots daily backup and cleanup activity from run timestamps", () => {
+  it("renders the shared timeline without changing existing outcome summaries", () => {
     const history: MaintenanceHistoryData = {
       backup: {
         available: true,
@@ -81,17 +101,12 @@ describe("MaintenanceHistory", () => {
       cleanup: { available: true, runs: [run] },
     };
 
-    render(<MaintenanceHistory {...history} />);
+    renderHistory(history);
 
-    expect(
-      screen.getByRole("img", {
-        name: "Daily workflow run counts from 2 Dec to 3 Dec. Backups: 2 runs; Cleanups: 1 run.",
-      }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Workflow run activity")).toBeInTheDocument();
-    expect(screen.getByText("Runs per day")).toBeInTheDocument();
-    expect(screen.getByText("Date (IST)")).toBeInTheDocument();
-    expect(screen.getByText("Source: latest available GitHub Actions runs on main.")).toBeInTheDocument();
+    expect(screen.getByText("Workflow execution timeline")).toBeInTheDocument();
+    expect(screen.getByText("Run outcomes")).toBeInTheDocument();
+    expect(screen.getAllByRole("table")).toHaveLength(2);
+    expect(screen.getByRole("heading", { name: "Recorded Rollbacks" })).toBeInTheDocument();
   });
 
   it("omits a chart when workflow history is unavailable or empty", () => {
@@ -100,12 +115,12 @@ describe("MaintenanceHistory", () => {
       cleanup: { available: true, runs: [] },
     };
 
-    render(<MaintenanceHistory {...history} />);
+    renderHistory(history);
 
     expect(screen.queryByRole("img", { name: /run outcomes:/ })).toBeNull();
     expect(
-      screen.queryByRole("img", { name: /Daily workflow run counts/ }),
-    ).toBeNull();
+      screen.getByText("Workflow execution timeline"),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Run outcomes")).toBeNull();
   });
 
@@ -115,12 +130,12 @@ describe("MaintenanceHistory", () => {
       cleanup: { available: true, runs: [run] },
     };
 
-    render(<MaintenanceHistory {...history} />);
+    renderHistory(history);
 
     expect(
       screen.getByText(/GitHub Actions history is unavailable right now/),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("Cleanups")).toHaveLength(3);
+    expect(screen.getAllByText("Cleanups")).toHaveLength(2);
     expect(screen.getByText("#14")).toBeInTheDocument();
     expect(screen.getByText("December 2, 2026")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open runbook record" })).toHaveAttribute(

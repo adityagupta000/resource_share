@@ -1,11 +1,23 @@
 import { getDashboardProfile, getUser } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
+import {
+  getISTQueryBounds,
+  getTimelineBucketSize,
+  getPreviewMaintenanceTimeline,
+  type MaintenanceTimelineData,
+  type TimelineRange,
+  type TimelineWorkflowHistory,
+} from "@/lib/maintenance-timeline";
 
 const GITHUB_API = "https://api.github.com";
 const WORKFLOW_FILES = {
   backup: "hosted-backup.yml",
   cleanup: "hosted-cleanup.yml",
 } as const;
+const WORKFLOW_RUNS_PER_PAGE = 100;
+const MAX_TIMELINE_PAGES = 10;
+
+type WorkflowKey = keyof typeof WORKFLOW_FILES;
 
 export type MaintenanceWorkflowRun = {
   id: number;
@@ -13,7 +25,7 @@ export type MaintenanceWorkflowRun = {
   event: string;
   status: string;
   conclusion: string | null;
-  html_url: string;
+  html_url: string | null;
   created_at: string;
   run_started_at: string | null;
   head_branch: string;
@@ -72,15 +84,7 @@ function unavailableHistory(): WorkflowHistory {
   return { available: false, runs: [] };
 }
 
-async function fetchWorkflowHistory(
-  workflow: (typeof WORKFLOW_FILES)[keyof typeof WORKFLOW_FILES],
-): Promise<WorkflowHistory> {
-  const url = new URL(
-    `${GITHUB_API}/repos/adityagupta000/resource_share/actions/workflows/${workflow}/runs`,
-  );
-  url.searchParams.set("branch", "main");
-  url.searchParams.set("per_page", "10");
-
+function getGitHubHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
     "User-Agent": "CampusConnect-Maintenance-History",
@@ -90,28 +94,51 @@ async function fetchWorkflowHistory(
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
+  return headers;
+}
+
+function hasNextPage(response: Response): boolean {
+  return /rel="next"/.test(response.headers.get("link") ?? "");
+}
+
+function logGitHubFailure(
+  workflow: string,
+  status: number,
+  headers: Headers,
+): void {
+  console.error(
+    `GitHub maintenance history request failed for ${workflow}: HTTP ${status}`,
+    {
+      rateLimit: {
+        limit: headers.get("x-ratelimit-limit"),
+        remaining: headers.get("x-ratelimit-remaining"),
+        reset: headers.get("x-ratelimit-reset"),
+        resource: headers.get("x-ratelimit-resource"),
+        retryAfter: headers.get("retry-after"),
+      },
+    },
+  );
+}
+
+async function fetchWorkflowHistory(
+  workflow: (typeof WORKFLOW_FILES)[WorkflowKey],
+): Promise<WorkflowHistory> {
+  const url = new URL(
+    `${GITHUB_API}/repos/adityagupta000/resource_share/actions/workflows/${workflow}/runs`,
+  );
+  url.searchParams.set("branch", "main");
+  url.searchParams.set("per_page", "10");
 
   try {
     const response = await fetch(url, {
-      headers,
+      headers: getGitHubHeaders(),
       cache: "force-cache",
       next: { revalidate: 900 },
       signal: AbortSignal.timeout(5_000),
     });
 
     if (!response.ok) {
-      console.error(
-        `GitHub maintenance history request failed for ${workflow}: HTTP ${response.status}`,
-        {
-          rateLimit: {
-            limit: response.headers.get("x-ratelimit-limit"),
-            remaining: response.headers.get("x-ratelimit-remaining"),
-            reset: response.headers.get("x-ratelimit-reset"),
-            resource: response.headers.get("x-ratelimit-resource"),
-            retryAfter: response.headers.get("retry-after"),
-          },
-        },
-      );
+      logGitHubFailure(workflow, response.status, response.headers);
       return unavailableHistory();
     }
 
@@ -139,6 +166,102 @@ async function fetchWorkflowHistory(
   }
 }
 
+async function fetchWorkflowTimeline(
+  key: WorkflowKey,
+  range: TimelineRange,
+): Promise<TimelineWorkflowHistory> {
+  const { from, to } = getISTQueryBounds(range);
+  const runs: MaintenanceWorkflowRun[] = [];
+  let page = 1;
+  let available = false;
+  let complete = true;
+  let message: string | undefined;
+
+  while (page <= MAX_TIMELINE_PAGES) {
+    const url = new URL(
+      `${GITHUB_API}/repos/adityagupta000/resource_share/actions/workflows/${WORKFLOW_FILES[key]}/runs`,
+    );
+    url.searchParams.set("branch", "main");
+    url.searchParams.set("created", `${from}..${to}`);
+    url.searchParams.set("per_page", String(WORKFLOW_RUNS_PER_PAGE));
+    url.searchParams.set("page", String(page));
+
+    try {
+      const response = await fetch(url, {
+        headers: getGitHubHeaders(),
+        cache: "force-cache",
+        next: { revalidate: 900 },
+        signal: AbortSignal.timeout(5_000),
+      });
+
+      if (!response.ok) {
+        logGitHubFailure(`${WORKFLOW_FILES[key]} timeline`, response.status, response.headers);
+        complete = false;
+        message = "GitHub history could not be fully loaded for this period.";
+        break;
+      }
+
+      const payload: unknown = await response.json();
+      if (!isRecord(payload) || !Array.isArray(payload.workflow_runs)) {
+        console.error(
+          `GitHub maintenance timeline response was invalid for ${WORKFLOW_FILES[key]}`,
+        );
+        complete = false;
+        message = "GitHub returned an invalid response for this period.";
+        break;
+      }
+
+      available = true;
+      const pageRuns = payload.workflow_runs.filter(isGitHubRun);
+      if (pageRuns.length !== payload.workflow_runs.length) {
+        complete = false;
+        message = "Some GitHub run records could not be read for this period.";
+      }
+      runs.push(...pageRuns.filter((run) => run.head_branch === "main"));
+
+      if (!hasNextPage(response)) {
+        break;
+      }
+      if (page === MAX_TIMELINE_PAGES) {
+        complete = false;
+        message = "GitHub history reached the page limit for this period.";
+        break;
+      }
+      page += 1;
+    } catch (error) {
+      console.error(
+        `GitHub maintenance timeline unavailable for ${WORKFLOW_FILES[key]}`,
+        error,
+      );
+      complete = false;
+      message = "GitHub history could not be fully loaded for this period.";
+      break;
+    }
+  }
+
+  return {
+    available,
+    complete: available && complete,
+    runs,
+    ...(message ? { message } : {}),
+  };
+}
+
+export async function getMaintenanceTimeline(
+  range: TimelineRange,
+): Promise<MaintenanceTimelineData> {
+  const [backup, cleanup] = await Promise.all([
+    fetchWorkflowTimeline("backup", range),
+    fetchWorkflowTimeline("cleanup", range),
+  ]);
+  return {
+    ...range,
+    bucketSize: getTimelineBucketSize(range),
+    backup,
+    cleanup,
+  };
+}
+
 export async function getAuthorizedMaintenanceHistory(): Promise<MaintenanceHistoryData> {
   const { user, error } = await getUser();
   if (error || !user) {
@@ -163,7 +286,7 @@ export async function getAuthorizedMaintenanceHistory(): Promise<MaintenanceHist
       event: "schedule",
       status,
       conclusion,
-      html_url: `https://github.com/example/campusconnect-preview/actions/runs/${id}`,
+      html_url: null,
       created_at: createdAt,
       run_started_at: createdAt,
       head_branch: "main",
@@ -188,4 +311,14 @@ export async function getAuthorizedMaintenanceHistory(): Promise<MaintenanceHist
   ]);
 
   return { backup, cleanup };
+}
+
+export function getPreviewMaintenanceTimelineData(
+  range: TimelineRange,
+): MaintenanceTimelineData {
+  return {
+    ...range,
+    bucketSize: getTimelineBucketSize(range),
+    ...getPreviewMaintenanceTimeline(),
+  };
 }
