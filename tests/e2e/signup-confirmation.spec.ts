@@ -88,6 +88,9 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
   const secondaryPage = await secondaryContext.newPage();
 
   try {
+    await page.setExtraHTTPHeaders({
+      "x-campusconnect-client-ip": "198.51.100.77",
+    });
     await page.goto("/");
     await page.getByRole("link", { name: "Get started", exact: true }).click();
     await expect(page).toHaveURL(/\/auth\/sign-up$/);
@@ -104,7 +107,14 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
     await page.locator("#repeat-password").fill(initialPassword);
     const submit = page.getByRole("button", { name: "Create account" });
     await expect(submit).toBeEnabled();
+    const signupResponse = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/auth/signup" &&
+        response.request().method() === "POST",
+    );
     await submit.click();
+    const signup = await signupResponse;
+    expect(signup.status(), await signup.text()).toBe(200);
     await expect(page).toHaveURL(/\/auth\/sign-up-success/);
 
     const firstEmail = await waitForMessage(
