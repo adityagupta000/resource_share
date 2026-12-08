@@ -52,15 +52,35 @@ describe("admin maintenance timeline endpoint", () => {
       from: "2026-12-01",
       to: "2026-12-07",
       bucketSize: "daily",
-      backup: { available: true, complete: true, runs: [] },
-      cleanup: { available: true, complete: true, runs: [] },
+      backup: {
+        available: true,
+        complete: true,
+        coverageStart: null,
+        runs: [],
+      },
+      cleanup: {
+        available: true,
+        complete: true,
+        coverageStart: null,
+        runs: [],
+      },
     });
     getPreviewTimelineMock.mockReturnValue({
       from: "2026-12-01",
       to: "2026-12-07",
       bucketSize: "daily",
-      backup: { available: true, complete: true, runs: [] },
-      cleanup: { available: true, complete: true, runs: [] },
+      backup: {
+        available: true,
+        complete: true,
+        coverageStart: null,
+        runs: [],
+      },
+      cleanup: {
+        available: true,
+        complete: true,
+        coverageStart: null,
+        runs: [],
+      },
     });
   });
 

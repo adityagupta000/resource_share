@@ -2,6 +2,7 @@ import { getDashboardProfile, getUser } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
 import {
   getISTQueryBounds,
+  getMaintenanceRunDate,
   getTimelineBucketSize,
   getPreviewMaintenanceTimeline,
   type MaintenanceTimelineData,
@@ -33,6 +34,8 @@ export type MaintenanceWorkflowRun = {
 
 export type WorkflowHistory = {
   available: boolean;
+  complete: boolean;
+  coverageStart: string | null;
   runs: MaintenanceWorkflowRun[];
 };
 
@@ -81,7 +84,12 @@ function isGitHubRun(value: unknown): value is MaintenanceWorkflowRun {
 }
 
 function unavailableHistory(): WorkflowHistory {
-  return { available: false, runs: [] };
+  return {
+    available: false,
+    complete: false,
+    coverageStart: null,
+    runs: [],
+  };
 }
 
 function getGitHubHeaders(): Record<string, string> {
@@ -150,16 +158,35 @@ async function fetchWorkflowHistory(
       return unavailableHistory();
     }
 
-    const runs = payload.workflow_runs
-      .filter(isGitHubRun)
-      .filter((run) => run.head_branch === "main")
+    const rawRuns = payload.workflow_runs;
+    const validRuns = rawRuns.filter(isGitHubRun);
+    const mainRuns = validRuns.filter((run) => run.head_branch === "main");
+    const runs = mainRuns
       .sort(
         (left, right) =>
           Date.parse(right.created_at) - Date.parse(left.created_at),
       )
       .slice(0, 10);
 
-    return { available: true, runs };
+    const totalCount =
+      typeof payload.total_count === "number" &&
+      Number.isSafeInteger(payload.total_count) &&
+      payload.total_count >= 0
+        ? payload.total_count
+        : null;
+    const complete =
+      totalCount !== null &&
+      totalCount === rawRuns.length &&
+      totalCount === runs.length &&
+      validRuns.length === rawRuns.length &&
+      mainRuns.length === rawRuns.length &&
+      !hasNextPage(response);
+    const coverageStart =
+      complete || validRuns.length !== rawRuns.length || mainRuns.length !== rawRuns.length
+        ? null
+        : (runs.map(getMaintenanceRunDate).sort()[0] ?? null);
+
+    return { available: true, complete, coverageStart, runs };
   } catch (error) {
     console.error(`GitHub maintenance history unavailable for ${workflow}`, error);
     return unavailableHistory();
@@ -242,6 +269,7 @@ async function fetchWorkflowTimeline(
   return {
     available,
     complete: available && complete,
+    coverageStart: null,
     runs,
     ...(message ? { message } : {}),
   };
@@ -262,7 +290,9 @@ export async function getMaintenanceTimeline(
   };
 }
 
-export async function getAuthorizedMaintenanceHistory(): Promise<MaintenanceHistoryData> {
+export async function getAuthorizedMaintenanceHistory(
+  now = new Date(),
+): Promise<MaintenanceHistoryData> {
   const { user, error } = await getUser();
   if (error || !user) {
     redirect("/auth/login");
@@ -274,35 +304,7 @@ export async function getAuthorizedMaintenanceHistory(): Promise<MaintenanceHist
   }
 
   if (user.isPreview) {
-    const makeRun = (
-      id: number,
-      runNumber: number,
-      status: string,
-      conclusion: string | null,
-      createdAt: string,
-    ): MaintenanceWorkflowRun => ({
-      id,
-      run_number: runNumber,
-      event: "schedule",
-      status,
-      conclusion,
-      html_url: null,
-      created_at: createdAt,
-      run_started_at: createdAt,
-      head_branch: "main",
-    });
-    const backupRuns = [
-      makeRun(6000000001, 21, "completed", "success", "2026-01-16T10:00:00Z"),
-      makeRun(6000000002, 20, "completed", "success", "2026-01-15T10:00:00Z"),
-    ];
-    const cleanupRuns = [
-      makeRun(6000000011, 42, "completed", "success", "2026-01-16T11:00:00Z"),
-      makeRun(6000000012, 41, "completed", "skipped", "2026-01-15T11:00:00Z"),
-    ];
-    return {
-      backup: { available: true, runs: backupRuns },
-      cleanup: { available: true, runs: cleanupRuns },
-    };
+    return getPreviewMaintenanceTimeline(now);
   }
 
   const [backup, cleanup] = await Promise.all([
@@ -315,10 +317,11 @@ export async function getAuthorizedMaintenanceHistory(): Promise<MaintenanceHist
 
 export function getPreviewMaintenanceTimelineData(
   range: TimelineRange,
+  now = new Date(),
 ): MaintenanceTimelineData {
   return {
     ...range,
     bucketSize: getTimelineBucketSize(range),
-    ...getPreviewMaintenanceTimeline(),
+    ...getPreviewMaintenanceTimeline(now),
   };
 }

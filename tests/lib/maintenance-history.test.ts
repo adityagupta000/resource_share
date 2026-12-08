@@ -9,6 +9,10 @@ import {
   getMaintenanceTimeline,
   getPreviewMaintenanceTimelineData,
 } from "@/lib/maintenance-history";
+import {
+  getPreviewMaintenanceTimeline,
+  getTimelineRangeForPreset,
+} from "@/lib/maintenance-timeline";
 
 jest.mock("@/lib/auth/server", () => ({
   getDashboardProfile: jest.fn(),
@@ -69,12 +73,12 @@ function workflowRun(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function apiResponse(runs: unknown[], link?: string) {
+function apiResponse(runs: unknown[], link?: string, totalCount = runs.length) {
   return {
     ok: true,
     status: 200,
     headers: new Headers(link ? { link } : undefined),
-    json: async () => ({ workflow_runs: runs }),
+    json: async () => ({ total_count: totalCount, workflow_runs: runs }),
   } as Response;
 }
 
@@ -119,7 +123,36 @@ describe("admin maintenance history page data", () => {
       "Authorization",
     );
     expect(page.props.backup.runs).toHaveLength(1);
+    expect(page.props.backup.complete).toBe(true);
+    expect(page.props.backup.coverageStart).toBeNull();
     expect(page.props.cleanup.runs[0].id).toBe(202);
+  });
+
+  it("uses the same frozen, date-relative fictional runs for the preview page", async () => {
+    const now = new Date("2026-12-08T06:30:00.000Z");
+    jest.useFakeTimers().setSystemTime(now);
+    getDashboardProfileMock.mockResolvedValue(profile("admin"));
+    getUserMock.mockResolvedValue({
+      user: {
+        ...testUser,
+        isPreview: true,
+        previewRole: "admin",
+      },
+      error: null,
+    });
+
+    try {
+      const page = await MaintenancePage();
+
+      expect(page.props.backup).toEqual(getPreviewMaintenanceTimeline(now).backup);
+      expect(page.props.cleanup).toEqual(getPreviewMaintenanceTimeline(now).cleanup);
+      expect(page.props.initialTimelineRange).toEqual(
+        getTimelineRangeForPreset("30d", now),
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("uses the read-only token and logs only safe rate-limit headers on 403", async () => {
@@ -166,7 +199,12 @@ describe("admin maintenance history page data", () => {
     expect(JSON.stringify(errorSpy.mock.calls)).not.toContain(
       "synthetic-read-only-token",
     );
-    expect(page.props.backup).toEqual({ available: false, runs: [] });
+    expect(page.props.backup).toEqual({
+      available: false,
+      complete: false,
+      coverageStart: null,
+      runs: [],
+    });
     expect(page.props.cleanup.runs[0].id).toBe(202);
     errorSpy.mockRestore();
   });
@@ -209,7 +247,12 @@ describe("admin maintenance history page data", () => {
 
     const page = await MaintenancePage();
 
-    expect(page.props.backup).toEqual({ available: false, runs: [] });
+    expect(page.props.backup).toEqual({
+      available: false,
+      complete: false,
+      coverageStart: null,
+      runs: [],
+    });
     expect(page.props.cleanup).toMatchObject({
       available: true,
       runs: [{ id: 202 }],
@@ -219,30 +262,24 @@ describe("admin maintenance history page data", () => {
 
   it("limits the display to the latest 10 main-branch runs", async () => {
     getDashboardProfileMock.mockResolvedValue(profile("admin"));
-    const runs = Array.from({ length: 12 }, (_, index) =>
+    const runs = Array.from({ length: 10 }, (_, index) =>
       workflowRun({
-        id: index + 1,
-        run_number: index + 1,
-        created_at: new Date(Date.UTC(2026, 11, 1, 0, index)).toISOString(),
+        id: index + 3,
+        run_number: index + 3,
+        created_at: new Date(Date.UTC(2026, 11, 1, 0, index + 2)).toISOString(),
         run_started_at: null,
       }),
     );
-    runs.push(
-      workflowRun({
-        id: 99,
-        run_number: 99,
-        head_branch: "feature",
-        created_at: "2026-12-03T00:00:00Z",
-      }),
-    );
     fetchMock
-      .mockResolvedValueOnce(apiResponse(runs))
+      .mockResolvedValueOnce(apiResponse(runs, undefined, 12))
       .mockResolvedValueOnce(apiResponse([]));
 
     const page = await MaintenancePage();
 
     expect(page.props.backup.runs).toHaveLength(10);
     expect(page.props.backup.runs[0].run_number).toBe(12);
+    expect(page.props.backup.complete).toBe(false);
+    expect(page.props.backup.coverageStart).toBe("2026-12-01");
     expect(
       page.props.backup.runs.every(
         (run: MaintenanceWorkflowRun) => run.head_branch === "main",
