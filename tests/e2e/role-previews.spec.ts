@@ -271,6 +271,7 @@ test("dropping a resource in preview preserves fields and sends no upload", asyn
 
   await page.goto("/");
   await page.getByRole("button", { name: "Student preview" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/resources/upload");
   await page.getByLabel("Title").fill("Preserved upload title");
 

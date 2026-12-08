@@ -177,6 +177,14 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
     expect(duplicate.status()).toBe(409);
 
     await secondaryPage.goto("/auth/login");
+    await secondaryPage.route("**/api/auth/signin", (route) =>
+      route.continue({
+        headers: {
+          ...route.request().headers(),
+          "x-campusconnect-client-ip": "198.51.100.78",
+        },
+      }),
+    );
     await secondaryPage.locator('input[type="email"]').fill(email);
     await secondaryPage.locator('input[type="password"]').fill(initialPassword);
     await secondaryPage.getByRole("button", { name: /sign in/i }).click();
