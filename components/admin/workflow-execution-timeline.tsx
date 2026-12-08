@@ -35,6 +35,7 @@ import {
 } from "@/lib/maintenance-history";
 import {
   buildMaintenanceTimelineBuckets,
+  getMaintenanceRunDate,
   getTimelineBucketSize,
   getTimelineRangeForPreset,
   parseTimelineRange,
@@ -102,12 +103,12 @@ function countDetails(
   workflow: string,
   counts: TimelineOutcomeCounts | null,
 ): string[] {
-  if (!counts) return [`${workflow} · coverage incomplete`];
+  if (!counts) return [`${workflow} · history coverage unknown`];
   return [
     `${workflow} · ${formatCount(counts.successful, "successful run")}`,
     `${workflow} · ${formatCount(counts.failed, "failed run")}`,
     `${workflow} · ${formatCount(counts.skipped, "skipped run")}`,
-    `${workflow} · ${formatCount(counts.cancelled, "cancelled run")} (included in failed)`,
+    `${workflow} · ${formatCount(counts.cancelled, "cancelled run")}`,
     `${workflow} · ${formatCount(counts.inProgress, "in-progress run")}`,
     `${workflow} · ${formatCount(counts.other, "other outcome")}`,
   ];
@@ -142,16 +143,7 @@ function isChartRow(value: unknown): value is ChartRow {
 }
 
 function getRunDate(run: MaintenanceWorkflowRun): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date(run.run_started_at ?? run.created_at));
-  const values = Object.fromEntries(
-    parts.map(({ type, value }) => [type, value]),
-  );
-  return `${values.year}-${values.month}-${values.day}`;
+  return getMaintenanceRunDate(run);
 }
 
 function formatCalendarDate(value: string): string {
@@ -171,8 +163,14 @@ function getAvailableHistoryLabel({
   ) => {
     if (!history.available) return `${name}: unavailable`;
     const dates = history.runs.map(getRunDate).sort();
-    if (dates.length === 0) return `${name}: no records loaded`;
-    return `${name}: ${formatCalendarDate(dates[0])}–${formatCalendarDate(dates[dates.length - 1])}`;
+    if (history.complete) {
+      if (dates.length === 0) return `${name}: complete history; no runs`;
+      return `${name}: complete history (${dates.length} runs, ${formatCalendarDate(dates[0])}–${formatCalendarDate(dates[dates.length - 1])})`;
+    }
+    if (!history.coverageStart) {
+      return `${name}: ${dates.length} loaded; coverage unknown`;
+    }
+    return `${name}: ${dates.length} latest runs loaded; dates on or before ${formatCalendarDate(history.coverageStart)} are unknown`;
   };
   return `${historyLabel("Backups", backup)} · ${historyLabel("Cleanups", cleanup)}. Showing the latest 10 loaded runs per workflow.`;
 }
@@ -203,6 +201,7 @@ function getRangeSummary(rows: ChartRow[]): {
       counts.successful +
       counts.failed +
       counts.skipped +
+      counts.cancelled +
       counts.inProgress +
       counts.other,
   };
@@ -230,22 +229,28 @@ function TimelineTooltip({
 }
 
 function FlatBar(
-  props: BarShapeProps & { onSelect: (payload: unknown) => void },
+  props: BarShapeProps & {
+    series: string;
+    onSelect: (payload: unknown) => void;
+  },
 ) {
-  const { x, y, width, height, fill } = props;
-  if (width <= 0 || height <= 0 || !fill) return null;
+  const { x, y, width, height, fill, series } = props;
+  const barHeight = Math.abs(height);
+  const barY = height < 0 ? y + height : y;
+  if (width <= 0 || barHeight <= 0 || !fill) return null;
 
-  const radius = Math.min(5, width / 2, height / 2);
+  const radius = Math.min(5, width / 2, barHeight / 2);
   return (
     <g
+      data-bar-series={series}
       onClick={() => props.onSelect(props.payload)}
       style={{ cursor: "pointer" }}
     >
       <rect
         x={x}
-        y={y}
+        y={barY}
         width={width}
-        height={height}
+        height={barHeight}
         rx={radius}
         fill={fill}
       />
@@ -308,8 +313,8 @@ export function WorkflowExecutionTimeline({
     () => ({
       ...range,
       bucketSize: getTimelineBucketSize(range),
-      backup: { available: backup.available, complete: true, runs: backup.runs },
-      cleanup: { available: cleanup.available, complete: true, runs: cleanup.runs },
+      backup,
+      cleanup,
     }),
     [backup, cleanup, range],
   );
@@ -334,6 +339,9 @@ export function WorkflowExecutionTimeline({
   );
   const hasRunsInRange = rangeRunCount > 0;
   const hasPlottedRuns = rangeCounts.successful > 0 || rangeCounts.failed > 0;
+  const hasUnknownCoverage = rows.some(
+    (row) => row.backup === null || row.cleanup === null,
+  );
   const anyHistoryAvailable = backup.available || cleanup.available;
   const availableHistoryLabel = getAvailableHistoryLabel({ backup, cleanup });
 
@@ -370,13 +378,15 @@ export function WorkflowExecutionTimeline({
     const index = rows.findIndex((row) => row.key === payload.key);
     if (index >= 0) setTappedBucketIndex(index);
   };
-  const renderFlatBar = (props: BarShapeProps) => (
-    <FlatBar {...props} onSelect={selectTappedBucket} />
-  );
+  const renderFlatBar =
+    (series: string) =>
+    (props: BarShapeProps) => (
+      <FlatBar {...props} series={series} onSelect={selectTappedBucket} />
+    );
 
   return (
     <Card className="min-w-0 overflow-visible">
-      <CardHeader className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+      <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 space-y-1">
           <CardTitle>Workflow execution timeline</CardTitle>
           <CardDescription>
@@ -412,7 +422,7 @@ export function WorkflowExecutionTimeline({
           </label>
           {selectedPreset === "custom" ? (
             <form
-              className="grid min-w-0 grid-cols-1 items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:min-w-[26rem]"
+              className="grid min-w-0 grid-cols-1 items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:w-[24rem] lg:max-w-full"
               onSubmit={applyCustomRange}
               aria-label="Custom timeline date range"
             >
@@ -456,8 +466,8 @@ export function WorkflowExecutionTimeline({
         {anyHistoryAvailable ? (
           hasRunsInRange ? (
             <div
-              aria-label="Run outcome summary"
-              className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+              aria-label={`Run outcome summary, ${rangeRunCount} runs with known outcomes in this range`}
+              className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5"
             >
               {[
                 {
@@ -469,6 +479,11 @@ export function WorkflowExecutionTimeline({
                   label: "Failed",
                   value: rangeCounts.failed,
                   color: FAILURE_COLOR,
+                },
+                {
+                  label: "Cancelled",
+                  value: rangeCounts.cancelled,
+                  color: "var(--chart-5)",
                 },
                 {
                   label: "Skipped",
@@ -501,7 +516,10 @@ export function WorkflowExecutionTimeline({
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              No loaded workflow runs match this range. {availableHistoryLabel}
+              {hasUnknownCoverage
+                ? "History coverage is unknown for some or all of this range; no zero is assumed."
+                : "No workflow runs were recorded in this range."}{" "}
+              {availableHistoryLabel}
             </p>
           )
         ) : (
@@ -531,6 +549,7 @@ export function WorkflowExecutionTimeline({
                     <BarChart
                       accessibilityLayer
                       data={rows}
+                      stackOffset="sign"
                       margin={{ top: 14, right: 12, bottom: 8, left: 0 }}
                       barCategoryGap="28%"
                       barGap={5}
@@ -587,7 +606,7 @@ export function WorkflowExecutionTimeline({
                         stackId="backups"
                         fill="var(--color-backupSuccessful)"
                         name="Backups · successful runs"
-                        shape={renderFlatBar}
+                        shape={renderFlatBar("backupSuccessful")}
                         maxBarSize={24}
                         isAnimationActive={false}
                       />
@@ -596,7 +615,7 @@ export function WorkflowExecutionTimeline({
                         stackId="backups"
                         fill="var(--color-backupFailed)"
                         name="Backups · failed runs"
-                        shape={renderFlatBar}
+                        shape={renderFlatBar("backupFailed")}
                         maxBarSize={24}
                         isAnimationActive={false}
                       />
@@ -605,7 +624,7 @@ export function WorkflowExecutionTimeline({
                         stackId="cleanups"
                         fill="var(--color-cleanupSuccessful)"
                         name="Cleanups · successful runs"
-                        shape={renderFlatBar}
+                        shape={renderFlatBar("cleanupSuccessful")}
                         maxBarSize={24}
                         isAnimationActive={false}
                       />
@@ -614,7 +633,7 @@ export function WorkflowExecutionTimeline({
                         stackId="cleanups"
                         fill="var(--color-cleanupFailed)"
                         name="Cleanups · failed runs"
-                        shape={renderFlatBar}
+                        shape={renderFlatBar("cleanupFailed")}
                         maxBarSize={24}
                         isAnimationActive={false}
                       />
@@ -654,98 +673,103 @@ export function WorkflowExecutionTimeline({
               >
                 No successful or failed runs to plot in this range.{" "}
                 {formatCount(rangeCounts.skipped, "skipped run")},{" "}
+                {formatCount(rangeCounts.cancelled, "cancelled run")},{" "}
                 {formatCount(rangeCounts.inProgress, "in-progress run")},{" "}
                 {formatCount(rangeCounts.other, "other outcome")}.
               </p>
             )}
-            <div
-              aria-label="Workflow and outcome legend"
-              className="flex flex-wrap gap-2 text-xs"
-            >
-              <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/20 px-3 py-1.5">
-                <span
-                  aria-hidden="true"
-                  className="size-2.5 rounded-full"
-                  style={{ backgroundColor: BACKUP_SUCCESS_COLOR }}
-                />
-                Backups · left group
-              </span>
-              <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/20 px-3 py-1.5">
-                <span
-                  aria-hidden="true"
-                  className="size-2.5 rounded-full"
-                  style={{ backgroundColor: CLEANUP_SUCCESS_COLOR }}
-                />
-                Cleanups · right group
-              </span>
-              <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/20 px-3 py-1.5">
-                <span
-                  aria-hidden="true"
-                  className="size-2.5 rounded-full bg-destructive"
-                />
-                Failed · below zero; success · above zero
-              </span>
-            </div>
-            <details className="rounded-md border border-border">
-              <summary className="cursor-pointer px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                View accessible data table
-              </summary>
-              <div className="overflow-x-auto p-3 pt-0">
-                <table className="w-full min-w-[46rem] text-left text-xs">
-                  <caption className="sr-only">
-                    Workflow run outcomes by {data.bucketSize} bucket, in IST
-                  </caption>
-                  <thead>
-                    <tr className="border-b text-muted-foreground">
-                      <th scope="col" className="px-2 py-2">Bucket (IST)</th>
-                      <th scope="col" className="px-2 py-2">Workflow</th>
-                      <th scope="col" className="px-2 py-2">Successful</th>
-                      <th scope="col" className="px-2 py-2">Failed</th>
-                      <th scope="col" className="px-2 py-2">Skipped</th>
-                      <th scope="col" className="px-2 py-2">Cancelled</th>
-                      <th scope="col" className="px-2 py-2">In progress</th>
-                      <th scope="col" className="px-2 py-2">Other</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.flatMap((row) =>
-                      ([
-                        ["Backups", row.backup],
-                        ["Cleanups", row.cleanup],
-                      ] as const).map(([workflow, counts]) => (
-                        <tr
-                          key={`${row.key}-${workflow}`}
-                          className="border-b last:border-0"
-                        >
-                          <th scope="row" className="whitespace-nowrap px-2 py-2 font-medium">
-                            {row.label}
-                          </th>
-                          <td className="px-2 py-2">{workflow}</td>
-                          {counts ? (
-                            <>
-                              <td className="px-2 py-2 tabular-nums">{counts.successful}</td>
-                              <td className="px-2 py-2 tabular-nums">{counts.failed}</td>
-                              <td className="px-2 py-2 tabular-nums">{counts.skipped}</td>
-                              <td className="px-2 py-2 tabular-nums">{counts.cancelled}</td>
-                              <td className="px-2 py-2 tabular-nums">{counts.inProgress}</td>
-                              <td className="px-2 py-2 tabular-nums">{counts.other}</td>
-                            </>
-                          ) : (
-                            <td
-                              className="px-2 py-2 text-amber-700 dark:text-amber-300"
-                              colSpan={6}
-                            >
-                              Incomplete coverage; no zero assumed
-                            </td>
-                          )}
-                        </tr>
-                      )),
-                    )}
-                  </tbody>
-                </table>
+            {hasPlottedRuns ? (
+              <div
+                aria-label="Workflow and outcome legend"
+                className="flex flex-wrap gap-2 text-xs"
+              >
+                <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/20 px-3 py-1.5">
+                  <span
+                    aria-hidden="true"
+                    className="size-2.5 rounded-full"
+                    style={{ backgroundColor: BACKUP_SUCCESS_COLOR }}
+                  />
+                  Backups · left group
+                </span>
+                <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/20 px-3 py-1.5">
+                  <span
+                    aria-hidden="true"
+                    className="size-2.5 rounded-full"
+                    style={{ backgroundColor: CLEANUP_SUCCESS_COLOR }}
+                  />
+                  Cleanups · right group
+                </span>
+                <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/20 px-3 py-1.5">
+                  <span
+                    aria-hidden="true"
+                    className="size-2.5 rounded-full bg-destructive"
+                  />
+                  Failed · below zero; success · above zero
+                </span>
               </div>
-            </details>
+            ) : null}
           </>
+        ) : null}
+        {hasRunsInRange || hasUnknownCoverage ? (
+          <details className="rounded-md border border-border">
+            <summary className="cursor-pointer px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              View accessible data table
+            </summary>
+            <div className="overflow-x-auto p-3 pt-0">
+              <table className="w-full min-w-[46rem] text-left text-xs">
+                <caption className="sr-only">
+                  Workflow run outcomes by {data.bucketSize} bucket, in IST
+                </caption>
+                <thead>
+                  <tr className="border-b text-muted-foreground">
+                    <th scope="col" className="px-2 py-2">Bucket (IST)</th>
+                    <th scope="col" className="px-2 py-2">Workflow</th>
+                    <th scope="col" className="px-2 py-2">Successful</th>
+                    <th scope="col" className="px-2 py-2">Failed</th>
+                    <th scope="col" className="px-2 py-2">Skipped</th>
+                    <th scope="col" className="px-2 py-2">Cancelled</th>
+                    <th scope="col" className="px-2 py-2">In progress</th>
+                    <th scope="col" className="px-2 py-2">Other</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.flatMap((row) =>
+                    ([
+                      ["Backups", row.backup],
+                      ["Cleanups", row.cleanup],
+                    ] as const).map(([workflow, counts]) => (
+                      <tr
+                        key={`${row.key}-${workflow}`}
+                        className="border-b last:border-0"
+                      >
+                        <th scope="row" className="whitespace-nowrap px-2 py-2 font-medium">
+                          {row.label}
+                        </th>
+                        <td className="px-2 py-2">{workflow}</td>
+                        {counts ? (
+                          <>
+                            <td className="px-2 py-2 tabular-nums">{counts.successful}</td>
+                            <td className="px-2 py-2 tabular-nums">{counts.failed}</td>
+                            <td className="px-2 py-2 tabular-nums">{counts.skipped}</td>
+                            <td className="px-2 py-2 tabular-nums">{counts.cancelled}</td>
+                            <td className="px-2 py-2 tabular-nums">{counts.inProgress}</td>
+                            <td className="px-2 py-2 tabular-nums">{counts.other}</td>
+                          </>
+                        ) : (
+                          <td
+                            className="px-2 py-2 text-amber-700 dark:text-amber-300"
+                            colSpan={6}
+                          >
+                            History coverage unknown; no zero assumed
+                          </td>
+                        )}
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </details>
         ) : null}
       </CardContent>
     </Card>

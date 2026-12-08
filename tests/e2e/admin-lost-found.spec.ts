@@ -20,6 +20,7 @@ test("Admin preview Lost & Found cards do not load thumbnails when filtered", as
 
   await page.goto("/");
   await page.getByRole("button", { name: "Admin preview" }).click();
+  await expect(page).toHaveURL(/\/admin$/);
   await page.goto("/admin?tab=lost-found");
   await expect(
     page.getByRole("heading", { name: "Lost & Found Management" }),

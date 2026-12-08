@@ -70,7 +70,7 @@ export function FeedbackForm() {
 
   return (
     <Card className="border-2 p-6">
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit} method="post" className="space-y-6">
         <div className="grid gap-6 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="type">Type</Label>

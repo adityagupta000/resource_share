@@ -93,5 +93,6 @@ db_cluster-*.backup
 # Docs and Scripts (non-essential)
 *.py
 *.pdf
+!public/sample-documents/campusconnect-preview.pdf
 secret.txt
 Campus_Code_Export.txt

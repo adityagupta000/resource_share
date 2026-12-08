@@ -82,23 +82,27 @@ export function PreviewProvider({
 
   const showAction = useCallback(
     (nextAction: PreviewAction, fallbackTrigger?: HTMLElement | null) => {
-    if (!actionOpenRef.current) {
-      const activeElement =
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null;
-      actionTriggerRef.current =
-        fallbackTrigger?.isConnected
-          ? fallbackTrigger
-          : activeElement && activeElement !== document.body
-            ? activeElement
+      if (!actionOpenRef.current) {
+        const activeElement =
+          document.activeElement instanceof HTMLElement
+            ? document.activeElement
             : null;
-      actionOpenRef.current = true;
-    }
-    setAction(nextAction);
+        actionTriggerRef.current =
+          fallbackTrigger?.isConnected
+            ? fallbackTrigger
+            : activeElement && activeElement !== document.body
+              ? activeElement
+              : null;
+        actionOpenRef.current = true;
+      }
+      setAction(nextAction);
     },
     [],
   );
+  const dismissAction = useCallback(() => {
+    actionOpenRef.current = false;
+    setAction(null);
+  }, []);
 
   useEffect(() => {
     if (!isPreview) return;
@@ -278,16 +282,18 @@ export function PreviewProvider({
         open={action !== null}
         onOpenChange={(open) => {
           if (!open) {
-            actionOpenRef.current = false;
-            setAction(null);
+            dismissAction();
           }
         }}
       >
         <DialogContent
           className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
           onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            actionTriggerRef.current?.focus({ preventScroll: true });
+            const trigger = actionTriggerRef.current;
+            if (trigger?.isConnected) {
+              event.preventDefault();
+              trigger.focus({ preventScroll: true });
+            }
             actionTriggerRef.current = null;
           }}
         >
@@ -304,7 +310,11 @@ export function PreviewProvider({
                 Return to my workspace
               </Button>
             ) : isStaff ? (
-              <Button type="button" variant="outline" onClick={() => setAction(null)}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={dismissAction}
+              >
                 Keep exploring
               </Button>
             ) : (
@@ -328,7 +338,7 @@ export function PreviewProvider({
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() => setAction(null)}
+                onClick={dismissAction}
               >
                 Keep exploring
               </Button>

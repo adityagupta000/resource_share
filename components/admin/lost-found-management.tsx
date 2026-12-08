@@ -117,12 +117,12 @@ export function LostFoundManagement({
           return (
             <Card
               key={item.id}
-              className={`border-2 p-4 sm:p-6 transition-all hover:shadow-md hover:border-primary/50 ${statusColor.border} bg-linear-to-br ${statusColor.bg} to-transparent`}
+              className={`overflow-hidden border-2 p-4 sm:p-6 transition-all hover:shadow-md hover:border-primary/50 ${statusColor.border} bg-linear-to-br ${statusColor.bg} to-transparent`}
             >
               <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="min-w-0 break-words font-bold text-base">
+                      <h3 className="min-w-0 w-full break-all [overflow-wrap:anywhere] font-bold text-base">
                         {item.title}
                       </h3>
                       <div

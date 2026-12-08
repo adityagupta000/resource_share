@@ -128,7 +128,7 @@ test.describe("Phase 08 feedback and profile journeys", () => {
       await page.getByLabel("Full Name").fill(updatedName);
       await page.getByLabel("Roll Number").fill(rollNumber);
       await page.getByRole("button", { name: "Save Changes" }).click();
-      await expect(page.getByText("Profile updated successfully!")).toBeVisible();
+      await expect(page.getByText("Profile updated successfully.")).toBeVisible();
 
       await page.reload();
       await expect(page.getByLabel("Full Name")).toHaveValue(updatedName);

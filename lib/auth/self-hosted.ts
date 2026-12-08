@@ -4,6 +4,7 @@
  */
 
 import argon2 from 'argon2';
+import type { PoolClient } from 'pg';
 import { SignJWT, jwtVerify } from 'jose';
 import { query, transaction, type QueryTelemetryContext } from '@/lib/database/client';
 import { createHash, randomBytes } from 'crypto';
@@ -84,6 +85,13 @@ export class InvalidCredentialsError extends Error {
   constructor() {
     super("Invalid email or password");
     this.name = "InvalidCredentialsError";
+  }
+}
+
+export class StaffActionPasswordReuseError extends Error {
+  constructor() {
+    super("Login password must differ from the staff action password.");
+    this.name = "StaffActionPasswordReuseError";
   }
 }
 
@@ -528,22 +536,42 @@ export async function resetPassword(token: string, newPassword: string): Promise
   // Hash new password
   const encrypted_password = await hashPassword(newPassword);
 
-  // Update password and clear recovery token
+  // Lock the account before checking the action credential so CLI updates serialize.
   const digest = digestAuthToken(token);
   return await transaction(async (client) => {
     const result = await client.query<AuthUserIdentity>(
-      `UPDATE auth.users
-       SET encrypted_password = $1, recovery_token = NULL, recovery_sent_at = NULL, updated_at = NOW()
-       WHERE recovery_token = $2
-        AND recovery_sent_at > NOW() - INTERVAL '1 hour'
-       RETURNING id, email`,
-      [encrypted_password, digest],
+      `SELECT u.id, u.email
+       FROM auth.users AS u
+       WHERE u.recovery_token = $1
+         AND u.recovery_sent_at > NOW() - INTERVAL '1 hour'
+       FOR UPDATE OF u`,
+      [digest],
     );
     const user = result.rows[0] || null;
-    if (user) {
-      await client.query(`DELETE FROM auth.sessions WHERE user_id = $1`, [user.id]);
+    if (!user) {
+      return null;
     }
-    return user;
+
+    const actionPasswordHash = await getStaffActionPasswordHash(
+      client,
+      user.id,
+    );
+    await assertLoginPasswordDiffersFromActionPassword(
+      newPassword,
+      actionPasswordHash,
+    );
+
+    await client.query(
+      `UPDATE auth.users
+       SET encrypted_password = $1, recovery_token = NULL,
+           recovery_sent_at = NULL, updated_at = NOW()
+       WHERE id = $2`,
+      [encrypted_password, user.id],
+    );
+    await client.query(`DELETE FROM auth.sessions WHERE user_id = $1`, [
+      user.id,
+    ]);
+    return { id: user.id, email: user.email };
   });
 }
 
@@ -555,23 +583,6 @@ export async function changePassword(
   currentPassword: string,
   newPassword: string
 ): Promise<void> {
-  // Get current encrypted password
-  const userResult = await query<{ encrypted_password: string }>(
-    `SELECT encrypted_password FROM auth.users WHERE id = $1`,
-    [userId]
-  );
-
-  if (userResult.rows.length === 0) {
-    throw new Error('User not found');
-  }
-
-  // Verify current password
-  const isValid = await verifyPassword(currentPassword, userResult.rows[0].encrypted_password);
-
-  if (!isValid) {
-    throw new Error('Current password is incorrect');
-  }
-
   // Validate new password
   if (!validatePasswordStrength(newPassword).isValid) {
     throw new Error(
@@ -583,6 +594,32 @@ export async function changePassword(
   const encrypted_password = await hashPassword(newPassword);
 
   await transaction(async (client) => {
+    const userResult = await client.query<{ encrypted_password: string }>(
+      `SELECT u.encrypted_password
+       FROM auth.users AS u
+       WHERE u.id = $1
+       FOR UPDATE OF u`,
+      [userId],
+    );
+    const user = userResult.rows[0];
+    if (!user) {
+      throw new Error('User not found');
+    }
+
+    const isValid = await verifyPassword(currentPassword, user.encrypted_password);
+    if (!isValid) {
+      throw new Error('Current password is incorrect');
+    }
+
+    const actionPasswordHash = await getStaffActionPasswordHash(
+      client,
+      userId,
+    );
+    await assertLoginPasswordDiffersFromActionPassword(
+      newPassword,
+      actionPasswordHash,
+    );
+
     await client.query(
       `UPDATE auth.users
        SET encrypted_password = $1, recovery_token = NULL, recovery_sent_at = NULL,
@@ -592,4 +629,30 @@ export async function changePassword(
     );
     await client.query(`DELETE FROM auth.sessions WHERE user_id = $1`, [userId]);
   });
+}
+
+async function getStaffActionPasswordHash(
+  client: Pick<PoolClient, "query">,
+  userId: string,
+): Promise<string | null> {
+  const result = await client.query<{ password_hash: string }>(
+    `SELECT c.password_hash
+     FROM public.profiles AS p
+     JOIN auth.staff_action_credentials AS c ON c.user_id = p.id
+     WHERE p.id = $1 AND p.role IN ('admin', 'moderator')`,
+    [userId],
+  );
+  return result.rows[0]?.password_hash ?? null;
+}
+
+async function assertLoginPasswordDiffersFromActionPassword(
+  newPassword: string,
+  actionPasswordHash: string | null,
+): Promise<void> {
+  if (
+    actionPasswordHash &&
+    (await verifyPassword(newPassword, actionPasswordHash))
+  ) {
+    throw new StaffActionPasswordReuseError();
+  }
 }

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { hash } from "argon2";
 import { Pool } from "pg";
 import { test, expect, type Page } from "@playwright/test";
@@ -35,6 +35,12 @@ function getLocalTestOrigin(baseURL: string | undefined): string {
 }
 
 test.describe("Authentication Flow", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setExtraHTTPHeaders({
+      "x-campusconnect-client-ip": `198.51.100.${randomInt(1, 255)}`,
+    });
+  });
+
   test.beforeAll(async () => {
     if (!databaseFixtureEnabled) {
       return;
@@ -89,7 +95,7 @@ test.describe("Authentication Flow", () => {
     page,
   }) => {
     await page.goto("/");
-    await page.getByRole("link", { name: "Get Started Free" }).click();
+    await page.getByRole("link", { name: "Get started", exact: true }).click();
     await expect(page).toHaveURL(/\/auth\/sign-up$/);
     await expect(page.getByText("Create an account", { exact: true })).toBeVisible();
 
@@ -159,9 +165,7 @@ test.describe("Authentication Flow", () => {
     );
 
     await page.goto("/auth/login");
-    await page.locator('input[type="email"]').fill(testEmail);
-    await page.locator('input[type="password"]').fill(testPassword);
-    await page.getByRole("button", { name: /sign in/i }).click();
+    await signIn(page, "198.51.100.40");
     await expect(page).toHaveURL(/\/dashboard(?:\/|$)/);
   });
 
@@ -226,7 +230,11 @@ test.describe("Authentication Flow", () => {
     await page.goto("/auth/forgot-password");
     await page.locator('input[type="email"]').fill(testEmail);
     await page.getByRole("button", { name: "Send reset link" }).click();
-    await expect(page.getByText(/Check your email!/i)).toBeVisible();
+    await expect(
+      page.getByText(
+        /If an account exists for that email, a reset link has been sent\./,
+      ),
+    ).toBeVisible();
   });
 
   test("authenticated user can logout and loses protected access", async ({
@@ -242,9 +250,7 @@ test.describe("Authentication Flow", () => {
     }
 
     await page.goto("/auth/login");
-    await page.locator('input[type="email"]').fill(testEmail);
-    await page.locator('input[type="password"]').fill(testPassword);
-    await page.getByRole("button", { name: /sign in/i }).click();
+    await signIn(page, "198.51.100.41");
     await expect(page).toHaveURL(/\/dashboard(?:\/|$)/);
 
     await page.getByRole("button", { name: "Sign out" }).click();

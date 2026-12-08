@@ -11,7 +11,10 @@ import type {
   MaintenanceWorkflowRun,
   WorkflowHistory,
 } from "@/lib/maintenance-history";
-import type { TimelineRange } from "@/lib/maintenance-timeline";
+import {
+  classifyMaintenanceRunOutcome,
+  type TimelineRange,
+} from "@/lib/maintenance-timeline";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 
 const RUNBOOK_ROLLBACK_URL =
@@ -37,6 +40,12 @@ const RUN_OUTCOMES = [
     dot: "bg-red-500",
   },
   {
+    key: "cancelled",
+    label: "Cancelled",
+    stroke: "stroke-amber-500",
+    dot: "bg-amber-500",
+  },
+  {
     key: "active",
     label: "In progress",
     stroke: "stroke-blue-500",
@@ -53,16 +62,7 @@ const RUN_OUTCOMES = [
 type RunOutcomeKey = (typeof RUN_OUTCOMES)[number]["key"];
 
 function getRunOutcome(run: MaintenanceWorkflowRun): RunOutcomeKey {
-  const status = run.conclusion ?? run.status;
-  if (status === "success") return "success";
-  if (status === "skipped") return "skipped";
-  if (["failure", "cancelled", "timed_out", "action_required"].includes(status)) {
-    return "failed";
-  }
-  if (["queued", "in_progress", "waiting", "requested"].includes(status)) {
-    return "active";
-  }
-  return "other";
+  return classifyMaintenanceRunOutcome(run);
 }
 
 function RunOutcomeChart({
@@ -213,7 +213,10 @@ function statusClassName(run: MaintenanceWorkflowRun): string {
   if (status === "success") {
     return "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200";
   }
-  if (["failure", "cancelled", "timed_out"].includes(status)) {
+  if (status === "cancelled") {
+    return "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200";
+  }
+  if (["failure", "timed_out", "action_required"].includes(status)) {
     return "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200";
   }
   if (["queued", "in_progress", "waiting", "requested"].includes(status)) {

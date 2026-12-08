@@ -11,6 +11,7 @@ export type TimelineBucketSize = "daily" | "weekly" | "monthly";
 export type TimelineWorkflowHistory = {
   available: boolean;
   complete: boolean;
+  coverageStart: string | null;
   runs: MaintenanceWorkflowRun[];
   message?: string;
 };
@@ -44,6 +45,7 @@ export type MaintenanceRunOutcome =
   | "success"
   | "skipped"
   | "failed"
+  | "cancelled"
   | "active"
   | "other";
 
@@ -186,7 +188,9 @@ function getBucketRanges(
   return buckets;
 }
 
-function getRunDate(run: MaintenanceWorkflowRun): string {
+export function getMaintenanceRunDate(
+  run: Pick<MaintenanceWorkflowRun, "run_started_at" | "created_at">,
+): string {
   const timestamp = run.run_started_at ?? run.created_at;
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: IST_TIME_ZONE,
@@ -217,7 +221,8 @@ export function classifyMaintenanceRunOutcome(
   const status = run.conclusion ?? run.status;
   if (status === "success") return "success";
   if (status === "skipped") return "skipped";
-  if (["failure", "cancelled", "timed_out", "action_required"].includes(status)) {
+  if (status === "cancelled") return "cancelled";
+  if (["failure", "timed_out", "action_required"].includes(status)) {
     return "failed";
   }
   if (["queued", "in_progress", "waiting", "requested", "pending"].includes(status)) {
@@ -236,9 +241,9 @@ function countRun(
       break;
     case "failed":
       counts.failed += 1;
-      if ((run.conclusion ?? run.status) === "cancelled") {
-        counts.cancelled += 1;
-      }
+      break;
+    case "cancelled":
+      counts.cancelled += 1;
       break;
     case "skipped":
       counts.skipped += 1;
@@ -289,13 +294,15 @@ function getWorkflowCounts(
   bucket: { start: string; end: string },
   workflow: TimelineWorkflowHistory,
 ): TimelineOutcomeCounts | null {
+  if (!workflow.available) return null;
+  if (!workflow.complete && (!workflow.coverageStart || bucket.start <= workflow.coverageStart)) {
+    return null;
+  }
+
   const matchingRuns = workflow.runs.filter((run) => {
-    const date = getRunDate(run);
+    const date = getMaintenanceRunDate(run);
     return date >= bucket.start && date <= bucket.end;
   });
-
-  if (!workflow.available) return null;
-  if (!workflow.complete && matchingRuns.length === 0) return null;
 
   const counts = emptyCounts();
   for (const run of matchingRuns) countRun(counts, run);
@@ -348,9 +355,9 @@ export function getPreviewMaintenanceTimeline(
   const backupRuns = [
     makePreviewRun(7000000001, 21, addDays(today, -1), "completed", "success"),
     makePreviewRun(7000000002, 20, addDays(today, -1), "completed", "failure"),
-    makePreviewRun(7000000003, 19, addDays(today, -3), "completed", "success"),
-    makePreviewRun(7000000004, 18, addDays(today, -5), "completed", "skipped"),
-    makePreviewRun(7000000005, 17, addDays(today, -9), "completed", "cancelled"),
+    makePreviewRun(7000000003, 19, addDays(today, -1), "completed", "cancelled"),
+    makePreviewRun(7000000004, 18, addDays(today, -3), "completed", "success"),
+    makePreviewRun(7000000005, 17, addDays(today, -5), "completed", "skipped"),
     makePreviewRun(7000000006, 16, addDays(today, -35), "completed", "failure"),
     makePreviewRun(7000000007, 15, addDays(today, -120), "in_progress", null),
     makePreviewRun(7000000008, 14, addDays(today, -280), "completed", "neutral"),
@@ -358,13 +365,25 @@ export function getPreviewMaintenanceTimeline(
   const cleanupRuns = [
     makePreviewRun(7000000011, 42, addDays(today, -2), "completed", "success"),
     makePreviewRun(7000000012, 41, addDays(today, -2), "completed", "failure"),
-    makePreviewRun(7000000013, 40, addDays(today, -8), "completed", "skipped"),
-    makePreviewRun(7000000014, 39, addDays(today, -45), "completed", "cancelled"),
-    makePreviewRun(7000000015, 38, addDays(today, -180), "completed", "success"),
-    makePreviewRun(7000000016, 37, addDays(today, -270), "completed", "timed_out"),
+    makePreviewRun(7000000013, 40, addDays(today, -2), "completed", "skipped"),
+    makePreviewRun(7000000014, 39, addDays(today, -2), "completed", "cancelled"),
+    makePreviewRun(7000000015, 38, addDays(today, -8), "completed", "skipped"),
+    makePreviewRun(7000000016, 37, addDays(today, -45), "completed", "cancelled"),
+    makePreviewRun(7000000017, 36, addDays(today, -180), "completed", "success"),
+    makePreviewRun(7000000018, 35, addDays(today, -270), "completed", "timed_out"),
   ];
   return {
-    backup: { available: true, complete: true, runs: backupRuns },
-    cleanup: { available: true, complete: true, runs: cleanupRuns },
+    backup: {
+      available: true,
+      complete: true,
+      coverageStart: null,
+      runs: backupRuns,
+    },
+    cleanup: {
+      available: true,
+      complete: true,
+      coverageStart: null,
+      runs: cleanupRuns,
+    },
   };
 }

@@ -12,16 +12,16 @@ Students upload and share study materials: notes, past papers (PYQs), assignment
 
 - Upload validated documents (max 50 MB) and images (max 10 MB) to private local storage
 - Categorize by type (notes, PYQ, assignment, book) and tag by subject, semester, branch
-- Full-text search (GIN index) across title, subject, and description
-- Sort by date, download count, or average rating
+- Case-insensitive literal-substring search across title, subject, and description
+- Filter by category, semester, and branch; results use fixed newest-first ordering (`created_at DESC, id ASC`) with no user-selectable resource sort
 - Peer reviews: authenticated users can rate another user's resource (1–5) with an optional comment; uploaders cannot rate their own resources
 - One rating per user/resource; reviewers can update their own rating via PATCH
 - Resources retained after uploader deletion remain rateable and display the uploader as "Past user"
 - Automatic `average_rating` recalculation trigger on INSERT/UPDATE/DELETE
 - PDF preview with custom viewer
-- Admin verification for quality control
+- Administrator and moderator verification for quality control; staff mutations require the separate action password
 - Download tracking
-- View counts increment once per successfully loaded authenticated resource-detail visit, including uploader visits and refreshes; prefetches, failed reads, and document previews do not count.
+- View counts increment once per resource per signed-in session after a successful authenticated resource-detail visit. Refreshes, retries, and additional tabs in that session do not add another view; a separate signed-in session can. Preview visits, prefetches, failed reads, and document previews do not count. The deduplication row is retained for the referenced session/resource lifetime and cascades when either row is deleted, including session revocation.
 
 ---
 
@@ -116,25 +116,34 @@ Role-gated (`/admin/*`) — admin and moderator roles only.
 - **Feedback management** — review submissions and resolve open or in-progress
   feedback
 - **Security Audit Log** — admins and moderators can view up to the 200 newest rows, with no date filter. Admins see actor ID, email, IP, display name, and message; moderators see display name and a stable pseudonymous account reference, but not email, raw ID, IP, or message. Neither UI receives user-agent or metadata. Filters include severity and event type; the 90-day SQL cleanup helper is not scheduled or enabled. See [SECURITY.md](SECURITY.md#security-audit-log).
+- **Maintenance History** — admins view workflow outcomes in the default date-relative 30-day chart. Live summary cards and tables show each workflow's latest 10 runs; older or incomplete chart buckets remain unknown, and custom ranges use the existing paginated endpoint with a 10-page cap. Preview accounts get fictional date-relative activity without GitHub requests. Success, failure, skipped, and cancelled runs are distinct in summaries and chart data.
+- **Staff action passwords** — administrators and moderators use a separate action password for privileged changes. Routine backups exclude these credentials, so active staff must re-enroll after a restore; see [staff action-password operations](security/staff-action-passwords.md).
 - **Archived Items** — view the last 100 entries from `lost_items_archive`; filter by status and archive reason (expired / claimed & expired / manual)
 
 ---
 
 ## 8. Automated Maintenance
 
-Handled by the `cron` Docker Compose service:
+Local cleanup is handled by the `cron` Docker Compose service:
 
 - Clean up expired sessions (`auth.sessions`)
 - Archive expired lost items to `lost_items_archive`
 - Audit-log purge is a separately gated worker stage and remains disabled; see [SECURITY.md](SECURITY.md#security-audit-log).
-- Run daily at 02:00 UTC by the Compose cron worker, which performs both database archival and private-file cleanup.
+- Run daily at 02:00 UTC by the Compose cron worker, which performs database archival and private-file cleanup.
+
+Hosted workflow source at the reviewed revision configures backup for manual
+dispatch only, cleanup at `03:47 UTC` subject to its schedule/cleanup gates,
+and backup-freshness checks every 15 minutes subject to the schedule gate.
+External scheduling is disabled by the tracked Worker default (`probe` mode).
+These triggers and gates describe repository configuration, not proof that
+hosted variables are enabled or that a production job ran; see
+[disaster-recovery and scheduler evidence](DISASTER_RECOVERY.md).
 
 ---
 
 ## 9. Performance
 
-- PostgreSQL full-text search indexes on resources and lost items
-- PostgreSQL indexes support common filters, ownership lookups, and full-text search
+- PostgreSQL indexes support common filters and ordering. The resource-list route uses escaped `ILIKE` substring predicates; the existing resource full-text GIN index is not used by that route.
 - PostgreSQL reads are uncached; mutations invalidate Next.js tags for future/current tagged consumers
 - **Next.js standalone output** for minimal Docker image size
 
@@ -151,3 +160,4 @@ System-aware theme (light / dark / system) with manual toggle via the navigation
 - [Lost & Found](LOST_AND_FOUND.md) — detailed Lost & Found documentation
 - [API Documentation](API_DOCUMENTATION.md) — all endpoints
 - [Security Features](SECURITY.md) — security details
+- [Staff action passwords](security/staff-action-passwords.md) — enrollment, recovery, and post-restore requirements

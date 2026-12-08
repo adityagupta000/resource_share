@@ -8,6 +8,12 @@ The targets below are goals, not verified measurements for the current
 checkout. Benchmark the deployment environment before using them for capacity
 planning.
 
+The measurements below are historical local/disposable observations. A
+section that does not record its source SHA or observation date is not evidence
+for the current release revision. Resource-search behavior was checked against
+review base `381ee0ea20391b1f442e1a8e08072c0b5437a604`; the date and source
+revision for the older local query-plan samples were not recorded.
+
 ## Targets
 
 | Metric                    | Target |
@@ -26,10 +32,12 @@ planning.
 npm test -- tests/performance/
 ```
 
-Do not run the legacy [benchmark script](../scripts/benchmark-search.sql)
-against `campusconnect_demo` or a hosted/production database. It mutates an
-index and seed rows, and its different ILIKE/full-text query shapes do not
-produce a valid route-search speed comparison.
+The previously documented legacy `scripts/benchmark-search.sql` is not present
+in this revision. The obsolete one-command verification wrapper was removed
+because it also depended on absent legacy SQL checks. Do not recreate or run
+that benchmark against `campusconnect_demo` or a hosted/production database:
+the recorded version mutated an index and seed rows, and its different
+ILIKE/full-text query shapes did not produce a valid route-search comparison.
 
 For reproducible database results, record the dataset size, PostgreSQL version,
 hardware, query plan, and test date. The isolated Package D comparison below is
@@ -211,7 +219,7 @@ bound.
 
 Plans were collected in an isolated local Docker PostgreSQL 16.16 database
 with `pg_trgm` 1.6 enabled. No production database or credentials were used,
-and the legacy [benchmark script](../scripts/benchmark-search.sql) was not run.
+and the legacy benchmark was not run.
 The dataset had 100,000
 synthetic resource rows and 100 synthetic profiles, with the current resource
 columns and current B-tree/full-text indexes. It included 10,000 `algorithm`
@@ -312,8 +320,7 @@ dependents. No production migration or data operation was performed.
 
 ### Legacy benchmark clarification
 
-[legacy benchmark script](../scripts/benchmark-search.sql) compares an
-`ILIKE '%data%'` query with a different
+The historical benchmark description compares an `ILIKE '%data%'` query with a different
 `to_tsvector(...) @@ plainto_tsquery(...)` query. The full-text GIN index is not
 used by the route's `ILIKE` predicates, and dropping it does not make the route
 query a valid “without-index” comparison. Its former
@@ -324,16 +331,22 @@ speed result and must not be used to claim resource-search performance.
 
 ## Resource detail and view-count trace
 
-The view rule is one increment for a successful authenticated resource-detail
-page mount, including the uploader's own visit. A failed detail read and a
-preview do not count; a full page reload counts as another visit. Client
-prefetch does not mount the detail component and does not send the increment.
-The detail page uses its initial resource projection, including the uploader
-`LEFT JOIN`, metadata, rating average, and current views. After the page is
-authorized and rendered, the client sends the authenticated view request; its
-atomic `UPDATE ... RETURNING views` handles concurrent visits and returns 404
-if the resource was deleted before the update. The returned count updates the
-display without re-reading the resource or uploader join.
+The query and latency measurements in this section are historical and predate
+review-branch commit `e2912b7` (migration
+`20261208_resource_view_session_dedup.up.sql`). They describe the earlier
+per-page-mount behavior, not the current counting rule. The reviewed behavior
+increments once per resource per authenticated session: refreshes, retries,
+and concurrent tabs in that session deduplicate; a separate signed-in session
+can add one more view. Preview visits, prefetches, failed reads, and document
+previews do not count. The current deduplication lifecycle and regression
+coverage are in the resource-view commit and migration.
+
+In the measured earlier flow, the detail page used its initial resource
+projection, including the uploader `LEFT JOIN`, metadata, rating average, and
+current views. After the page was authorized and rendered, the client sent the
+authenticated view request; its atomic `UPDATE ... RETURNING views` returned
+404 if the resource was deleted before the update. The returned count updated
+the display without re-reading the resource or uploader join.
 
 <details>
 <summary>Measurement setup, results and interpretation</summary>
@@ -382,10 +395,12 @@ like-for-like comparison. The stable finding is the one-statement reduction;
 no optimization beyond removing the duplicate lookup is proposed.
 
 The disposable detail test also deletes the synthetic uploader and verifies
-that the retained resource renders as “Past user”. Existing view-boundary
-coverage verifies owner visits and reloads count, preview/prefetch/failed reads
-do not count, anonymous requests are denied, and simultaneous visits both
-increment. The file preview/download handlers were not changed.
+that the retained resource renders as “Past user”. Before session
+deduplication, view-boundary coverage verified owner visits and reloads count
+and simultaneous requests both increment. The resource-view commit replaces
+that expectation with once-per-session behavior, including concurrent request
+deduplication and separate-session increments. The file preview/download
+handlers were not changed.
 
 The telemetry is local-only verification so far. It has not been deployed;
 if deployed, these fields will be emitted to application logs. Review and

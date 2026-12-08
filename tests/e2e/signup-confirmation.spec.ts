@@ -85,11 +85,17 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
   const initialPassword = "Initial-Demo-123!";
   const resetPassword = "Reset-Demo-456!";
   const secondaryContext = await browser.newContext({ baseURL });
+  await secondaryContext.setExtraHTTPHeaders({
+    "x-campusconnect-client-ip": "198.51.100.78",
+  });
   const secondaryPage = await secondaryContext.newPage();
 
   try {
+    await page.setExtraHTTPHeaders({
+      "x-campusconnect-client-ip": "198.51.100.77",
+    });
     await page.goto("/");
-    await page.getByRole("link", { name: "Get Started Free" }).click();
+    await page.getByRole("link", { name: "Get started", exact: true }).click();
     await expect(page).toHaveURL(/\/auth\/sign-up$/);
 
     const logoResponse = await page.request.get(
@@ -104,7 +110,14 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
     await page.locator("#repeat-password").fill(initialPassword);
     const submit = page.getByRole("button", { name: "Create account" });
     await expect(submit).toBeEnabled();
+    const signupResponse = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/auth/signup" &&
+        response.request().method() === "POST",
+    );
     await submit.click();
+    const signup = await signupResponse;
+    expect(signup.status(), await signup.text()).toBe(201);
     await expect(page).toHaveURL(/\/auth\/sign-up-success/);
 
     const firstEmail = await waitForMessage(
@@ -118,9 +131,12 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
 
     const resend = await page.request.post(
       `${baseURL}/api/auth/resend-confirmation`,
-      { data: { email } },
+      {
+        data: { email },
+        headers: { "x-campusconnect-client-ip": "198.51.100.77" },
+      },
     );
-    expect(resend.status()).toBe(200);
+    expect(resend.status(), await resend.text()).toBe(200);
     const resendBody = await resend.json();
     expect(resendBody.success).toBe(true);
 
@@ -156,10 +172,19 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
         password: initialPassword,
         name: "Release Demo Student",
       },
+      headers: { "x-campusconnect-client-ip": "198.51.100.77" },
     });
     expect(duplicate.status()).toBe(409);
 
     await secondaryPage.goto("/auth/login");
+    await secondaryPage.route("**/api/auth/signin", (route) =>
+      route.continue({
+        headers: {
+          ...route.request().headers(),
+          "x-campusconnect-client-ip": "198.51.100.78",
+        },
+      }),
+    );
     await secondaryPage.locator('input[type="email"]').fill(email);
     await secondaryPage.locator('input[type="password"]').fill(initialPassword);
     await secondaryPage.getByRole("button", { name: /sign in/i }).click();
@@ -168,7 +193,11 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
     await page.goto("/auth/forgot-password");
     await page.locator('input[type="email"]').fill(email);
     await page.getByRole("button", { name: "Send reset link" }).click();
-    await expect(page.getByText(/Check your email!/i)).toBeVisible();
+    await expect(
+      page.getByText(
+        "If an account exists for that email, a reset link has been sent.",
+      ),
+    ).toBeVisible();
 
     const resetEmail = await waitForMessage(
       page,
@@ -184,11 +213,14 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
       .getByLabel("Confirm New Password", { exact: true })
       .fill(resetPassword);
     await page.getByRole("button", { name: "Reset password" }).click();
-    await expect(page.getByText("Password reset successfully!")).toBeVisible();
+    await expect(page.getByText("Password reset successfully.")).toBeVisible();
 
     const reusedReset = await page.request.post(
       `${baseURL}/api/auth/reset-password/confirm`,
-      { data: { token: resetLink.searchParams.get("token"), password: resetPassword } },
+      {
+        data: { token: resetLink.searchParams.get("token"), password: resetPassword },
+        headers: { "x-campusconnect-client-ip": "198.51.100.77" },
+      },
     );
     expect(reusedReset.status()).toBe(400);
 

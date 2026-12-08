@@ -62,17 +62,18 @@ const handlePUT = withCSRFProtection(
         return rateLimit.response!;
       }
 
-      const passwordCheck = await verifyStaffActionPassword(
-        operatorId,
-        parsed.data.actionPassword,
-        ["admin", "moderator"],
-      );
-      if (!passwordCheck.ok) {
-        return passwordCheck.response;
-      }
-
       try {
         const outcome = await transaction(async (client) => {
+          const passwordCheck = await verifyStaffActionPassword(
+            operatorId,
+            parsed.data.actionPassword,
+            ["admin", "moderator"],
+            client,
+          );
+          if (!passwordCheck.ok) {
+            return { kind: "unauthorized" as const, response: passwordCheck.response };
+          }
+
           const currentResult = await client.query<FeedbackResolution>(
             `SELECT id, status, resolved_at
              FROM public.feedback
@@ -115,6 +116,9 @@ const handlePUT = withCSRFProtection(
           };
         });
 
+        if (outcome.kind === "unauthorized") {
+          return outcome.response;
+        }
         if (outcome.kind === "not_found") {
           return NextResponse.json(
             { error: "Feedback not found" },

@@ -1,5 +1,15 @@
 # Scheduler trials and rollback evidence
 
+**Historical operational record:** the observations and variable reports below
+are dated December 1–3, 2026 and apply only to the revisions and hosted state
+identified in each entry. They do not establish current production settings or
+execution. The review base is
+`381ee0ea20391b1f442e1a8e08072c0b5437a604`; its configured workflow triggers
+and gates are summarized in
+[disaster recovery](DISASTER_RECOVERY.md#current-repository-workflow-configuration).
+No live GitHub variables, Render deployment, or production run was checked for
+this review.
+
 - [Work package C — scheduled maintenance preparation (2026-12-01)](#work-package-c--scheduled-maintenance-preparation-2026-12-01)
 
 [Hosted cleanup and disaster recovery](DISASTER_RECOVERY.md)

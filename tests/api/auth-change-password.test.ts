@@ -2,11 +2,20 @@
 
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/auth/change-password/route";
-import { changePassword } from "@/lib/auth/self-hosted";
+import {
+  changePassword,
+  StaffActionPasswordReuseError,
+} from "@/lib/auth/self-hosted";
 import { withAuthenticatedRateLimit } from "@/lib/api-utils";
 
 jest.mock("@/lib/auth/self-hosted", () => ({
   changePassword: jest.fn(),
+  StaffActionPasswordReuseError: class StaffActionPasswordReuseError extends Error {
+    constructor() {
+      super("Login password must differ from the staff action password.");
+      this.name = "StaffActionPasswordReuseError";
+    }
+  },
 }));
 
 jest.mock("@/lib/api-utils", () => ({
@@ -90,6 +99,22 @@ describe("POST /api/auth/change-password", () => {
     } finally {
       errorSpy.mockRestore();
     }
+  });
+
+  it("rejects a replacement that matches the staff action password", async () => {
+    changePasswordMock.mockRejectedValueOnce(
+      new StaffActionPasswordReuseError(),
+    );
+
+    const response = await POST(changeRequest());
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      fieldErrors: {
+        new_password:
+          "Login password must differ from the staff action password.",
+      },
+    });
   });
 
   it("revokes the current cookie after success and applies the per-user quota", async () => {

@@ -35,11 +35,22 @@ function renderHistory(history: MaintenanceHistoryData) {
   );
 }
 
+function completeHistory(
+  runs: MaintenanceHistoryData["backup"]["runs"] = [],
+): MaintenanceHistoryData["backup"] {
+  return {
+    available: true,
+    complete: true,
+    coverageStart: null,
+    runs,
+  };
+}
+
 describe("MaintenanceHistory", () => {
   it("shows skipped workflow dispatch runs with IST time and a GitHub link", () => {
     const history: MaintenanceHistoryData = {
-      backup: { available: true, runs: [run] },
-      cleanup: { available: true, runs: [run] },
+      backup: completeHistory([run]),
+      cleanup: completeHistory([run]),
     };
 
     renderHistory(history);
@@ -60,10 +71,15 @@ describe("MaintenanceHistory", () => {
           { ...run, id: 101, conclusion: "success" },
           { ...run, id: 102, conclusion: "skipped" },
           { ...run, id: 103, conclusion: "failure" },
+          { ...run, id: 104, conclusion: "cancelled" },
         ],
+        complete: true,
+        coverageStart: null,
       },
       cleanup: {
         available: true,
+        complete: true,
+        coverageStart: null,
         runs: [{ ...run, id: 104, conclusion: "success" }],
       },
     };
@@ -72,23 +88,22 @@ describe("MaintenanceHistory", () => {
 
     expect(
       screen.getByRole("img", {
-        name: "Backups run outcomes: 1 successful, 1 skipped, 1 failed, across 3 runs",
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("img", {
         name: "Cleanups run outcomes: 1 successful, across 1 run",
       }),
     ).toBeInTheDocument();
     expect(screen.getAllByText("Run outcomes")).toHaveLength(1);
-    expect(screen.getByText("Outcome mix · latest 3 runs")).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", {
+        name: "Backups run outcomes: 1 successful, 1 skipped, 1 failed, 1 cancelled, across 4 runs",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Outcome mix · latest 4 runs")).toBeInTheDocument();
   });
 
   it("renders the shared timeline without changing existing outcome summaries", () => {
     const history: MaintenanceHistoryData = {
       backup: {
-        available: true,
-        runs: [
+        ...completeHistory([
           run,
           {
             ...run,
@@ -96,9 +111,9 @@ describe("MaintenanceHistory", () => {
             created_at: "2026-12-03T08:30:21Z",
             run_started_at: "2026-12-03T08:30:21Z",
           },
-        ],
+        ]),
       },
-      cleanup: { available: true, runs: [run] },
+      cleanup: completeHistory([run]),
     };
 
     renderHistory(history);
@@ -111,8 +126,13 @@ describe("MaintenanceHistory", () => {
 
   it("omits a chart when workflow history is unavailable or empty", () => {
     const history: MaintenanceHistoryData = {
-      backup: { available: false, runs: [] },
-      cleanup: { available: true, runs: [] },
+      backup: {
+        available: false,
+        complete: false,
+        coverageStart: null,
+        runs: [],
+      },
+      cleanup: completeHistory(),
     };
 
     renderHistory(history);
@@ -126,8 +146,13 @@ describe("MaintenanceHistory", () => {
 
   it("shows the recorded rollback and keeps the remaining workflow history visible on API failure", () => {
     const history: MaintenanceHistoryData = {
-      backup: { available: false, runs: [] },
-      cleanup: { available: true, runs: [run] },
+      backup: {
+        available: false,
+        complete: false,
+        coverageStart: null,
+        runs: [],
+      },
+      cleanup: completeHistory([run]),
     };
 
     renderHistory(history);

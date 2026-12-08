@@ -8,7 +8,7 @@ CampusConnect is a self-hostable campus portal for sharing study materials, trac
 
 | Area | What the user does | How it behaves |
 | --- | --- | --- |
-| Study resources | Upload notes, past papers, assignments, or books. Search by text and narrow by subject, semester, or branch. | Students can preview PDFs, download files, and rate materials from 1–5. A database constraint prevents duplicate ratings, and a trigger recalculates the average when a rating changes. |
+| Study resources | Upload notes, past papers, assignments, or books. Search by literal text across title, description, and subject; filter by category, semester, or branch. | Results are always newest first (created time descending, ID ascending for ties); there is no user-selectable resource sort. Students can preview PDFs, download files, and rate materials from 1–5. A database constraint prevents duplicate ratings, and a trigger recalculates the average when a rating changes. |
 | Assignment tracker | Create a personal task with a subject, due date, and priority. | Track progress from pending through in-progress to completed. Filter by status or sort by due date. |
 | Lost & Found | Post a missing or found item with a location and optional photo. Report a sighting or submit an ownership claim. | The owner reviews claims. Each user can claim an item once, and each participant can send two messages. Expired posts move into an archive. |
 | Feedback | Report a bug, request a feature, or raise an issue. | Students can follow their own submissions. Staff can review the queue and resolve open or in-progress feedback. |
@@ -62,7 +62,7 @@ flowchart LR
 | Application area | What the server checks or stores |
 | --- | --- |
 | Identity | Password verification uses Argon2id. A protected request checks its session against PostgreSQL so sign-out, password reset, or suspension can revoke access. |
-| Resources and ratings | The resource record refers to an owned file asset. Search uses indexed text; a database trigger maintains average ratings. |
+| Resources and ratings | The resource record refers to an owned file asset. Resource search is an escaped, case-insensitive substring query; a database trigger maintains average ratings. |
 | Assignments and feedback | Assignment queries use the signed-in owner. Feedback queries distinguish the submitter’s view from the staff review queue. |
 | Lost items, claims, and messages | The item, claimant, and owner determine who can review a claim or read its conversation. Database rules enforce claim and message limits. |
 | Administration | A role change, suspension, or restoration goes through the dedicated account-action function. The database records the reason and audit event. |
@@ -106,7 +106,7 @@ In local Compose, the `cron` service handles cleanup. The on-demand backup scrip
 | --- | --- |
 | Identity and sessions | Passwords use Argon2id. The proxy checks JWT signatures and claims; protected handlers check the live PostgreSQL session. Fixed expiry defaults to 30 days. Password reset revokes existing sessions. |
 | Student data | Handlers use the verified user ID in ownership or participant checks for assignments, feedback, files, and claim conversations. The web application shares a restricted database login, so per-student isolation depends on those application checks. |
-| Staff actions | Admin account changes use a dedicated database login that can execute the audited management function. Suspension revokes sessions; restoration allows a fresh sign-in. The last usable admin is protected from demotion. |
+| Staff actions | Admins and moderators use a separate action password for privileged changes; admin account changes use a dedicated database login and audited function. Routine backups omit action-password credentials, so active staff must re-enroll after restore. Suspension revokes sessions; the last usable admin is protected from demotion. |
 | Request protection | Selected mutations require a double-submit CSRF token. Authentication endpoints have rate limits. Hosted deployments rely on a trusted ingress to supply the verified client IP for anonymous quotas. |
 | Audit visibility | Admins and moderators see different projections of recorded security events. Maintenance History is an admin-only view of operational runs and recorded rollbacks. |
 
@@ -154,7 +154,7 @@ flowchart TD
 | Scheduler rollback | An operator restores the prior Worker version, cron settings, and scheduler mode after a cutover or test. | The December 2 record identifies the restored Worker and settings. This rollback changed scheduling configuration. |
 | Data restore | An operator restores a backup into an isolated target and checks database state and file access. | The timed restore record identifies the tested archive and the checks performed on the recovered data. |
 
-Admin Maintenance History includes a date-filtered workflow execution timeline. The chart filters the latest 10 runs already loaded per workflow, so older ranges do not imply complete history. Its filters apply only to the chart; the outcome summaries and run-history tables continue to show their existing recent-run data.
+Admin Maintenance History defaults to a date-relative 30-day chart. Live summary cards and run-history tables use the latest 10 runs returned per workflow; chart buckets outside established coverage are shown as unknown. Choosing another chart range uses the existing paginated timeline endpoint, whose page limit can still leave coverage incomplete. Preview accounts see fictional date-relative activity and make no GitHub requests. Success, failure, skipped, and cancelled outcomes are kept distinct. The recorded scheduler runs below are historical observations, not proof of current hosted settings or execution; see [current repository workflow configuration](docs/DISASTER_RECOVERY.md#current-repository-workflow-configuration).
 
 [Backup and key handling](docs/DISASTER_RECOVERY.md) · [Restore evidence](docs/RESTORE_EVIDENCE.md) · [Scheduler and rollback records](docs/SCHEDULER_EVIDENCE.md) · [Cleanup policy](docs/CLEANUP_POLICY.md)
 

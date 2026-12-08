@@ -3,6 +3,9 @@
 **Generated:** 2026-11-30T08:17:55+05:30  
 **Target:** `C:\Project_Files\campus-connect`
 
+This is a historical report. Its source commit SHA was not recorded, so these
+results are not release evidence for the current review branch.
+
 ## Local validation
 
 - **Build:** PASS — `npm run build`, exit code 0.
