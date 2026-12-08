@@ -9,8 +9,8 @@ import type {
 import type { PreviewRole } from "@/lib/preview/session";
 
 export const previewLostItemImagePaths = {
-  bottle: "/demo/bottle.svg",
-  calculator: "/demo/calculator.svg",
+  bottle: "/demo/lost-and-found/bottle.png",
+  calculator: "/demo/lost-and-found/calculator.png",
 } as const;
 
 const previewLostItemImagePathSet = new Set<string>(
