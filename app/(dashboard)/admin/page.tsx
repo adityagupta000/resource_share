@@ -77,7 +77,7 @@ function getAdminListQuery(tab: AdminTab, isAdmin: boolean): string {
     case "lost-found":
       return `
         SELECT li.id, li.title, li.description, li.category, li.location,
-               li.status, li.reward_offered, li.item_image_url,
+               li.status, li.reward_offered,
                p.name AS name
         FROM lost_items li
         LEFT JOIN profiles p ON li.user_id = p.id

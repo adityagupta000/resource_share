@@ -4,7 +4,7 @@ import { getTimelineRangeForPreset } from "@/lib/maintenance-timeline";
 
 export default async function MaintenancePage() {
   const history = await getAuthorizedMaintenanceHistory();
-  const initialTimelineRange = getTimelineRangeForPreset("7d");
+  const initialTimelineRange = getTimelineRangeForPreset("30d");
 
   return (
     <MaintenanceHistory
