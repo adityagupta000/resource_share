@@ -11,7 +11,10 @@ import { LostAndFoundFilters } from "@/components/lost-and-found/lost-and-found-
 import { getSafeErrorCategory, logSafeError } from "@/lib/logger";
 import { escapeLikePattern } from "@/lib/sanitize";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
-import { previewLostItems } from "@/lib/preview/fixtures";
+import {
+  getPreviewLostItemImageReference,
+  previewLostItems,
+} from "@/lib/preview/fixtures";
 
 export const dynamic = "force-dynamic";
 
@@ -164,7 +167,11 @@ async function LostAndFoundContent({
       <div className="space-y-6">
         <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((item) => {
-            const imageReference = getPrivateFileReference(item.item_image_url);
+            const imageReference =
+              getPrivateFileReference(item.item_image_url) ??
+              (isPreview
+                ? getPreviewLostItemImageReference(item.item_image_url)
+                : null);
             return (
               <Link key={item.id} href={`/lost-and-found/${item.id}`}>
                 <Card className="rounded-xl border-border/50 bg-card/50 overflow-hidden hover:border-primary/50 hover:shadow-lg transition-all group">

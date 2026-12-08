@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1308" height="736" viewBox="0 0 1308 736" role="img" aria-labelledby="title desc">
+  <title id="title">Modern desktop calculator</title>
+  <desc id="desc">A realistic dark charcoal calculator with a digital display and raised buttons, centered on a transparent canvas.</desc>
+  <defs>
+    <linearGradient id="case" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#505a63"/>
+      <stop offset=".28" stop-color="#252e36"/>
+      <stop offset=".72" stop-color="#111920"/>
+      <stop offset="1" stop-color="#414c55"/>
+    </linearGradient>
+    <linearGradient id="bezel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#11191f"/>
+      <stop offset="1" stop-color="#303b43"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c5d4c5"/>
+      <stop offset=".15" stop-color="#9eae9e"/>
+      <stop offset="1" stop-color="#657568"/>
+    </linearGradient>
+    <linearGradient id="key" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#68747d"/>
+      <stop offset=".12" stop-color="#46515a"/>
+      <stop offset="1" stop-color="#222c34"/>
+    </linearGradient>
+    <linearGradient id="keyLight" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a4b0b8"/>
+      <stop offset=".18" stop-color="#65737d"/>
+      <stop offset="1" stop-color="#35414a"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffb45f"/>
+      <stop offset="1" stop-color="#d87525"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feGaussianBlur stdDeviation="20"/>
+    </filter>
+    <filter id="keyShadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+  </defs>
+
+  <!-- Ground shadow -->
+  <ellipse cx="654" cy="640" rx="245" ry="28" fill="#111a20" opacity=".22" filter="url(#shadow)"/>
+
+  <!-- Calculator housing -->
+  <rect x="428" y="52" width="452" height="632" rx="48" fill="#0d141a" opacity=".4" transform="translate(0 9)"/>
+  <rect x="420" y="42" width="452" height="632" rx="48" fill="url(#case)" stroke="#65717a" stroke-width="5"/>
+  <rect x="431" y="53" width="430" height="610" rx="39" fill="none" stroke="#aab4ba" stroke-opacity=".22" stroke-width="2"/>
+  <path d="M465 75 Q645 48 826 76" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Display bezel -->
+  <rect x="464" y="91" width="364" height="126" rx="17" fill="url(#bezel)" stroke="#080e12" stroke-width="4"/>
+  <rect x="482" y="108" width="328" height="91" rx="9" fill="url(#screen)" stroke="#53645a" stroke-width="3"/>
+  <path d="M491 115 H801" stroke="#fff" stroke-opacity=".3" stroke-width="3"/>
+  <text x="790" y="174" text-anchor="end" font-family="monospace" font-size="54" font-weight="600" fill="#26352b" letter-spacing="2">12,345.67</text>
+  <circle cx="488" cy="235" r="4" fill="#a8b4bb" opacity=".6"/>
+  <text x="505" y="240" font-family="Arial, sans-serif" font-size="13" fill="#aeb9bf" letter-spacing="2">SOLAR • DUAL POWER</text>
+
+  <!-- Button row 1 -->
+  <g font-family="Arial, sans-serif" font-size="25" font-weight="600" text-anchor="middle">
+    <g>
+      <rect x="464" y="270" width="77" height="66" rx="12" fill="#11191f" opacity=".65" filter="url(#keyShadow)" transform="translate(0 4)"/>
+      <rect x="464" y="270" width="77" height="66" rx="12" fill="url(#keyLight)" stroke="#87939a" stroke-width="1.5"/><text x="502.5" y="313" fill="#f1f4f5">AC</text>
+      <rect x="554" y="270" width="77" height="66" rx="12" fill="url(#key)" stroke="#69757d" stroke-width="1.5"/><text x="592.5" y="313" fill="#f1f4f5">±</text>
+      <rect x="644" y="270" width="77" height="66" rx="12" fill="url(#key)" stroke="#69757d" stroke-width="1.5"/><text x="682.5" y="313" fill="#f1f4f5">%</text>
+      <rect x="734" y="270" width="77" height="66" rx="12" fill="url(#accent)" stroke="#f3a052" stroke-width="1.5"/><text x="772.5" y="313" fill="#fff">÷</text>
+    </g>
+    <!-- Button row 2 -->
+    <g>
+      <rect x="464" y="351" width="77" height="66" rx="12" fill="url(#key)" stroke="#69757d" stroke-width="1.5"/><text x="502.5" y="394" fill="#f1f4f5">7</text>
+      <rect x="554" y="351" width="77" height="66" rx="12" fill="url(#key)" stroke="#69757d" stroke-width="1.5"/><text x="592.5" y="394" fill="#f1f4f5">8</text>
+      <rect x="644" y="351" width="77" height="66" rx="12" fill="url(#key)" stroke="#69757d" stroke-width="1.5"/><text x="682.5" y="394" fill="#f1f4f5">9</text>
+      <rect x="734" y="351" width="77" height="66" rx="12" fill="url(#accent)" stroke="#f3a052" stroke-width="1.5"/><text x="772.5" y="394" fill="#fff">×</text>
+    </g>
+    <!-- Button row 3 -->
+    <g>
+      <rect x="464" y="432" width="77" height="66" rx="12" fill="url(#key)" stroke="#69757d" stroke-width="1.5"/><text x="502.5" y="475" fill="#f1f4f5">4</text>
+      <rect x="554" y="432" width="77" height="66" rx="12" fill="url(#key)" stroke="#69757d" stroke-width="1.5"/><text x="592.5" y="475" fill="#f1f4f5">5</text>
+      <rect x="644" y="432" width="77" height="66" rx="12" fill="url(#key)" stroke="#69757d" stroke-width="1.5"/><text x="682.5" y="475" fill="#f1f4f5">6</text>
+      <rect x="734" y="432" width="77" height="66" rx="12" fill="url(#accent)" stroke="#f3a052" stroke-width="1.5"/><text x="772.5" y="475" fill="#fff">−</text>
+    </g>
+    <!-- Button row 4 -->
+    <g>
+      <rect x="464" y="513" width="77" height="66" rx="12" fill="url(#key)" stroke="#69757d" stroke-width="1.5"/><text x="502.5" y="556" fill="#f1f4f5">1</text>
+      <rect x="554" y="513" width="77" height="66" rx="12" fill="url(#key)" stroke="#69757d" stroke-width="1.5"/><text x="592.5" y="556" fill="#f1f4f5">2</text>
+      <rect x="644" y="513" width="77" height="66" rx="12" fill="url(#key)" stroke="#69757d" stroke-width="1.5"/><text x="682.5" y="556" fill="#f1f4f5">3</text>
+      <rect x="734" y="513" width="77" height="66" rx="12" fill="url(#accent)" stroke="#f3a052" stroke-width="1.5"/><text x="772.5" y="556" fill="#fff">+</text>
+    </g>
+    <!-- Bottom row -->
+    <g>
+      <rect x="464" y="594" width="167" height="55" rx="12" fill="url(#key)" stroke="#69757d" stroke-width="1.5"/><text x="547.5" y="631" fill="#f1f4f5">0</text>
+      <rect x="644" y="594" width="77" height="55" rx="12" fill="url(#key)" stroke="#69757d" stroke-width="1.5"/><text x="682.5" y="631" fill="#f1f4f5">.</text>
+      <rect x="734" y="594" width="77" height="55" rx="12" fill="url(#accent)" stroke="#f3a052" stroke-width="1.5"/><text x="772.5" y="631" fill="#fff">=</text>
+    </g>
+  </g>
+</svg>

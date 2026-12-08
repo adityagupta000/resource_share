@@ -8,6 +8,23 @@ import type {
 } from "@/lib/types";
 import type { PreviewRole } from "@/lib/preview/session";
 
+export const previewLostItemImagePaths = {
+  bottle: "/demo/bottle.svg",
+  calculator: "/demo/calculator.svg",
+} as const;
+
+const previewLostItemImagePathSet = new Set<string>(
+  Object.values(previewLostItemImagePaths),
+);
+
+export function getPreviewLostItemImageReference(
+  value: unknown,
+): string | null {
+  return typeof value === "string" && previewLostItemImagePathSet.has(value)
+    ? value
+    : null;
+}
+
 const demoCreatedAt = "2026-01-15T10:00:00.000Z";
 const demoUpdatedAt = "2026-01-16T10:00:00.000Z";
 
@@ -224,7 +241,7 @@ export const previewLostItems: (LostItem & {
     description: "A blue bottle left near the library study area.",
     category: "Bottle",
     location: "Main library",
-    item_image_url: null,
+    item_image_url: previewLostItemImagePaths.bottle,
     status: "lost",
     date_lost: "2026-01-14",
     reward_offered: null,
@@ -242,7 +259,7 @@ export const previewLostItems: (LostItem & {
     description: "A scientific calculator found in the engineering block.",
     category: "Electronics",
     location: "Engineering block",
-    item_image_url: null,
+    item_image_url: previewLostItemImagePaths.calculator,
     status: "found",
     date_lost: "2026-01-13",
     reward_offered: null,
