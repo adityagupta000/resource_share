@@ -1,6 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { PreviewProvider } from "@/components/preview/preview-provider";
+import {
+  PreviewProvider,
+  requestPreviewAction,
+} from "@/components/preview/preview-provider";
 
 describe("PreviewProvider", () => {
   const originalFetch = window.fetch;
@@ -54,6 +57,71 @@ describe("PreviewProvider", () => {
 
     await user.click(screen.getByRole("button", { name: "Keep exploring" }));
     expect(input).toHaveFocus();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("cleans up between blocked actions and restores each trigger after dismissal", async () => {
+    const user = userEvent.setup();
+    render(
+      <PreviewProvider role="student" hasRealSession={false} isPreview>
+        <label htmlFor="preview-draft">Draft</label>
+        <textarea id="preview-draft" defaultValue="Keep this draft" />
+        <button
+          type="button"
+          onClick={() => requestPreviewAction("upload", "file upload")}
+        >
+          Choose attachment
+        </button>
+        <button
+          type="button"
+          onClick={() => requestPreviewAction("submit", "feedback")}
+        >
+          Submit feedback
+        </button>
+      </PreviewProvider>,
+    );
+
+    const draft = screen.getByLabelText("Draft");
+    const uploadTrigger = screen.getByRole("button", {
+      name: "Choose attachment",
+    });
+    const submitTrigger = screen.getByRole("button", {
+      name: "Submit feedback",
+    });
+    await user.clear(draft);
+    await user.type(draft, "Keep this draft");
+
+    await user.click(uploadTrigger);
+    expect(
+      await screen.findByRole("heading", {
+        name: "Upload files to your workspace",
+      }),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Keep exploring" }));
+    expect(uploadTrigger).toHaveFocus();
+    expect(draft).toHaveValue("Keep this draft");
+
+    await user.click(submitTrigger);
+    expect(
+      await screen.findByRole("heading", {
+        name: "Submission unavailable in preview",
+      }),
+    ).toBeVisible();
+    await user.keyboard("{Escape}");
+
+    expect(submitTrigger).toHaveFocus();
+    expect(draft).toHaveValue("Keep this draft");
+
+    await user.click(uploadTrigger);
+    expect(
+      await screen.findByRole("heading", {
+        name: "Upload files to your workspace",
+      }),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(uploadTrigger).toHaveFocus();
+    expect(draft).toHaveValue("Keep this draft");
     expect(mockFetch).not.toHaveBeenCalled();
   });
 

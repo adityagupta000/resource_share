@@ -304,6 +304,74 @@ test("dropping a resource in preview preserves fields and sends no upload", asyn
   expect(uploadRequests).toEqual([]);
 });
 
+test("restores focus across consecutive upload and submission blocks", async ({
+  page,
+}) => {
+  const mutationRequests: string[] = [];
+  page.on("request", (request) => {
+    const pathname = new URL(request.url()).pathname;
+    if (
+      request.method() !== "GET" &&
+      (pathname.startsWith("/api/upload") ||
+        pathname === "/api/resources" ||
+        pathname === "/api/feedback")
+    ) {
+      mutationRequests.push(`${request.method()} ${pathname}`);
+    }
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Student preview" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.getByRole("link", { name: /Upload Resource/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Upload Resource" }),
+  ).toBeVisible();
+
+  const resourceTitle = page.getByLabel("Title");
+  const fileInput = page.locator("#resource-file");
+  await resourceTitle.fill("Preserved upload title");
+  await fileInput.click();
+  await expect(
+    page.getByRole("heading", { name: "Upload files to your workspace" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Keep exploring" }).click();
+  await expect(fileInput).toBeFocused();
+  await expect(resourceTitle).toHaveValue("Preserved upload title");
+
+  await page.getByRole("link", { name: "Feedback" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Feedback & Reports" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Submit Feedback" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Submit Feedback" }),
+  ).toBeVisible();
+
+  const subject = page.getByLabel("Subject");
+  const description = page.getByLabel("Description");
+  const submitButton = page.getByRole("button", {
+    name: "Submit Feedback",
+    exact: true,
+  });
+  await subject.fill("Preview dialog focus regression");
+  await description.fill("Keep the entered feedback draft when this is blocked.");
+  await submitButton.click();
+  await expect(
+    page.getByRole("heading", {
+      name: "Submission unavailable in preview",
+    }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await expect(submitButton).toBeFocused();
+  await expect(subject).toHaveValue("Preview dialog focus regression");
+  await expect(description).toHaveValue(
+    "Keep the entered feedback draft when this is blocked.",
+  );
+  expect(mutationRequests).toEqual([]);
+});
+
 test("a real admin keeps their session while preview actions remain blocked", async ({
   browser,
 }) => {
