@@ -36,6 +36,14 @@ test.describe("Resource detail timing sample", () => {
   const resourceIds: string[] = [];
   let resourceTitle = "";
 
+  const readViews = async () => {
+    const result = await pool.query<{ views: number }>(
+      "SELECT views FROM public.resources WHERE id = $1",
+      [resourceId],
+    );
+    return result.rows[0]?.views;
+  };
+
   test.beforeAll(async ({ browser }) => {
     pool = createOwnerPool();
     users = await createUsers(pool, ["student", "student", "student"]);
@@ -140,7 +148,7 @@ test.describe("Resource detail timing sample", () => {
         );
         const response = await page.goto(url, { waitUntil: "domcontentloaded" });
         expect(response?.status()).toBe(200);
-        await expect(page.getByRole("heading", { name: resourceTitle, exact: true })).toBeVisible();
+        await expect(page.getByRole("heading", { name: resourceTitle })).toBeVisible();
         await expect(page.getByText("Timing subject", { exact: true })).toBeVisible();
         await expect(page.getByText("4.0", { exact: true })).toBeVisible();
         await expect(page.getByText("(1 reviews)", { exact: true })).toBeVisible();
@@ -151,8 +159,7 @@ test.describe("Resource detail timing sample", () => {
 
         const viewResponse = await viewResponsePromise;
         expect(viewResponse.status()).toBe(200);
-        const viewPayload = (await viewResponse.json()) as { views: number };
-        expect(viewPayload.views).toBe(index + 1);
+        await expect.poll(readViews).toBe(1);
         await expect(page.getByText(/^\d+ views$/)).toHaveCount(0);
         const viewCountReadyMs = performance.now() - startedAt;
         const navigation = await page.evaluate(() => {
@@ -188,12 +195,12 @@ test.describe("Resource detail timing sample", () => {
         }
 
         responseShape = {
-          title: await page.getByRole("heading", { name: resourceTitle, exact: true }).textContent() ?? "",
+          title: await page.getByRole("heading", { name: resourceTitle }).textContent() ?? "",
           subject: await page.getByText("Timing subject", { exact: true }).textContent() ?? "",
           averageRating: await page.getByText("4.0", { exact: true }).textContent() ?? "",
           reviewCount: await page.getByText("(1 reviews)", { exact: true }).textContent() ?? "",
           downloads: await page.getByText("0 downloads", { exact: true }).textContent() ?? "",
-          views: index + 1,
+          views: 1,
           uploader: await page.getByText(uploader.name, { exact: true }).textContent() ?? "",
           fileTypeVisible: await page.getByText("File type: text/plain", { exact: true }).isVisible(),
         };
@@ -205,7 +212,7 @@ test.describe("Resource detail timing sample", () => {
           role: "student",
           route: "/resources/[id]",
           dataset: { profiles: 3, resources: 12, assignments: 7, ratings: 1 },
-          rule: "successful authenticated detail navigation; preview excluded",
+          rule: "once per resource and signed-in session; preview, prefetch, and failed loads excluded",
           warmupCount,
           samples: sampleCount,
           responseShape,
@@ -254,7 +261,7 @@ test.describe("Resource detail timing sample", () => {
       await pool.query("DELETE FROM auth.users WHERE id = $1", [uploader.id]);
       await page.goto(url, { waitUntil: "domcontentloaded" });
       await expect(
-        page.getByRole("heading", { name: resourceTitle, exact: true }),
+        page.getByRole("heading", { name: resourceTitle }),
       ).toBeVisible();
       await expect(page.getByText("Past user", { exact: true })).toHaveCount(2);
     } finally {

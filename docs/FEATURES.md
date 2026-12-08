@@ -21,7 +21,7 @@ Students upload and share study materials: notes, past papers (PYQs), assignment
 - PDF preview with custom viewer
 - Admin verification for quality control
 - Download tracking
-- View counts increment once per successfully loaded authenticated resource-detail visit, including uploader visits and refreshes; prefetches, failed reads, and document previews do not count.
+- View counts increment once per resource per signed-in session after a successful authenticated resource-detail visit. Refreshes, retries, and additional tabs in that session do not add another view; a separate signed-in session can. Preview visits, prefetches, failed reads, and document previews do not count.
 
 ---
 
