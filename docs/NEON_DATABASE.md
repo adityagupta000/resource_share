@@ -138,6 +138,62 @@ rows; the server must use the authenticated user ID explicitly. The verifier
 also confirms that cleanup cannot update resources or read profiles, backup is
 read-only, and the app cannot change `profiles.role` or create database roles.
 
+## Session token digest migration
+
+The migration `database/migrations/20261211_auth_session_token_digests.up.sql`
+converts every stored session JWT to a lowercase SHA-256 hex digest in place.
+It preserves session IDs, expiry times, and dependent
+`public.resource_view_sessions` rows. The new constraint rejects anything
+other than a lowercase 64-character digest. Browser cookies and JWT signature
+verification remain unchanged; the app hashes the presented cookie value only
+when it queries `auth.sessions`.
+
+This migration is not compatible with old application instances, which query
+or write raw JWTs. Do not use a rolling or overlapping deployment:
+
+1. Drain traffic and stop every old application instance.
+2. With traffic still drained, apply pending migrations using the normal
+   operator workflow:
+
+   ```powershell
+   npm run db:migrate:neon
+   ```
+
+3. Verify the app role and backup roles with the hosted-role verifier:
+
+   ```powershell
+   npm run db:verify:neon
+   ```
+
+4. Deploy the application commit that hashes session tokens for inserts,
+   authentication lookups, sign-out, and resource-view checks.
+5. Before reopening traffic, use a browser holding a session issued before
+   the migration to request a protected page or `/api/auth/session`. Confirm
+   that it still authenticates, then verify a repeated resource view does not
+   increment the counter again. Do not copy the cookie value into a log or
+   report.
+6. Reopen traffic only after those checks pass.
+
+The migration is intentionally forward-only: the original bearer tokens
+cannot be reconstructed from their digests. To roll back to an old application
+release, keep traffic drained and stop all digest-aware instances. As the
+database owner, invalidate all sessions and remove the format constraint
+before deploying the old code:
+
+```sql
+BEGIN;
+DELETE FROM auth.sessions;
+ALTER TABLE auth.sessions
+  DROP CONSTRAINT IF EXISTS auth_sessions_token_sha256_hex;
+COMMIT;
+```
+
+Deleting sessions cascades to their `public.resource_view_sessions` rows.
+Resource view totals are not decremented, but the per-session deduplication
+records are lost; users who sign in again can therefore add views under their
+new sessions. All users must sign in again after rollback. Do not reopen
+traffic until the old release is deployed and verified.
+
 ## Administrator account actions rollout
 
 The role-change, suspension, and restoration feature requires

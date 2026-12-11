@@ -7,6 +7,7 @@ import {
   EmailNotConfirmedError,
   generateJWT,
   getJWTExpirationDate,
+  digestAuthToken,
   getUserFromToken,
   hashPassword,
   signIn,
@@ -99,7 +100,7 @@ describeIfEnabled("PostgreSQL-backed authentication session validation", () => {
     await query(
       `INSERT INTO auth.sessions (user_id, token, expires_at)
        VALUES ($1, $2, $3)`,
-      [user.id, token, expiration],
+      [user.id, digestAuthToken(token), expiration],
     );
 
     const authenticatedUser = await getUserFromToken(token);
@@ -169,7 +170,7 @@ describeIfEnabled("PostgreSQL-backed authentication session validation", () => {
     await query(
       `INSERT INTO auth.sessions (user_id, token, expires_at)
        VALUES ($1, $2, $3)`,
-      [user.id, token, expiration],
+      [user.id, digestAuthToken(token), expiration],
     );
 
     await query("DELETE FROM auth.users WHERE id = $1", [user.id]);
@@ -191,7 +192,7 @@ describeIfEnabled("PostgreSQL-backed authentication session validation", () => {
     await query(
       `INSERT INTO auth.sessions (user_id, token, expires_at)
        VALUES ($1, $2, $3)`,
-      [user.id, token, getJWTExpirationDate(token)],
+      [user.id, digestAuthToken(token), getJWTExpirationDate(token)],
     );
 
     const cookieName =
@@ -232,7 +233,7 @@ describeIfEnabled("PostgreSQL-backed authentication session validation", () => {
     await query(
       `INSERT INTO auth.sessions (user_id, token, expires_at)
        VALUES ($1, $2, $3)`,
-      [sessionOwner.id, token, expiration],
+      [sessionOwner.id, digestAuthToken(token), expiration],
     );
 
     await expect(getUserFromToken(token)).resolves.toBeNull();
@@ -254,7 +255,12 @@ describeIfEnabled("PostgreSQL-backed authentication session validation", () => {
     await query(
       `INSERT INTO auth.sessions (user_id, token, expires_at)
        VALUES ($1, $2, $3), ($1, $4, $3)`,
-      [user.id, firstToken, expiration, secondToken],
+      [
+        user.id,
+        digestAuthToken(firstToken),
+        expiration,
+        digestAuthToken(secondToken),
+      ],
     );
 
     await signOut(firstToken);

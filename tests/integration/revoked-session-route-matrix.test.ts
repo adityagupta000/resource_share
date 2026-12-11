@@ -7,7 +7,7 @@ jest.mock("@/lib/database/client", () => ({
 
 import type { QueryResult } from "pg";
 import { NextRequest } from "next/server";
-import { generateJWT } from "@/lib/auth/self-hosted";
+import { digestAuthToken, generateJWT } from "@/lib/auth/self-hosted";
 import { query } from "@/lib/database/client";
 import { GET as getAuthSession } from "@/app/api/auth/session/route";
 import { POST as createAssignment } from "@/app/api/assignments/route";
@@ -345,7 +345,7 @@ describe("revoked-session API route matrix", () => {
     expect(response.status).toBe(401);
     expect(mockQuery).toHaveBeenCalledWith(
       expect.stringContaining("FROM auth.sessions"),
-      [token, FAKE_USER_ID],
+      [digestAuthToken(token), FAKE_USER_ID],
     );
   });
 });

@@ -10,6 +10,7 @@ jest.mock("next/cache", () => ({
   revalidatePath: jest.fn(),
 }));
 import {
+  digestAuthToken,
   generateJWT,
   getJWTExpirationDate,
   signOut,
@@ -187,7 +188,7 @@ describeIfEnabled("PostgreSQL lost-item conversations and claims", () => {
       await ownerPool.query(
         `INSERT INTO auth.sessions (user_id, token, expires_at)
          VALUES ($1, $2, $3)`,
-        [users[index], token, getJWTExpirationDate(token)],
+        [users[index], digestAuthToken(token), getJWTExpirationDate(token)],
       );
       if (index === 4 || index === 5) {
         await ownerPool.query(

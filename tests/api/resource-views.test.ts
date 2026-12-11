@@ -27,6 +27,7 @@ jest.mock("@/lib/csrf.server", () => ({
 }));
 
 import { POST as recordResourceView } from "@/app/api/resources/[id]/view/route";
+import { digestAuthToken } from "@/lib/auth/self-hosted";
 
 const resourceId = "00000000-0000-4000-8000-000000000002";
 
@@ -65,7 +66,7 @@ describe("resource view API", () => {
     expect(sql).toContain("FOR KEY SHARE");
     expect(parameters).toEqual([
       resourceId,
-      "test-session-token",
+      digestAuthToken("test-session-token"),
       "00000000-0000-4000-8000-000000000001",
     ]);
   });

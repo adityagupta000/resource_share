@@ -10,7 +10,12 @@ jest.mock("next/cache", () => ({
   revalidateTag: jest.fn(),
   revalidatePath: jest.fn(),
 }));
-import { generateJWT, getJWTExpirationDate, signOut } from "@/lib/auth/self-hosted";
+import {
+  digestAuthToken,
+  generateJWT,
+  getJWTExpirationDate,
+  signOut,
+} from "@/lib/auth/self-hosted";
 import { closePool, query, transaction } from "@/lib/database/client";
 import type { PrivateFileAsset } from "@/lib/storage/assets";
 import { uploadPrivateFile, deletePrivateFile } from "@/lib/storage/local";
@@ -276,7 +281,7 @@ integrationDescribe("private uploads with disposable PostgreSQL", () => {
     await ownerFixturePool.query(
       `INSERT INTO auth.sessions (user_id, token, expires_at)
        VALUES ($1, $2, $3)`,
-      [id, token, getJWTExpirationDate(token)],
+      [id, digestAuthToken(token), getJWTExpirationDate(token)],
     );
   }
 

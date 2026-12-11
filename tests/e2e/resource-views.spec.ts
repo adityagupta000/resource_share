@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import type { Pool } from "pg";
+import { digestAuthToken } from "@/lib/auth/self-hosted";
 import {
   appBaseURL,
   createOwnerPool,
@@ -223,13 +224,13 @@ test.describe("Resource detail view counting", () => {
 
       const sessionRows = await pool.query<{ id: string; token: string }>(
         "SELECT id, token FROM auth.sessions WHERE token = ANY($1::text[])",
-        [[owner.token, peer.token]],
+        [[digestAuthToken(owner.token), digestAuthToken(peer.token)]],
       );
       const ownerSessionId = sessionRows.rows.find(
-        (session) => session.token === owner.token,
+        (session) => session.token === digestAuthToken(owner.token),
       )?.id;
       const peerSessionId = sessionRows.rows.find(
-        (session) => session.token === peer.token,
+        (session) => session.token === digestAuthToken(peer.token),
       )?.id;
       expect(ownerSessionId).toBeDefined();
       expect(peerSessionId).toBeDefined();

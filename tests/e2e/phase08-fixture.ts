@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import type { Browser, BrowserContext } from "@playwright/test";
 import { SignJWT } from "jose";
 import { Pool } from "pg";
+import { digestAuthToken } from "@/lib/auth/self-hosted";
 
 export const phase08Enabled =
   process.env.PHASE08_DATABASE_E2E === "true" &&
@@ -68,7 +69,7 @@ export async function createUsers(
     await pool.query(
       `INSERT INTO auth.sessions (user_id, token, expires_at)
        VALUES ($1, $2, NOW() + INTERVAL '30 minutes')`,
-      [id, token],
+      [id, digestAuthToken(token)],
     );
     if (role !== "student") {
       await pool.query("UPDATE public.profiles SET role = $1 WHERE id = $2", [

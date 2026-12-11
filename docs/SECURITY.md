@@ -57,7 +57,8 @@ The encoded hash string includes the algorithm, parameters, and salt — no sepa
 Sessions use two layers:
 
 1. **JWT (HS256)** — signed with `JWT_SECRET`, contains `sub` (user ID) and `email`
-2. **`auth.sessions` row** — JWT stored server-side so it can be revoked
+2. **`auth.sessions` row** — SHA-256 digest of the JWT stored server-side so
+   the session can be looked up and revoked without storing the bearer token
 
 This means logout is real: deleting the row invalidates the token immediately, before JWT expiry.
 
@@ -93,9 +94,11 @@ while `GET /api/auth/session` serializes an explicit profile allowlist.
 
 **Argon2id password hashing** (m=64 MiB, t=3, p=4) — memory-hard, raises the cost of offline guessing.
 
-**JWT sessions (HS256)** stored server-side in `auth.sessions`:
+**JWT sessions (HS256)** are sent in the browser cookie; only their lowercase
+SHA-256 digests are stored in `auth.sessions`:
 
 - Logout is real — deleting the session row invalidates the token immediately
+- Database lookups hash the presented JWT before comparing it with the stored digest
 - All sessions revoked on password reset
 - Administrator suspension revokes all sessions and blocks sign-in until restoration
 - `httpOnly` session cookie; `SameSite` defaults to Lax and is configurable.

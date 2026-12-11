@@ -252,9 +252,9 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
        VALUES ($1, $2, $3), ($1, $4, $3)`,
       [
         user.id,
-        firstSession,
+        digestAuthToken(firstSession),
         getJWTExpirationDate(firstSession),
-        secondSession,
+        digestAuthToken(secondSession),
       ],
     );
 
@@ -287,7 +287,11 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
     await query(
       `INSERT INTO auth.sessions (user_id, token, expires_at)
        VALUES ($1, $2, $3)`,
-      [user.id, sessionToken, getJWTExpirationDate(sessionToken)],
+      [
+        user.id,
+        digestAuthToken(sessionToken),
+        getJWTExpirationDate(sessionToken),
+      ],
     );
 
     const suffix = user.id.replace(/-/g, "_");

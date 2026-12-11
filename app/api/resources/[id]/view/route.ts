@@ -13,6 +13,7 @@ import {
   logger,
 } from "@/lib/logger";
 import { getSessionToken } from "@/lib/auth/middleware";
+import { digestAuthToken } from "@/lib/auth/self-hosted";
 import { performance } from "node:perf_hooks";
 
 const handlePOST = withCSRFProtection(
@@ -86,14 +87,18 @@ const handlePOST = withCSRFProtection(
               views: number | null;
             }>(
               recordViewQuery,
-              [id, sessionToken, userId],
+              [id, digestAuthToken(sessionToken), userId],
               telemetry,
             )
           : await query<{
               resource_found: boolean;
               session_found: boolean;
               views: number | null;
-            }>(recordViewQuery, [id, sessionToken, userId]);
+            }>(recordViewQuery, [
+              id,
+              digestAuthToken(sessionToken),
+              userId,
+            ]);
 
         const view = result.rows[0];
         if (!view?.resource_found) {

@@ -60,8 +60,8 @@ CREATE TABLE IF NOT EXISTS auth.sessions (
   CONSTRAINT expires_future CHECK (expires_at > created_at)
 );
 
-COMMENT ON TABLE auth.sessions IS 'Active user sessions with JWT tokens';
-COMMENT ON COLUMN auth.sessions.token IS 'JWT session token (stored in httpOnly cookie)';
+COMMENT ON TABLE auth.sessions IS 'Active user sessions with JWT token digests';
+COMMENT ON COLUMN auth.sessions.token IS 'Lowercase SHA-256 digest of the JWT stored in the httpOnly cookie';
 COMMENT ON COLUMN auth.sessions.expires_at IS '30-day sliding window expiry';
 
 -- ============================================

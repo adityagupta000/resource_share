@@ -205,7 +205,7 @@ export function generateToken(): string {
 }
 
 export function digestAuthToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
+  return createHash('sha256').update(token, 'utf8').digest('hex');
 }
 
 export async function createUserSession(
@@ -262,7 +262,7 @@ async function insertUserSession(
      RETURNING *`,
     [
       userId,
-      token,
+      digestAuthToken(token),
       expiresAt,
       normalizeSessionIpAddress(ipAddress),
       userAgent || null,
@@ -542,7 +542,7 @@ export async function signIn(
 export async function signOut(token: string): Promise<void> {
   await query(
     `DELETE FROM auth.sessions WHERE token = $1`,
-    [token]
+    [digestAuthToken(token)]
   );
 }
 
@@ -572,7 +572,7 @@ export async function getUserFromToken(
          WHERE access.user_id = u.id
            AND access.suspended_at IS NOT NULL
        )`;
-  const queryParams = [token, payload.sub];
+  const queryParams = [digestAuthToken(token), payload.sub];
   const userResult = telemetry
     ? await query<User>(queryText, queryParams, telemetry)
     : await query<User>(queryText, queryParams);

@@ -30,7 +30,13 @@ jest.mock("@/lib/logger", () => ({
 import { SignJWT } from "jose";
 import { NextRequest } from "next/server";
 import { withAuth } from "@/lib/api-utils";
-import { getUserFromToken, generateJWT, signOut, verifyJWT } from "@/lib/auth/self-hosted";
+import {
+  digestAuthToken,
+  getUserFromToken,
+  generateJWT,
+  signOut,
+  verifyJWT,
+} from "@/lib/auth/self-hosted";
 import { JwtConfigurationError, getJwtSecret } from "@/lib/auth/jwt-secret";
 import { verifyJWTOnly } from "@/lib/auth/jwt-only";
 import { query } from "@/lib/database/client";
@@ -257,14 +263,14 @@ describe("JWT secret configuration and authentication", () => {
     expect(mockQuery).toHaveBeenCalledTimes(1);
     expect(mockQuery).toHaveBeenCalledWith(
       expect.stringContaining("JOIN auth.users"),
-      [token, "user-1"],
+      [digestAuthToken(token), "user-1"],
     );
 
     mockQuery.mockResolvedValueOnce({ rows: [] } as never);
     await signOut(token);
     expect(mockQuery).toHaveBeenCalledWith(
       expect.stringContaining("DELETE FROM auth.sessions"),
-      [token],
+      [digestAuthToken(token)],
     );
 
     mockQuery.mockResolvedValueOnce({ rows: [] } as never);
