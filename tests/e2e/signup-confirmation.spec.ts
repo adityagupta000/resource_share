@@ -82,7 +82,7 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
   }
 
   const email = `release-${randomUUID()}@example.test`;
-  const initialPassword = "Initial-Demo-123!";
+  const initialPassword = `Initial-Demo-123!${"x".repeat(140)}`;
   const resetPassword = "Reset-Demo-456!";
   const secondaryContext = await browser.newContext({ baseURL });
   await secondaryContext.setExtraHTTPHeaders({
@@ -156,13 +156,42 @@ test("signup, resend, confirmation, reset and session revocation work through Ma
     await expect(
       page.getByRole("button", { name: "Confirm email and continue" }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Confirm email and continue" }).click();
-    await expect(page.getByText(/invalid, expired, or already used/i)).toBeVisible();
+    const firstConfirmGet = await page.request.get(firstLink.toString(), {
+      maxRedirects: 0,
+    });
+    expect(firstConfirmGet.status()).toBe(307);
+    const missingPassword = await page.request.post(
+      `${baseURL}/api/auth/confirm?token=${encodeURIComponent(
+        firstLink.searchParams.get("token") || "",
+      )}`,
+      {
+        data: {},
+        headers: { "x-campusconnect-client-ip": "198.51.100.77" },
+      },
+    );
+    expect(missingPassword.status()).toBe(400);
 
     await page.goto(secondLink.toString());
     await expect(
       page.getByRole("button", { name: "Confirm email and continue" }),
     ).toBeVisible();
+    await expect(
+      page.getByLabel("Current password", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Reset it" }),
+    ).toHaveAttribute("href", "/auth/forgot-password");
+    await page
+      .getByLabel("Current password", { exact: true })
+      .fill("Wrong-Password-123!");
+    await page.getByRole("button", { name: "Confirm email and continue" }).click();
+    await expect(
+      page.getByText(/password or confirmation link is invalid or expired/i),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/auth\/sign-up-success\?.*token=/);
+    await page
+      .getByLabel("Current password", { exact: true })
+      .fill(initialPassword);
     await page.getByRole("button", { name: "Confirm email and continue" }).click();
     await expect(page).toHaveURL(/\/dashboard(?:\/|$)/);
 

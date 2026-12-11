@@ -225,32 +225,50 @@ export async function createUserSession(
       throw new AuthenticationDatabaseError();
     }
 
-    const accessResult = await client.query(
-      `SELECT suspended_at
-       FROM auth.account_access
-       WHERE user_id = $1`,
-      [userId],
+    return await insertUserSession(
+      client,
+      userId,
+      token,
+      expiresAt,
+      ipAddress,
+      userAgent,
     );
-    if (accessResult.rows[0]?.suspended_at) {
-      throw new AccountSuspendedError();
-    }
-
-    const result = await client.query<Session>(
-      `INSERT INTO auth.sessions (user_id, token, expires_at, ip_address, user_agent)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING *`,
-      [
-        userId,
-        token,
-        expiresAt,
-        normalizeSessionIpAddress(ipAddress),
-        userAgent || null,
-      ],
-    );
-    return result.rows[0];
   });
 
   return { token, session };
+}
+
+async function insertUserSession(
+  client: Pick<PoolClient, "query">,
+  userId: string,
+  token: string,
+  expiresAt: Date,
+  ipAddress?: string,
+  userAgent?: string,
+): Promise<Session> {
+  const accessResult = await client.query(
+    `SELECT suspended_at
+     FROM auth.account_access
+     WHERE user_id = $1`,
+    [userId],
+  );
+  if (accessResult.rows[0]?.suspended_at) {
+    throw new AccountSuspendedError();
+  }
+
+  const result = await client.query<Session>(
+    `INSERT INTO auth.sessions (user_id, token, expires_at, ip_address, user_agent)
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING *`,
+    [
+      userId,
+      token,
+      expiresAt,
+      normalizeSessionIpAddress(ipAddress),
+      userAgent || null,
+    ],
+  );
+  return result.rows[0];
 }
 
 /**
@@ -330,22 +348,106 @@ export async function resendConfirmation(
     : null;
 }
 
+type PendingConfirmationAccount = AuthUserIdentity & {
+  encrypted_password: string;
+  confirmation_token: string | null;
+  email_confirmed_at: Date | null;
+  confirmation_is_valid: boolean;
+  is_suspended: boolean;
+};
+
 /**
- * Confirm user email
+ * Confirms mailbox ownership with the signup password and creates its session atomically.
  */
-export async function confirmEmail(token: string): Promise<AuthUserIdentity | null> {
+export async function confirmEmailWithPassword(
+  token: string,
+  password: string,
+  ipAddress?: string,
+  userAgent?: string,
+): Promise<{ user: AuthUserIdentity; sessionToken: string } | null> {
   const digest = digestAuthToken(token);
-  const result = await query<AuthUserIdentity>(
-    `UPDATE auth.users
-     SET email_confirmed_at = NOW(), confirmation_token = NULL
-     WHERE email_confirmed_at IS NULL
-       AND confirmation_sent_at > NOW() - INTERVAL '24 hours'
-       AND confirmation_token = $1
-     RETURNING id, email`,
+  const candidateResult = await query<PendingConfirmationAccount>(
+    `SELECT u.id, u.email, u.encrypted_password, u.confirmation_token,
+            u.email_confirmed_at,
+            u.confirmation_sent_at > NOW() - INTERVAL '24 hours'
+              AS confirmation_is_valid,
+            COALESCE(a.suspended_at IS NOT NULL, FALSE) AS is_suspended
+     FROM auth.users AS u
+     LEFT JOIN auth.account_access AS a ON a.user_id = u.id
+     WHERE u.email_confirmed_at IS NULL
+       AND u.confirmation_sent_at > NOW() - INTERVAL '24 hours'
+       AND u.confirmation_token = $1`,
     [digest]
   );
 
-  return result.rows[0] || null;
+  const candidate = candidateResult.rows[0];
+  if (!candidate || candidate.is_suspended) {
+    return null;
+  }
+
+  if (!(await verifyPassword(password, candidate.encrypted_password))) {
+    return null;
+  }
+
+  const sessionToken = await generateJWT(candidate.id, candidate.email);
+  const sessionExpiresAt = getJWTExpirationDate(sessionToken);
+
+  const confirmed = await transaction(async (client) => {
+    const lockedResult = await client.query<PendingConfirmationAccount>(
+      `SELECT u.id, u.email, u.encrypted_password, u.confirmation_token,
+              u.email_confirmed_at,
+              u.confirmation_sent_at > NOW() - INTERVAL '24 hours'
+                AS confirmation_is_valid,
+              COALESCE(a.suspended_at IS NOT NULL, FALSE) AS is_suspended
+       FROM auth.users AS u
+       LEFT JOIN auth.account_access AS a ON a.user_id = u.id
+       WHERE u.id = $1
+       FOR UPDATE OF u`,
+      [candidate.id],
+    );
+    const current = lockedResult.rows[0];
+    if (
+      !current ||
+      current.encrypted_password !== candidate.encrypted_password ||
+      current.confirmation_token !== digest ||
+      current.email_confirmed_at !== null ||
+      !current.confirmation_is_valid ||
+      current.is_suspended
+    ) {
+      return null;
+    }
+
+    const updateResult = await client.query<AuthUserIdentity>(
+      `UPDATE auth.users
+       SET email_confirmed_at = NOW(),
+           confirmation_token = NULL,
+           confirmation_sent_at = NULL
+       WHERE id = $1
+         AND encrypted_password = $2
+         AND confirmation_token = $3
+         AND email_confirmed_at IS NULL
+         AND confirmation_sent_at > NOW() - INTERVAL '24 hours'
+       RETURNING id, email`,
+      [current.id, candidate.encrypted_password, digest],
+    );
+    const user = updateResult.rows[0];
+    if (!user) {
+      return null;
+    }
+
+    await insertUserSession(
+      client,
+      user.id,
+      sessionToken,
+      sessionExpiresAt,
+      ipAddress,
+      userAgent,
+    );
+
+    return user;
+  });
+
+  return confirmed ? { user: confirmed, sessionToken } : null;
 }
 
 /**
@@ -563,8 +665,13 @@ export async function resetPassword(token: string, newPassword: string): Promise
 
     await client.query(
       `UPDATE auth.users
-       SET encrypted_password = $1, recovery_token = NULL,
-           recovery_sent_at = NULL, updated_at = NOW()
+       SET encrypted_password = $1,
+           email_confirmed_at = COALESCE(email_confirmed_at, NOW()),
+           confirmation_token = NULL,
+           confirmation_sent_at = NULL,
+           recovery_token = NULL,
+           recovery_sent_at = NULL,
+           updated_at = NOW()
        WHERE id = $2`,
       [encrypted_password, user.id],
     );

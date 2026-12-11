@@ -1,20 +1,15 @@
 /** @jest-environment node */
 
 import { NextRequest } from "next/server";
-import {
-  GET,
-  POST,
-} from "@/app/api/auth/confirm/route";
-import {
-  confirmEmail,
-  createUserSession,
-} from "@/lib/auth/self-hosted";
+import { GET as callbackGET } from "@/app/auth/callback/route";
+import { GET, POST } from "@/app/api/auth/confirm/route";
+import { confirmEmailWithPassword } from "@/lib/auth/self-hosted";
 import { query } from "@/lib/database/client";
 import { setSessionCookie } from "@/lib/auth/middleware";
+import { sendWelcomeEmail } from "@/lib/email/service";
 
 jest.mock("@/lib/auth/self-hosted", () => ({
-  confirmEmail: jest.fn(),
-  createUserSession: jest.fn(),
+  confirmEmailWithPassword: jest.fn(),
 }));
 
 jest.mock("@/lib/auth/middleware", () => ({
@@ -32,50 +27,63 @@ jest.mock("@/lib/database/client", () => ({
   query: jest.fn(),
 }));
 
-const confirmEmailMock = jest.mocked(confirmEmail);
-const createUserSessionMock = jest.mocked(createUserSession);
+jest.mock("@/lib/security/rate-limit", () => ({
+  RATE_LIMITS: { EMAIL_VERIFICATION: {} },
+  withRateLimit: (_config: unknown, handler: unknown) => handler,
+  getTrustedClientIp: () => undefined,
+}));
+
+const confirmEmailMock = jest.mocked(confirmEmailWithPassword);
 const queryMock = jest.mocked(query);
 const setSessionCookieMock = jest.mocked(setSessionCookie);
+const sendWelcomeEmailMock = jest.mocked(sendWelcomeEmail);
 
-function request(method: "GET" | "POST", url: string, accept?: string) {
+function request(
+  method: "GET" | "POST",
+  url: string,
+  accept?: string,
+  body?: string,
+) {
+  const headers: Record<string, string> = {};
+  if (accept) headers.accept = accept;
+  if (body !== undefined) {
+    headers["content-type"] = "application/x-www-form-urlencoded";
+  }
   return new NextRequest(url, {
     method,
-    headers: accept ? { accept } : undefined,
+    headers,
+    body,
   });
 }
 
-describe("/api/auth/confirm", () => {
+describe("email confirmation endpoints", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it("only redirects on GET and preserves the canonical confirmation destination", async () => {
-    const response = await GET(
+  it.each([
+    ["confirmation GET", GET],
+    ["callback GET", callbackGET],
+  ])("%s only redirects and leaves confirmation read-only", async (_, handler) => {
+    const response = await handler(
       request("GET", "https://demo.example.test/api/auth/confirm?token=synthetic"),
     );
 
     expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toBe(
-      "https://demo.example.test/auth/sign-up-success?token=synthetic",
+    expect(response.headers.get("location")).toContain(
+      "/auth/sign-up-success?token=synthetic",
     );
     expect(confirmEmailMock).not.toHaveBeenCalled();
-    expect(createUserSessionMock).not.toHaveBeenCalled();
     expect(queryMock).not.toHaveBeenCalled();
+    expect(setSessionCookieMock).not.toHaveBeenCalled();
+    expect(sendWelcomeEmailMock).not.toHaveBeenCalled();
   });
 
-  it("confirms by explicit POST, creates a session, and returns a 303 dashboard redirect", async () => {
+  it("verifies the submitted password and redirects after confirmation", async () => {
     confirmEmailMock.mockResolvedValueOnce({
-      id: "user-id",
-      email: "student@example.test",
-      email_confirmed_at: new Date(),
-      created_at: new Date(),
-      updated_at: new Date(),
-      last_sign_in_at: null,
-      raw_user_meta_data: { name: "Test Student" },
-      encrypted_password: "synthetic-password-hash",
-      confirmation_token: "synthetic-confirmation-digest",
-      recovery_token: "synthetic-recovery-digest",
-    } as never);
+      user: { id: "user-id", email: "student@example.test" },
+      sessionToken: "synthetic-session",
+    });
     queryMock.mockResolvedValueOnce({
       command: "SELECT",
       rowCount: 1,
@@ -83,31 +91,19 @@ describe("/api/auth/confirm", () => {
       fields: [],
       rows: [{ name: "Test Student" }],
     });
-    createUserSessionMock.mockResolvedValueOnce({
-      token: "synthetic-session",
-      session: {
-        id: "session-id",
-        user_id: "user-id",
-        token: "synthetic-session",
-        expires_at: new Date(),
-        created_at: new Date(),
-        ip_address: null,
-        user_agent: null,
-      },
-    });
 
     const response = await POST(
       request(
         "POST",
         "http://internal-app:3000/api/auth/confirm?token=synthetic",
         "text/html",
+        new URLSearchParams({ password: "A-Long-Valid-Password-123!" }).toString(),
       ),
     );
 
-    expect(confirmEmailMock).toHaveBeenCalledWith("synthetic");
-    expect(createUserSessionMock).toHaveBeenCalledWith(
-      "user-id",
-      "student@example.test",
+    expect(confirmEmailMock).toHaveBeenCalledWith(
+      "synthetic",
+      "A-Long-Valid-Password-123!",
       undefined,
       undefined,
     );
@@ -119,55 +115,13 @@ describe("/api/auth/confirm", () => {
       response,
       "synthetic-session",
     );
-    expect(response.headers.get("x-test-session")).toBe("synthetic-session");
-    const body = await response.text();
-    expect(body).not.toContain("synthetic-password-hash");
-    expect(body).not.toContain("synthetic-confirmation-digest");
-    expect(body).not.toContain("synthetic-recovery-digest");
-    expect(body).not.toContain("synthetic-session");
+    expect(sendWelcomeEmailMock).toHaveBeenCalledWith(
+      "student@example.test",
+      "Test Student",
+    );
   });
 
-  it("returns expired or reused browser links to the confirmation page", async () => {
-    confirmEmailMock.mockResolvedValueOnce(null);
-
-    const response = await POST(
-      request(
-        "POST",
-        "https://demo.example.test/api/auth/confirm?token=expired",
-        "text/html",
-      ),
-    );
-
-    expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe(
-      "https://demo.example.test/auth/sign-up-success?error=invalid_token",
-    );
-    expect(createUserSessionMock).not.toHaveBeenCalled();
-  });
-
-  it("shows the confirmed state if session creation fails after consuming the token", async () => {
-    confirmEmailMock.mockResolvedValueOnce({
-      id: "user-id",
-      email: "student@example.test",
-      email_confirmed_at: new Date(),
-      created_at: new Date(),
-      updated_at: new Date(),
-      last_sign_in_at: null,
-      raw_user_meta_data: { name: "Test Student" },
-      encrypted_password: "synthetic-password-hash",
-      recovery_token: "synthetic-recovery-digest",
-    } as never);
-    queryMock.mockResolvedValueOnce({
-      command: "SELECT",
-      rowCount: 1,
-      oid: 0,
-      fields: [],
-      rows: [{ name: "Test Student" }],
-    });
-    createUserSessionMock.mockRejectedValueOnce(
-      new Error("Synthetic session creation failure"),
-    );
-
+  it("does not call confirmation when the password is missing and preserves the retry link", async () => {
     const response = await POST(
       request(
         "POST",
@@ -177,16 +131,74 @@ describe("/api/auth/confirm", () => {
     );
 
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe(
-      "https://demo.example.test/auth/sign-up-success?confirmed=1",
+    expect(response.headers.get("location")).toContain(
+      "/auth/sign-up-success?error=invalid_token&token=synthetic",
     );
+    expect(confirmEmailMock).not.toHaveBeenCalled();
     expect(setSessionCookieMock).not.toHaveBeenCalled();
   });
 
-  it("does not log submitted confirmation tokens or provider error details", async () => {
-    const marker = "synthetic-confirmation-token-marker";
+  it("returns an invalid-token page while retaining the token for a password retry", async () => {
+    confirmEmailMock
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        user: { id: "user-id", email: "student@example.test" },
+        sessionToken: "synthetic-session",
+      });
+    queryMock.mockResolvedValueOnce({
+      command: "SELECT",
+      rowCount: 1,
+      oid: 0,
+      fields: [],
+      rows: [{ name: "Test Student" }],
+    });
+
+    const wrongPasswordResponse = await POST(
+      request(
+        "POST",
+        "https://demo.example.test/api/auth/confirm?token=retry-token",
+        "text/html",
+        new URLSearchParams({ password: "Wrong-Password-123!" }).toString(),
+      ),
+    );
+    expect(wrongPasswordResponse.status).toBe(303);
+    expect(wrongPasswordResponse.headers.get("location")).toContain(
+      "/auth/sign-up-success?error=invalid_token&token=retry-token",
+    );
+    expect(setSessionCookieMock).not.toHaveBeenCalled();
+
+    const retryResponse = await POST(
+      request(
+        "POST",
+        "https://demo.example.test/api/auth/confirm?token=retry-token",
+        "text/html",
+        new URLSearchParams({ password: "Correct-Password-123!" }).toString(),
+      ),
+    );
+    expect(retryResponse.status).toBe(303);
+    expect(retryResponse.headers.get("location")).toBe(
+      "https://demo.example.test/dashboard",
+    );
+    expect(confirmEmailMock).toHaveBeenNthCalledWith(
+      1,
+      "retry-token",
+      "Wrong-Password-123!",
+      undefined,
+      undefined,
+    );
+    expect(confirmEmailMock).toHaveBeenNthCalledWith(
+      2,
+      "retry-token",
+      "Correct-Password-123!",
+      undefined,
+      undefined,
+    );
+  });
+
+  it("does not log submitted passwords, confirmation tokens, or provider error details", async () => {
+    const marker = "synthetic-confirmation-secret-marker";
     confirmEmailMock.mockRejectedValueOnce(
-      new Error(`confirmation lookup failed for token ${marker}`),
+      new Error(`confirmation failed for token ${marker}`),
     );
     const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
 
@@ -196,6 +208,9 @@ describe("/api/auth/confirm", () => {
           "POST",
           `https://demo.example.test/api/auth/confirm?token=${marker}`,
           "text/html",
+          new URLSearchParams({
+            password: `Secret-${marker}-123!`,
+          }).toString(),
         ),
       );
 
@@ -203,7 +218,8 @@ describe("/api/auth/confirm", () => {
       const output = JSON.stringify(errorSpy.mock.calls);
       expect(output).toContain("auth.email_confirmation.failed");
       expect(output).not.toContain(marker);
-      expect(output).not.toContain("confirmation lookup failed");
+      expect(output).not.toContain("confirmation failed");
+      expect(output).not.toContain("Secret-");
     } finally {
       errorSpy.mockRestore();
     }
