@@ -4,10 +4,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import {
-  confirmEmail,
-  createUserSession,
-} from "@/lib/auth/self-hosted";
+import { confirmEmailWithPassword } from "@/lib/auth/self-hosted";
 import { setSessionCookie } from "@/lib/auth/middleware";
 import {
   getCanonicalAppUrl,
@@ -30,10 +27,14 @@ function confirmationFailure(
   request: NextRequest,
   status: number,
   error: string,
+  token?: string,
 ) {
   if (request.headers.get("accept")?.includes("text/html")) {
     const url = new URL("/auth/sign-up-success", getCanonicalAppUrl());
     url.searchParams.set("error", "invalid_token");
+    if (token) {
+      url.searchParams.set("token", token);
+    }
     return NextResponse.redirect(url, 303);
   }
 
@@ -72,14 +73,42 @@ async function handleConfirmation(request: NextRequest) {
       );
     }
 
-    // Confirm email
-    const user = await confirmEmail(token);
+    const contentType = request.headers.get("content-type") || "";
+    const body: unknown = contentType.includes(
+      "application/x-www-form-urlencoded",
+    )
+      ? await request.formData().catch(() => null)
+      : await request.json().catch(() => null);
+    const password =
+      body instanceof FormData
+        ? body.get("password")
+        : typeof body === "object" && body !== null && "password" in body
+          ? body.password
+          : null;
 
-    if (!user) {
+    if (typeof password !== "string" || password.length === 0) {
       return confirmationFailure(
         request,
         400,
-        "Invalid or expired confirmation token",
+        "Current password is required",
+        token,
+      );
+    }
+
+    // Verify the signup password and atomically consume the token with the session.
+    const confirmation = await confirmEmailWithPassword(
+      token,
+      password,
+      getTrustedClientIp(request),
+      request.headers.get("user-agent") || undefined,
+    );
+
+    if (!confirmation) {
+      return confirmationFailure(
+        request,
+        400,
+        "Invalid password or expired confirmation token",
+        token,
       );
     }
 
@@ -87,17 +116,26 @@ async function handleConfirmation(request: NextRequest) {
     stage = "profile_lookup";
 
     // Get user profile for name
-    const profileResult = await query(
-      "SELECT name FROM profiles WHERE id = $1",
-      [user.id]
-    );
-
-    const userName = profileResult.rows[0]?.name || 'User';
+    let userName = "User";
+    try {
+      const profileResult = await query(
+        "SELECT name FROM profiles WHERE id = $1",
+        [confirmation.user.id],
+      );
+      userName = profileResult.rows[0]?.name || userName;
+    } catch (profileError) {
+      logSafeError("auth.email_confirmation.profile_lookup_failed", profileError, {
+        requestId,
+        operation: "confirm_email",
+        stage,
+        errorCategory: getSafeErrorCategory(profileError),
+      });
+    }
 
     // Send welcome email
     stage = "welcome_email";
     try {
-      await sendWelcomeEmail(user.email, userName);
+      await sendWelcomeEmail(confirmation.user.email, userName);
     } catch (emailError) {
       logSafeError("auth.confirmation.welcome_email_failed", emailError, {
         requestId,
@@ -107,30 +145,13 @@ async function handleConfirmation(request: NextRequest) {
       });
     }
 
-    // Auto-login: Get password from database and sign in
-    // Actually, we can't do that without the password. Let's just redirect to signin.
-    // Or we can create a session directly...
-
-    // Create session directly
-    const ipAddress = getTrustedClientIp(request);
-    const userAgent = request.headers.get('user-agent') || undefined;
-
-    // We need to create a session manually since we don't have the password
-    stage = "session_creation";
-    const { token: jwt } = await createUserSession(
-      user.id,
-      user.email,
-      ipAddress,
-      userAgent,
-    );
-
     const response = NextResponse.redirect(
       new URL("/dashboard", getCanonicalAppUrl()),
       303,
     );
 
     // Set session cookie
-    setSessionCookie(response, jwt);
+    setSessionCookie(response, confirmation.sessionToken);
 
     logger.info("auth.email_confirmation.completed", {
       requestId,

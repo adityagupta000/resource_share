@@ -1,5 +1,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import Image from "next/image"
 import { Mail } from "lucide-react"
 import Link from "next/link"
@@ -63,14 +65,45 @@ export default async function SignUpSuccessPage({
                     page has not changed your account. Confirmation verifies
                     mailbox access, not campus affiliation.
                   </p>
+                  {error === "invalid_token" && (
+                    <p
+                      role="alert"
+                      className="mb-4 text-sm text-destructive"
+                    >
+                      The password or confirmation link is invalid or expired.
+                      Try again or reset your password.
+                    </p>
+                  )}
                   <form
                     method="post"
                     action={`/api/auth/confirm?token=${encodeURIComponent(token)}`}
+                    className="space-y-4 text-left"
                   >
+                    <div className="grid gap-2">
+                      <Label htmlFor="confirmation-password">
+                        Current password
+                      </Label>
+                      <Input
+                        id="confirmation-password"
+                        name="password"
+                        type="password"
+                        autoComplete="current-password"
+                        required
+                      />
+                    </div>
                     <Button type="submit" className="w-full">
                       Confirm email and continue
                     </Button>
                   </form>
+                  <p className="mt-4 text-sm text-muted-foreground">
+                    Forgot your password?{" "}
+                    <Link
+                      href="/auth/forgot-password"
+                      className="text-primary underline-offset-4 hover:underline"
+                    >
+                      Reset it
+                    </Link>
+                  </p>
                 </>
               ) : confirmed ? (
                 <p className="mb-6 text-sm text-muted-foreground">

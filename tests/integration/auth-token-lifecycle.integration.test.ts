@@ -2,13 +2,16 @@
 
 import { randomUUID, randomBytes } from "node:crypto";
 import {
-  confirmEmail,
+  confirmEmailWithPassword,
   digestAuthToken,
   generateJWT,
   getJWTExpirationDate,
+  hashPassword,
+  InvalidCredentialsError,
   requestPasswordReset,
   resendConfirmation,
   resetPassword,
+  signIn,
   signUp,
 } from "@/lib/auth/self-hosted";
 import { getPool, query } from "@/lib/database/client";
@@ -56,28 +59,32 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
     emailConfirmed = false,
     confirmationToken = null,
     recoveryToken = null,
+    password = "Synthetic-Current-Password-123!",
     confirmationSentAt = "NOW()",
     recoverySentAt = "NOW()",
   }: {
     emailConfirmed?: boolean;
     confirmationToken?: string | null;
     recoveryToken?: string | null;
+    password?: string;
     confirmationSentAt?: string;
     recoverySentAt?: string;
   } = {}) {
     const id = randomUUID();
     const email = `${id}@example.test`;
+    const encryptedPassword = await hashPassword(password);
     fixtureUserIds.push(id);
 
     await query(
       `INSERT INTO auth.users
        (id, email, encrypted_password, email_confirmed_at, confirmation_token,
         confirmation_sent_at, recovery_token, recovery_sent_at, raw_user_meta_data)
-       VALUES ($1, $2, 'synthetic-password-hash', $3, $4,
-               ${confirmationSentAt}, $5, ${recoverySentAt}, '{}'::jsonb)`,
+       VALUES ($1, $2, $3, $4, $5,
+               ${confirmationSentAt}, $6, ${recoverySentAt}, '{}'::jsonb)`,
       [
         id,
         email,
+        encryptedPassword,
         emailConfirmed ? new Date() : null,
         confirmationToken,
         recoveryToken,
@@ -103,13 +110,24 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
       resend!.confirmation_token,
     );
     await expect(
-      confirmEmail(stored.rows[0].confirmation_token),
+      confirmEmailWithPassword(
+        stored.rows[0].confirmation_token,
+        "Synthetic-Current-Password-123!",
+      ),
     ).resolves.toBeNull();
 
-    await expect(confirmEmail(resend!.confirmation_token)).resolves.toMatchObject({
-      id: user.id,
-    });
-    await expect(confirmEmail(resend!.confirmation_token)).resolves.toBeNull();
+    await expect(
+      confirmEmailWithPassword(
+        resend!.confirmation_token,
+        "Synthetic-Current-Password-123!",
+      ),
+    ).resolves.toMatchObject({ user: { id: user.id } });
+    await expect(
+      confirmEmailWithPassword(
+        resend!.confirmation_token,
+        "Synthetic-Current-Password-123!",
+      ),
+    ).resolves.toBeNull();
   });
 
   it("stores signup confirmation tokens as digests", async () => {
@@ -130,8 +148,11 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
       signup.confirmation_token,
     );
     await expect(
-      confirmEmail(signup.confirmation_token),
-    ).resolves.toMatchObject({ id: signup.user.id });
+      confirmEmailWithPassword(
+        signup.confirmation_token,
+        "Strong-Test-Pass-123!",
+      ),
+    ).resolves.toMatchObject({ user: { id: signup.user.id } });
   });
 
   it("rejects legacy raw confirmation links and allows resend", async () => {
@@ -140,15 +161,33 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
       confirmationToken: legacyToken,
     });
 
-    await expect(confirmEmail(legacyToken)).resolves.toBeNull();
+    await expect(
+      confirmEmailWithPassword(
+        legacyToken,
+        "Synthetic-Current-Password-123!",
+      ),
+    ).resolves.toBeNull();
 
     const resend = await resendConfirmation(user.email);
     expect(resend).not.toBeNull();
-    await expect(confirmEmail(legacyToken)).resolves.toBeNull();
-    await expect(confirmEmail(resend!.confirmation_token)).resolves.toMatchObject({
-      id: user.id,
-    });
-    await expect(confirmEmail(resend!.confirmation_token)).resolves.toBeNull();
+    await expect(
+      confirmEmailWithPassword(
+        legacyToken,
+        "Synthetic-Current-Password-123!",
+      ),
+    ).resolves.toBeNull();
+    await expect(
+      confirmEmailWithPassword(
+        resend!.confirmation_token,
+        "Synthetic-Current-Password-123!",
+      ),
+    ).resolves.toMatchObject({ user: { id: user.id } });
+    await expect(
+      confirmEmailWithPassword(
+        resend!.confirmation_token,
+        "Synthetic-Current-Password-123!",
+      ),
+    ).resolves.toBeNull();
   });
 
   it("rejects expired confirmation tokens", async () => {
@@ -158,12 +197,32 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
       confirmationSentAt: "NOW() - INTERVAL '25 hours'",
     });
 
-    await expect(confirmEmail(expiredToken)).resolves.toBeNull();
+    await expect(
+      confirmEmailWithPassword(
+        expiredToken,
+        "Synthetic-Current-Password-123!",
+      ),
+    ).resolves.toBeNull();
     const expired = await query<{ email_confirmed_at: Date | null }>(
       "SELECT email_confirmed_at FROM auth.users WHERE id = $1",
       [expiredUser.id],
     );
     expect(expired.rows[0].email_confirmed_at).toBeNull();
+
+    const reissued = await resendConfirmation(expiredUser.email);
+    expect(reissued).not.toBeNull();
+    await expect(
+      confirmEmailWithPassword(
+        expiredToken,
+        "Synthetic-Current-Password-123!",
+      ),
+    ).resolves.toBeNull();
+    await expect(
+      confirmEmailWithPassword(
+        reissued!.confirmation_token,
+        "Synthetic-Current-Password-123!",
+      ),
+    ).resolves.toMatchObject({ user: { id: expiredUser.id } });
   });
 
   it("stores reset digests and revokes every session in the password transaction", async () => {
@@ -211,12 +270,19 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
     await expect(
       resetPassword(resetRequest!.token, "New-Strong-Pass-123!"),
     ).resolves.toBeNull();
+    await expect(
+      signIn(user.email, "Synthetic-Current-Password-123!"),
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
   });
 
   it("rolls back password and token updates if session revocation fails", async () => {
     const user = await createFixtureUser({ emailConfirmed: true });
     const resetRequest = await requestPasswordReset(user.email);
     expect(resetRequest).not.toBeNull();
+    const before = await query<{ encrypted_password: string }>(
+      "SELECT encrypted_password FROM auth.users WHERE id = $1",
+      [user.id],
+    );
     const sessionToken = await generateJWT(user.id, user.email);
     await query(
       `INSERT INTO auth.sessions (user_id, token, expires_at)
@@ -263,7 +329,7 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
         [user.id],
       );
       expect(state.rows[0]).toMatchObject({
-        encrypted_password: "synthetic-password-hash",
+        encrypted_password: before.rows[0].encrypted_password,
         recovery_token: digestAuthToken(resetRequest!.token),
         session_count: 1,
       });
@@ -326,14 +392,123 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
     ).resolves.toBeNull();
   });
 
+  it("confirms a pending account during password recovery and clears both token families", async () => {
+    const confirmationToken = randomBytes(32).toString("hex");
+    const user = await createFixtureUser({
+      confirmationToken: digestAuthToken(confirmationToken),
+    });
+    const recovery = await requestPasswordReset(user.email);
+    expect(recovery).not.toBeNull();
+
+    await expect(
+      resetPassword(recovery!.token, "Recovered-Strong-Pass-456!"),
+    ).resolves.toMatchObject({ id: user.id });
+
+    const state = await query<{
+      encrypted_password: string;
+      email_confirmed_at: Date | null;
+      confirmation_token: string | null;
+      confirmation_sent_at: Date | null;
+      recovery_token: string | null;
+      recovery_sent_at: Date | null;
+      session_count: number;
+    }>(
+      `SELECT encrypted_password, email_confirmed_at, confirmation_token,
+              confirmation_sent_at, recovery_token, recovery_sent_at,
+              (SELECT count(*)::integer FROM auth.sessions s WHERE s.user_id = $1)
+                AS session_count
+       FROM auth.users WHERE id = $1`,
+      [user.id],
+    );
+    expect(state.rows[0]).toMatchObject({
+      email_confirmed_at: expect.any(Date),
+      confirmation_token: null,
+      confirmation_sent_at: null,
+      recovery_token: null,
+      recovery_sent_at: null,
+      session_count: 0,
+    });
+    await expect(
+      signIn(user.email, "Synthetic-Current-Password-123!"),
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
+    await expect(
+      signIn(user.email, "Recovered-Strong-Pass-456!"),
+    ).resolves.toMatchObject({ user: { id: user.id } });
+  });
+
+  it("preserves an existing confirmation timestamp while resetting a confirmed account", async () => {
+    const user = await createFixtureUser({ emailConfirmed: true });
+    const before = await query<{ email_confirmed_at: Date }>(
+      "SELECT email_confirmed_at FROM auth.users WHERE id = $1",
+      [user.id],
+    );
+    const recovery = await requestPasswordReset(user.email);
+    expect(recovery).not.toBeNull();
+
+    await expect(
+      resetPassword(recovery!.token, "Recovered-Strong-Pass-456!"),
+    ).resolves.toMatchObject({ id: user.id });
+
+    const after = await query<{ email_confirmed_at: Date }>(
+      "SELECT email_confirmed_at FROM auth.users WHERE id = $1",
+      [user.id],
+    );
+    expect(after.rows[0].email_confirmed_at).toEqual(
+      before.rows[0].email_confirmed_at,
+    );
+  });
+
+  it("does not confirm or create a session for a suspended account", async () => {
+    const token = randomBytes(32).toString("hex");
+    const user = await createFixtureUser({
+      confirmationToken: digestAuthToken(token),
+    });
+    await ownerPool.query(
+      `INSERT INTO auth.account_access
+       (user_id, suspended_at, suspension_reason)
+       VALUES ($1, NOW(), 'Synthetic suspended-account test')`,
+      [user.id],
+    );
+
+    await expect(
+      confirmEmailWithPassword(
+        token,
+        "Synthetic-Current-Password-123!",
+      ),
+    ).resolves.toBeNull();
+
+    const state = await query<{
+      email_confirmed_at: Date | null;
+      confirmation_token: string | null;
+      session_count: number;
+    }>(
+      `SELECT email_confirmed_at, confirmation_token,
+              (SELECT count(*)::integer FROM auth.sessions s WHERE s.user_id = $1)
+                AS session_count
+       FROM auth.users WHERE id = $1`,
+      [user.id],
+    );
+    expect(state.rows[0]).toMatchObject({
+      email_confirmed_at: null,
+      confirmation_token: digestAuthToken(token),
+      session_count: 0,
+    });
+  });
+
   it("allows only one simultaneous consumption of each token type", async () => {
     const confirmationUser = await createFixtureUser();
     const confirmation = await resendConfirmation(confirmationUser.email);
     expect(confirmation).not.toBeNull();
 
     const confirmationAttempts = await Promise.all([
-      confirmEmail(confirmation!.confirmation_token),
-      confirmEmail(confirmation!.confirmation_token),
+      confirmEmailWithPassword(
+        confirmation!.confirmation_token,
+        "Synthetic-Current-Password-123!",
+      ),
+      confirmEmailWithPassword(
+        confirmation!.confirmation_token,
+        "Synthetic-Current-Password-123!",
+      ),
     ]);
     expect(confirmationAttempts.filter(Boolean)).toHaveLength(1);
 
@@ -346,5 +521,46 @@ describeIfEnabled("PostgreSQL auth token lifecycle", () => {
       resetPassword(recovery!.token, "Different-Strong-Pass-456!"),
     ]);
     expect(resetAttempts.filter(Boolean)).toHaveLength(1);
+  });
+
+  it("serializes concurrent confirmation and recovery so reset revokes the confirmation session", async () => {
+    const oldPassword = "Synthetic-Current-Password-123!";
+    const user = await createFixtureUser({ password: oldPassword });
+    const recovery = await requestPasswordReset(user.email);
+    const confirmation = await resendConfirmation(user.email);
+    expect(recovery).not.toBeNull();
+    expect(confirmation).not.toBeNull();
+
+    const [firstConfirmation, secondConfirmation, reset] = await Promise.all([
+      confirmEmailWithPassword(confirmation!.confirmation_token, oldPassword),
+      confirmEmailWithPassword(confirmation!.confirmation_token, oldPassword),
+      resetPassword(recovery!.token, "Recovered-Strong-Pass-456!"),
+    ]);
+
+    expect([firstConfirmation, secondConfirmation].filter(Boolean).length)
+      .toBeLessThanOrEqual(1);
+    expect(reset).toMatchObject({ id: user.id });
+
+    const state = await query<{
+      email_confirmed_at: Date | null;
+      confirmation_token: string | null;
+      recovery_token: string | null;
+      session_count: number;
+    }>(
+      `SELECT email_confirmed_at, confirmation_token, recovery_token,
+              (SELECT count(*)::integer FROM auth.sessions s WHERE s.user_id = $1)
+                AS session_count
+       FROM auth.users WHERE id = $1`,
+      [user.id],
+    );
+    expect(state.rows[0]).toMatchObject({
+      email_confirmed_at: expect.any(Date),
+      confirmation_token: null,
+      recovery_token: null,
+      session_count: 0,
+    });
+    await expect(signIn(user.email, oldPassword)).rejects.toBeInstanceOf(
+      InvalidCredentialsError,
+    );
   });
 });
