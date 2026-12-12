@@ -15,6 +15,11 @@ import {
   getSafeErrorCategory,
   logSafeError,
 } from "@/lib/logger";
+import {
+  AuthRequestBodyError,
+  authRequestBodyErrorResponse,
+  readAuthJson,
+} from "@/lib/auth/request-body";
 
 const resetRequestSchema = z.object({
   email: emailAddressSchema,
@@ -36,7 +41,7 @@ async function handleResetRequest(request: NextRequest) {
 
   try {
     // Parse request body
-    const body = await request.json();
+    const body = await readAuthJson(request);
 
     // Validate inputs
     const validationResult = resetRequestSchema.safeParse(body);
@@ -101,6 +106,9 @@ async function handleResetRequest(request: NextRequest) {
       stage,
       errorCategory: getSafeErrorCategory(error),
     });
+    if (error instanceof AuthRequestBodyError) {
+      return authRequestBodyErrorResponse(error);
+    }
 
     return NextResponse.json(
       { error: "Failed to process password reset request" },

@@ -153,6 +153,24 @@ describe("POST /api/auth/signup", () => {
     expect(signUpMock).not.toHaveBeenCalled();
   });
 
+  it("rejects oversized JSON before attempting account creation", async () => {
+    const response = await POST(
+      new NextRequest("http://localhost/api/auth/signup", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "content-length": String(64 * 1024 + 1),
+        },
+        body: '{"email":"student@example.test","password":"synthetic-secret"}',
+      }),
+    );
+
+    expect(response.status).toBe(413);
+    expect(signUpMock).not.toHaveBeenCalled();
+    expect(sendConfirmationEmailMock).not.toHaveBeenCalled();
+    expect(validateEmailConfigurationMock).not.toHaveBeenCalled();
+  });
+
   it("redacts unexpected database errors", async () => {
     signUpMock.mockRejectedValueOnce(
       new Error("sensitive database detail for student@example.test"),

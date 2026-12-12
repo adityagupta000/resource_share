@@ -13,6 +13,11 @@ import {
   logSafeError,
   logger,
 } from "@/lib/logger";
+import {
+  AuthRequestBodyError,
+  authRequestBodyErrorResponse,
+  readAuthJson,
+} from "@/lib/auth/request-body";
 
 const resendSchema = z.object({
   email: emailAddressSchema,
@@ -31,7 +36,7 @@ async function handleResendConfirmation(request: NextRequest) {
   let stage = "request_validation";
 
   try {
-    const body = await request.json();
+    const body = await readAuthJson(request);
     const parsed = resendSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -82,6 +87,9 @@ async function handleResendConfirmation(request: NextRequest) {
       stage,
       errorCategory: getSafeErrorCategory(error),
     });
+    if (error instanceof AuthRequestBodyError) {
+      return authRequestBodyErrorResponse(error);
+    }
     return NextResponse.json(
       { error: "Confirmation email could not be sent. Please try again later." },
       { status: 503 },

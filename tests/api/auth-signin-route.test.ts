@@ -157,14 +157,14 @@ describe("POST /api/auth/signin", () => {
     expect(SecurityLog.loginFailed).not.toHaveBeenCalled();
   });
 
-  it("keeps the existing response for malformed JSON without retaining its body", async () => {
+  it("returns 400 for malformed JSON without retaining its body", async () => {
     const rawBody =
       '{"email":"student@example.test","password":"Malformed-Body-Secret"';
     const response = await POST(malformedRequest(rawBody));
 
-    expect(response.status).toBe(503);
+    expect(response.status).toBe(400);
     expect(await response.json()).toEqual({
-      error: "Authentication service unavailable",
+      error: "Invalid or empty request body",
     });
     expect(SecurityLog.loginRequestInvalid).toHaveBeenCalledWith(
       "203.0.113.10",
@@ -178,6 +178,25 @@ describe("POST /api/auth/signin", () => {
     expect(JSON.stringify(errorSpy.mock.calls)).not.toContain(rawBody);
     expect(JSON.stringify(errorSpy.mock.calls)).not.toContain(
       "Malformed-Body-Secret",
+    );
+  });
+
+  it("rejects oversized JSON before attempting sign-in", async () => {
+    const response = await POST(
+      new NextRequest("http://localhost/api/auth/signin", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "content-length": String(64 * 1024 + 1),
+        },
+        body: '{"email":"student@example.test","password":"synthetic-secret"}',
+      }),
+    );
+
+    expect(response.status).toBe(413);
+    expect(signInMock).not.toHaveBeenCalled();
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain(
+      "synthetic-secret",
     );
   });
 
