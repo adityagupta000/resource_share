@@ -138,6 +138,29 @@ describe("email confirmation endpoints", () => {
     expect(setSessionCookieMock).not.toHaveBeenCalled();
   });
 
+  it("rejects oversized confirmation forms before verifying the password", async () => {
+    const padding = "x".repeat(64 * 1024);
+    const body = `password=synthetic-secret&padding=${padding}`;
+    const response = await POST(
+      new NextRequest(
+        "https://demo.example.test/api/auth/confirm?token=synthetic",
+        {
+          method: "POST",
+          headers: {
+            accept: "text/html",
+            "content-type": "application/x-www-form-urlencoded",
+            "content-length": String(new TextEncoder().encode(body).byteLength),
+          },
+          body,
+        },
+      ),
+    );
+
+    expect(response.status).toBe(413);
+    expect(confirmEmailMock).not.toHaveBeenCalled();
+    expect(sendWelcomeEmailMock).not.toHaveBeenCalled();
+  });
+
   it("returns an invalid-token page while retaining the token for a password retry", async () => {
     confirmEmailMock
       .mockResolvedValueOnce(null)

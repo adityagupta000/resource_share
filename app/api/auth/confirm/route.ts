@@ -22,6 +22,12 @@ import {
   logSafeError,
   logger,
 } from "@/lib/logger";
+import {
+  AuthRequestBodyError,
+  authRequestBodyErrorResponse,
+  readAuthFormData,
+  readAuthJson,
+} from "@/lib/auth/request-body";
 
 function confirmationFailure(
   request: NextRequest,
@@ -61,10 +67,9 @@ async function handleConfirmation(request: NextRequest) {
   const requestId = randomUUID();
   let stage = "token_verification";
   const appUrl = getCanonicalAppUrl();
+  const token = request.nextUrl.searchParams.get("token");
 
   try {
-    const token = request.nextUrl.searchParams.get("token");
-
     if (!token) {
       return confirmationFailure(
         request,
@@ -77,8 +82,8 @@ async function handleConfirmation(request: NextRequest) {
     const body: unknown = contentType.includes(
       "application/x-www-form-urlencoded",
     )
-      ? await request.formData().catch(() => null)
-      : await request.json().catch(() => null);
+      ? await readAuthFormData(request)
+      : await readAuthJson(request);
     const password =
       body instanceof FormData
         ? body.get("password")
@@ -161,6 +166,12 @@ async function handleConfirmation(request: NextRequest) {
 
     return response;
   } catch (error) {
+    if (error instanceof AuthRequestBodyError) {
+      if (error.status === 413) {
+        return authRequestBodyErrorResponse(error);
+      }
+      return confirmationFailure(request, 400, error.message, token || undefined);
+    }
     logSafeError("auth.email_confirmation.failed", error, {
       requestId,
       operation: "confirm_email",

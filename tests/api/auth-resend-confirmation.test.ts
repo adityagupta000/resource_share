@@ -146,4 +146,22 @@ describe("POST /api/auth/resend-confirmation", () => {
     expect(resendConfirmationMock).not.toHaveBeenCalled();
     expect(sendConfirmationEmailMock).not.toHaveBeenCalled();
   });
+
+  it("returns 413 without looking up an account for an oversized body", async () => {
+    const response = await POST(
+      new NextRequest("http://localhost/api/auth/resend-confirmation", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "content-length": String(64 * 1024 + 1),
+          "x-campusconnect-client-ip": `198.51.100.${clientIpSequence++}`,
+        },
+        body: '{"email":"student@example.test"}',
+      }),
+    );
+
+    expect(response.status).toBe(413);
+    expect(resendConfirmationMock).not.toHaveBeenCalled();
+    expect(sendConfirmationEmailMock).not.toHaveBeenCalled();
+  });
 });

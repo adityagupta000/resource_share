@@ -126,4 +126,21 @@ describe("POST /api/auth/reset-password", () => {
       errorSpy.mockRestore();
     }
   });
+
+  it("returns 413 without requesting a reset for an oversized body", async () => {
+    const response = await POST(
+      new NextRequest("http://localhost/api/auth/reset-password", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "content-length": String(64 * 1024 + 1),
+        },
+        body: '{"email":"student@example.test"}',
+      }),
+    );
+
+    expect(response.status).toBe(413);
+    expect(requestPasswordResetMock).not.toHaveBeenCalled();
+    expect(sendPasswordResetEmailMock).not.toHaveBeenCalled();
+  });
 });

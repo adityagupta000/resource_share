@@ -18,6 +18,11 @@ import {
   logSafeError,
   logger,
 } from "@/lib/logger";
+import {
+  AuthRequestBodyError,
+  authRequestBodyErrorResponse,
+  readAuthJson,
+} from "@/lib/auth/request-body";
 
 const resetConfirmSchema = z.object({
   token: z.string().min(32, "Invalid reset token"),
@@ -57,7 +62,7 @@ async function handleResetConfirmation(request: NextRequest) {
 
   try {
     // Parse request body
-    const body = await request.json();
+    const body = await readAuthJson(request);
 
     // Validate inputs
     const validationResult = resetConfirmSchema.safeParse(body);
@@ -100,6 +105,9 @@ async function handleResetConfirmation(request: NextRequest) {
       { status: 200 },
     );
   } catch (error) {
+    if (error instanceof AuthRequestBodyError) {
+      return authRequestBodyErrorResponse(error);
+    }
     if (error instanceof StaffActionPasswordReuseError) {
       return NextResponse.json(
         {

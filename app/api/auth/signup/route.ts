@@ -27,6 +27,11 @@ import {
   logSafeError,
   logger,
 } from "@/lib/logger";
+import {
+  AuthRequestBodyError,
+  authRequestBodyErrorResponse,
+  readAuthJson,
+} from "@/lib/auth/request-body";
 
 // Signup validation schema
 const signupSchema = z.object({
@@ -49,6 +54,7 @@ async function handleSignUp(request: NextRequest) {
   let stage = "request_validation";
 
   try {
+    const body = await readAuthJson(request);
     const requireConfirmation =
       process.env.EMAIL_CONFIRMATION_REQUIRED !== "false";
     if (requireConfirmation) {
@@ -61,9 +67,6 @@ async function handleSignUp(request: NextRequest) {
         );
       }
     }
-
-    // Parse request body
-    const body = await request.json();
 
     // Validate inputs
     const validationResult = signupSchema.safeParse(body);
@@ -168,6 +171,9 @@ async function handleSignUp(request: NextRequest) {
       stage,
       errorCategory: getSafeErrorCategory(error),
     });
+    if (error instanceof AuthRequestBodyError) {
+      return authRequestBodyErrorResponse(error);
+    }
 
     // Get IP for audit log
     const ipAddress = getTrustedClientIp(request);

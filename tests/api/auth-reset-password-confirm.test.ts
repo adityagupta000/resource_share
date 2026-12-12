@@ -60,4 +60,23 @@ describe("POST /api/auth/reset-password/confirm", () => {
       },
     });
   });
+
+  it("returns 413 without resetting the password for an oversized body", async () => {
+    const response = await POST(
+      new NextRequest(
+        "http://localhost/api/auth/reset-password/confirm",
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "content-length": String(64 * 1024 + 1),
+          },
+          body: '{"token":"synthetic-reset-token"}',
+        },
+      ),
+    );
+
+    expect(response.status).toBe(413);
+    expect(resetPasswordMock).not.toHaveBeenCalled();
+  });
 });

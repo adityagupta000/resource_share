@@ -24,6 +24,11 @@ import {
   getSafeErrorCategory,
   logSafeError,
 } from "@/lib/logger";
+import {
+  AuthRequestBodyError,
+  authRequestBodyErrorResponse,
+  readAuthJson,
+} from "@/lib/auth/request-body";
 
 async function writeAuditBestEffort(
   eventType: string,
@@ -48,11 +53,9 @@ async function handleSignIn(request: NextRequest) {
   const ipAddress = getTrustedClientIp(request);
   const userAgent = request.headers.get("user-agent") || undefined;
   let auditEmail: string | undefined;
-  let bodyParsed = false;
 
   try {
-    const body = await request.json();
-    bodyParsed = true;
+    const body = await readAuthJson(request);
 
     // Validate inputs using schema
     const validationResult = loginSchema.safeParse(body);
@@ -117,16 +120,13 @@ async function handleSignIn(request: NextRequest) {
       errorCategory: getSafeErrorCategory(error),
     });
 
-    if (!bodyParsed) {
+    if (error instanceof AuthRequestBodyError) {
       await writeAuditBestEffort(
         "login_request_invalid",
         () => SecurityLog.loginRequestInvalid(ipAddress),
         requestId,
       );
-      return NextResponse.json(
-        { error: "Authentication service unavailable" },
-        { status: 503 },
-      );
+      return authRequestBodyErrorResponse(error);
     }
 
     if (error instanceof InvalidCredentialsError) {
