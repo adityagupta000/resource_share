@@ -15,7 +15,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useState, useEffect } from "react";
-import { Loader2, Shield } from "lucide-react";
+import { ArrowLeft, Loader2, Shield } from "lucide-react";
 import { toast } from "sonner";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { getApiFieldErrors } from "@/lib/api-field-errors";
@@ -232,6 +232,16 @@ export function LoginForm() {
             </CardContent>
           </Card>
 
+          <Button
+            asChild
+            variant="ghost"
+            className="min-h-11 self-center px-4 text-muted-foreground"
+          >
+            <Link href="/">
+              <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+              Return to home
+            </Link>
+          </Button>
         </div>
       </main>
     </div>
