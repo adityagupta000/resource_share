@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import {
   checkRateLimit,
+  createAnonymousRateLimiter,
   getTrustedClientIp,
   MAX_RATE_LIMIT_ENTRIES,
   withRateLimit,
@@ -97,6 +98,59 @@ describe("API route rate limits", () => {
     expect(checkRateLimit(first, config).allowed).toBe(true);
     expect(checkRateLimit(sameClient, config).allowed).toBe(false);
     expect(checkRateLimit(otherClient, config).allowed).toBe(true);
+  });
+
+  it("normalizes IPv6 spellings and groups native addresses by /64", () => {
+    const equivalentAddressRoute = `/api/auth-ipv6-equivalent-${randomUUID()}`;
+    const expandedAddress = request(
+      equivalentAddressRoute,
+      "2001:0db8:0000:0000:0000:0000:0000:0001",
+    );
+    const compressedAddress = request(
+      equivalentAddressRoute,
+      "2001:db8::1",
+    );
+
+    expect(checkRateLimit(expandedAddress, config).allowed).toBe(true);
+    expect(checkRateLimit(compressedAddress, config).allowed).toBe(false);
+
+    const sameNetworkRoute = `/api/auth-ipv6-same-network-${randomUUID()}`;
+    expect(
+      checkRateLimit(
+        request(sameNetworkRoute, "2001:db8:1:2::1"),
+        config,
+      ).allowed,
+    ).toBe(true);
+    expect(
+      checkRateLimit(
+        request(sameNetworkRoute, "2001:db8:1:2:ffff::9"),
+        config,
+      ).allowed,
+    ).toBe(false);
+
+    const differentNetworkRoute = `/api/auth-ipv6-different-network-${randomUUID()}`;
+    expect(
+      checkRateLimit(
+        request(differentNetworkRoute, "2001:db8:1:2::1"),
+        config,
+      ).allowed,
+    ).toBe(true);
+    expect(
+      checkRateLimit(
+        request(differentNetworkRoute, "2001:db8:1:3::1"),
+        config,
+      ).allowed,
+    ).toBe(true);
+  });
+
+  it("maps IPv4-mapped IPv6 to the IPv4 limiter key without changing the trusted IP", () => {
+    const route = `/api/auth-ipv4-mapped-${randomUUID()}`;
+    const ipv4Request = request(route, "192.0.2.90");
+    const mappedRequest = request(route, "::ffff:192.0.2.90");
+
+    expect(getTrustedClientIp(mappedRequest)).toBe("::ffff:192.0.2.90");
+    expect(checkRateLimit(ipv4Request, config).allowed).toBe(true);
+    expect(checkRateLimit(mappedRequest, config).allowed).toBe(false);
   });
 
   it.each(["198.51.100.41", "2001:db8::41"])(
@@ -215,6 +269,111 @@ describe("API route rate limits", () => {
 
       jest.advanceTimersByTime(config.windowMs);
       expect(checkRateLimit(clientRequest, config).allowed).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("keeps sign-in admission available when the shared pool is full", () => {
+    const limiter = createAnonymousRateLimiter({
+      shared: 2,
+      signIn: 2,
+    });
+    const clientIp = "198.51.100.91";
+
+    expect(
+      limiter.checkRateLimit(
+        request(`/api/auth-shared-one-${randomUUID()}`, clientIp),
+        config,
+      ).allowed,
+    ).toBe(true);
+    expect(
+      limiter.checkRateLimit(
+        request(`/api/auth-shared-two-${randomUUID()}`, clientIp),
+        config,
+      ).allowed,
+    ).toBe(true);
+
+    expect(
+      limiter.checkRateLimit(
+        request("/api/auth/signin", clientIp),
+        config,
+        "sign-in",
+      ).allowed,
+    ).toBe(true);
+  });
+
+  it("preserves shared-pool counters at capacity and admits routes after expiry", async () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-12T00:00:00.000Z"));
+    const limiter = createAnonymousRateLimiter({
+      shared: 2,
+      signIn: 2,
+    });
+    const shortWindowConfig = { windowMs: 1000, maxRequests: 2 };
+    const handler = jest.fn(async () => new Response("handler reached"));
+    const limitedRoute = limiter.withRateLimit(shortWindowConfig, handler);
+    const clientIp = "198.51.100.95";
+    const firstRoute = request("/api/auth/shared-first", clientIp);
+    const secondRoute = request("/api/auth/shared-second", clientIp);
+    const overflowRoute = request("/api/auth/shared-overflow", clientIp);
+
+    try {
+      expect((await limitedRoute(firstRoute)).status).toBe(200);
+      expect((await limitedRoute(secondRoute)).status).toBe(200);
+
+      const capacityResponse = await limitedRoute(overflowRoute);
+      expect(capacityResponse.status).toBe(503);
+      expect(Number(capacityResponse.headers.get("Retry-After"))).toBeGreaterThan(0);
+
+      expect((await limitedRoute(firstRoute)).status).toBe(200);
+      const quotaResponse = await limitedRoute(firstRoute);
+      expect(quotaResponse.status).toBe(429);
+
+      jest.advanceTimersByTime(1000);
+      expect((await limitedRoute(overflowRoute)).status).toBe(200);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("preserves sign-in counters at capacity and admits clients after expiry", async () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-12T00:00:00.000Z"));
+    const limiter = createAnonymousRateLimiter({
+      shared: 2,
+      signIn: 2,
+    });
+    const signInConfig = { windowMs: 1000, maxRequests: 2 };
+    const handler = jest.fn(async () => new Response("handler reached"));
+    const limitedSignIn = limiter.withRateLimit(
+      signInConfig,
+      handler,
+      "sign-in",
+    );
+    const clientA = request("/api/auth/signin", "198.51.100.92");
+    const clientAAlternatePath = request(
+      "/api/another-path",
+      "198.51.100.92",
+    );
+    const clientB = request("/api/auth/signin", "198.51.100.93");
+    const clientC = request("/api/auth/signin", "198.51.100.94");
+
+    try {
+      expect((await limitedSignIn(clientA)).status).toBe(200);
+      expect((await limitedSignIn(clientB)).status).toBe(200);
+
+      const capacityResponse = await limitedSignIn(clientC);
+      expect(capacityResponse.status).toBe(503);
+      expect(Number(capacityResponse.headers.get("Retry-After"))).toBeGreaterThan(0);
+      expect(handler).toHaveBeenCalledTimes(2);
+
+      expect((await limitedSignIn(clientAAlternatePath)).status).toBe(200);
+      const quotaResponse = await limitedSignIn(clientA);
+      expect(quotaResponse.status).toBe(429);
+      expect(quotaResponse.headers.get("Retry-After")).toBeTruthy();
+
+      jest.advanceTimersByTime(1000);
+      expect((await limitedSignIn(clientC)).status).toBe(200);
+      expect(handler).toHaveBeenCalledTimes(4);
     } finally {
       jest.useRealTimers();
     }
