@@ -2,8 +2,13 @@
  * Unit Tests: lib/rate-limit.ts
  * Tests for rate limiter with real module imports
  */
-import { RateLimiter, getRequestIdentifier } from "@/lib/rate-limit";
+import {
+  apiLimiter,
+  RateLimiter,
+  getRequestIdentifier,
+} from "@/lib/rate-limit";
 import { NextRequest } from "next/server";
+import { randomUUID } from "node:crypto";
 
 // ============================================
 // RateLimiter class
@@ -149,6 +154,54 @@ describe("RateLimiter", () => {
       expect(limiter.getStatus("user-1")).toBeNull();
       expect(limiter.getStatus("user-2")).toBeNull();
     });
+
+    it("isolates counters, resets, and destruction between limiter instances", async () => {
+      const first = new RateLimiter({
+        interval: 60000,
+        uniqueTokenPerInterval: 10,
+      });
+      const second = new RateLimiter({
+        interval: 60000,
+        uniqueTokenPerInterval: 10,
+      });
+
+      await first.check("shared-identifier", 5);
+      await second.check("shared-identifier", 5);
+      await second.check("shared-identifier", 5);
+
+      expect(first.getStatus("shared-identifier")?.count).toBe(1);
+      expect(second.getStatus("shared-identifier")?.count).toBe(2);
+
+      first.reset("shared-identifier");
+      expect(first.getStatus("shared-identifier")).toBeNull();
+      expect(second.getStatus("shared-identifier")?.count).toBe(2);
+
+      await first.check("shared-identifier", 5);
+      first.destroy();
+      expect(first.getStatus("shared-identifier")).toBeNull();
+      expect(second.getStatus("shared-identifier")?.count).toBe(2);
+      second.destroy();
+    });
+
+    it("admits 501 distinct keys with the production-default API limiter", async () => {
+      const prefix = `phase4-capacity-${randomUUID()}`;
+      const identifiers = Array.from(
+        { length: 501 },
+        (_, index) => `${prefix}:${index}`,
+      );
+
+      try {
+        for (const identifier of identifiers) {
+          await expect(apiLimiter.check(identifier, 10)).resolves.toMatchObject({
+            success: true,
+          });
+        }
+      } finally {
+        for (const identifier of identifiers) {
+          apiLimiter.reset(identifier);
+        }
+      }
+    });
   });
 });
 
@@ -267,6 +320,47 @@ describe("Rate limiter security scenarios", () => {
     await new Promise((resolve) => setTimeout(resolve, 60));
     expect((await boundedLimiter.check("third", 10)).success).toBe(true);
     boundedLimiter.destroy();
+  });
+
+  it("preserves live counters at capacity and admits keys after expiry", async () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-12T00:00:00.000Z"));
+    const boundedLimiter = new RateLimiter({
+      interval: 1000,
+      uniqueTokenPerInterval: 2,
+    });
+
+    try {
+      await boundedLimiter.check("limited", 2);
+      await boundedLimiter.check("filler", 1);
+
+      const fullStore = await boundedLimiter.check("new-key", 5);
+      expect(fullStore.success).toBe(false);
+      expect(fullStore.retryAfter).toBeGreaterThan(0);
+
+      expect(await boundedLimiter.check("limited", 2)).toMatchObject({
+        success: true,
+        remaining: 0,
+      });
+      const exhaustedExistingKey = await boundedLimiter.check("limited", 2);
+      expect(exhaustedExistingKey).toMatchObject({
+        success: false,
+        remaining: 0,
+      });
+      expect(exhaustedExistingKey.retryAfter).toBeGreaterThan(0);
+      expect(boundedLimiter.getStatus("limited")?.count).toBe(2);
+      expect(boundedLimiter.getStatus("filler")?.count).toBe(1);
+
+      jest.advanceTimersByTime(1000);
+      await expect(boundedLimiter.check("new-key", 5)).resolves.toMatchObject({
+        success: true,
+        remaining: 4,
+      });
+      expect(boundedLimiter.getStatus("limited")).toBeNull();
+      expect(boundedLimiter.getStatus("filler")).toBeNull();
+    } finally {
+      boundedLimiter.destroy();
+      jest.useRealTimers();
+    }
   });
 
   it("should count consistently under high load", async () => {

@@ -73,6 +73,8 @@ describe("authenticated operation quotas", () => {
     expect(limited.success).toBe(false);
     if (!limited.success) {
       expect(limited.response.status).toBe(429);
+      expect(limited.response.headers.get("X-RateLimit-Limit")).toBe("1");
+      expect(limited.response.headers.get("X-RateLimit-Remaining")).toBe("0");
       expect(limited.response.headers.get("Retry-After")).toBe("60");
     }
 
