@@ -182,4 +182,4 @@ async function handleSignIn(request: NextRequest) {
 }
 
 // Export with rate limiting: 5 attempts per 15 minutes
-export const POST = withRateLimit(RATE_LIMITS.LOGIN, handleSignIn);
+export const POST = withRateLimit(RATE_LIMITS.LOGIN, handleSignIn, "sign-in");
