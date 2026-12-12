@@ -5,7 +5,10 @@ jest.mock("@/lib/database/client", () => ({
   transaction: jest.fn(),
 }));
 
-import { createUserSession } from "@/lib/auth/self-hosted";
+import {
+  createUserSession,
+  digestAuthToken,
+} from "@/lib/auth/self-hosted";
 import { transaction } from "@/lib/database/client";
 import type { PoolClient } from "pg";
 
@@ -57,7 +60,7 @@ describe("createUserSession IP metadata", () => {
     ["not-an-ip, 10.0.0.4", null],
     [undefined, null],
   ])("stores a safe IP value for %s", async (forwardedFor, expectedIp) => {
-    await createUserSession(
+    const { token } = await createUserSession(
       "user-id",
       "student@example.test",
       forwardedFor,
@@ -76,6 +79,8 @@ describe("createUserSession IP metadata", () => {
         typeof sql === "string" && sql.includes("INSERT INTO auth.sessions"),
     );
     const parameters = insertCall?.[1];
+    expect(parameters?.[1]).toBe(digestAuthToken(token));
+    expect(parameters?.[1]).not.toBe(token);
     expect(parameters?.[3]).toBe(expectedIp);
   });
 });

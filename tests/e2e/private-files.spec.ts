@@ -4,6 +4,7 @@ import path from "path";
 import { expect, test, type Page } from "@playwright/test";
 import { SignJWT } from "jose";
 import { Pool } from "pg";
+import { digestAuthToken } from "@/lib/auth/self-hosted";
 
 const probeId = "22222222-2222-4222-8222-222222222222";
 const storageRoot = process.env.UPLOAD_STORAGE_DIR;
@@ -185,7 +186,7 @@ test.describe("authenticated private-file delivery with disposable PostgreSQL", 
         );
         await client.query(
           "INSERT INTO auth.sessions (user_id, token, expires_at) VALUES ($1, $2, NOW() + INTERVAL '30 minutes')",
-          [id, sessionToken],
+          [id, digestAuthToken(sessionToken)],
         );
       }
       await client.query("COMMIT");
@@ -252,13 +253,13 @@ test.describe("authenticated private-file delivery with disposable PostgreSQL", 
       `INSERT INTO auth.sessions (user_id, token, expires_at)
        VALUES ($1, $2, NOW() + INTERVAL '30 minutes')
        ON CONFLICT (token) DO UPDATE SET expires_at = EXCLUDED.expires_at`,
-      [userId, token],
+      [userId, digestAuthToken(token)],
     );
     await pool!.query(
       `INSERT INTO auth.sessions (user_id, token, expires_at)
        VALUES ($1, $2, NOW() + INTERVAL '30 minutes')
        ON CONFLICT (token) DO UPDATE SET expires_at = EXCLUDED.expires_at`,
-      [memberId, memberToken],
+      [memberId, digestAuthToken(memberToken)],
     );
   });
 

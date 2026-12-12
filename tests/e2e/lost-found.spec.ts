@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
 import { SignJWT } from "jose";
 import { Pool } from "pg";
+import { digestAuthToken } from "@/lib/auth/self-hosted";
 
 const enabled =
   process.env.PHASE07_DATABASE_E2E === "true" &&
@@ -132,7 +133,7 @@ test.describe("Lost & Found conversation privacy", () => {
       await pool.query(
         `INSERT INTO auth.sessions (user_id, token, expires_at)
          VALUES ($1, $2, NOW() + INTERVAL '30 minutes')`,
-        [userIds[index], token],
+        [userIds[index], digestAuthToken(token)],
       );
     }
   });

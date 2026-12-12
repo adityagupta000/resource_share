@@ -26,6 +26,7 @@ import {
 } from "@/components/admin/user-management";
 import { FeedbackList } from "@/components/feedback/feedback-list";
 import {
+  digestAuthToken,
   getUserFromToken,
   hashPassword,
   signIn,
@@ -957,7 +958,7 @@ describeIfEnabled("server-page access matrix with disposable PostgreSQL", () => 
     }
 
     await ownerPool.query("DELETE FROM auth.sessions WHERE token = $1", [
-      users[4].token,
+      digestAuthToken(users[4].token),
     ]);
     await expect(loadFeedbackPage(users[4].token)).rejects.toThrow(
       "PAGE_REDIRECT:/auth/login",
