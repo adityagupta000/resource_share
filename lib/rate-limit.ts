@@ -8,9 +8,14 @@ import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { getTrustedClientIp } from "@/lib/security/rate-limit";
 
-type RateLimitStore = Map<string, { count: number; resetAt: number }>;
+interface RateLimitRecord {
+  key: string;
+  count: number;
+  resetAt: number;
+  heapIndex: number;
+}
 
-const rateLimitStore: RateLimitStore = new Map();
+type RateLimitStore = Map<string, RateLimitRecord>;
 
 export interface RateLimitConfig {
   interval: number; // Time window in milliseconds
@@ -19,6 +24,8 @@ export interface RateLimitConfig {
 
 export class RateLimiter {
   private config: RateLimitConfig;
+  private readonly rateLimitStore: RateLimitStore = new Map();
+  private readonly expiryHeap: RateLimitRecord[] = [];
   private cleanupInterval: NodeJS.Timeout | null = null;
 
   constructor(config: RateLimitConfig) {
@@ -43,20 +50,19 @@ export class RateLimiter {
     const now = Date.now();
     const key = this.getKey(identifier);
 
-    const record = rateLimitStore.get(key);
+    let record = this.rateLimitStore.get(key);
+    if (record && record.resetAt <= now) {
+      this.removeRecord(record);
+      record = undefined;
+    }
 
-    if (!record || record.resetAt <= now) {
+    if (!record) {
       this.cleanupExpired(now);
       if (
-        !rateLimitStore.has(key) &&
-        rateLimitStore.size >= this.config.uniqueTokenPerInterval
+        !this.rateLimitStore.has(key) &&
+        this.rateLimitStore.size >= this.config.uniqueTokenPerInterval
       ) {
-        const nextResetAt =
-          rateLimitStore.size > 0
-            ? Math.min(
-                ...Array.from(rateLimitStore.values(), ({ resetAt }) => resetAt),
-              )
-            : now + this.config.interval;
+        const nextResetAt = this.expiryHeap[0]?.resetAt ?? now + this.config.interval;
         return {
           success: false,
           remaining: 0,
@@ -64,10 +70,14 @@ export class RateLimiter {
         };
       }
 
-      rateLimitStore.set(key, {
+      const newRecord: RateLimitRecord = {
+        key,
         count: 1,
         resetAt: now + this.config.interval,
-      });
+        heapIndex: -1,
+      };
+      this.rateLimitStore.set(key, newRecord);
+      this.insertExpiryRecord(newRecord);
       return { success: true, remaining: limit - 1 };
     }
 
@@ -93,16 +103,97 @@ export class RateLimiter {
   private cleanupExpired(now: number): void {
     let cleaned = 0;
 
-    for (const [key, record] of rateLimitStore.entries()) {
-      if (record.resetAt <= now) {
-        rateLimitStore.delete(key);
-        cleaned++;
-      }
+    while (this.expiryHeap[0]?.resetAt <= now) {
+      this.removeRecord(this.expiryHeap[0]);
+      cleaned++;
     }
 
     if (cleaned > 0 && process.env.NODE_ENV === "development") {
       console.log(`[RateLimiter] Cleaned ${cleaned} expired entries`);
     }
+  }
+
+  private insertExpiryRecord(record: RateLimitRecord): void {
+    record.heapIndex = this.expiryHeap.length;
+    this.expiryHeap.push(record);
+    this.bubbleUp(record.heapIndex);
+  }
+
+  private removeRecord(record: RateLimitRecord): void {
+    if (this.rateLimitStore.get(record.key) === record) {
+      this.rateLimitStore.delete(record.key);
+    }
+
+    const index = record.heapIndex;
+    if (index < 0 || this.expiryHeap[index] !== record) {
+      return;
+    }
+
+    const last = this.expiryHeap.pop();
+    record.heapIndex = -1;
+    if (!last || index === this.expiryHeap.length) {
+      return;
+    }
+
+    this.expiryHeap[index] = last;
+    last.heapIndex = index;
+    if (!this.bubbleUp(index)) {
+      this.bubbleDown(last.heapIndex);
+    }
+  }
+
+  private bubbleUp(startIndex: number): boolean {
+    let index = startIndex;
+    let moved = false;
+    while (index > 0) {
+      const parentIndex = Math.floor((index - 1) / 2);
+      if (this.expiryHeap[parentIndex].resetAt <= this.expiryHeap[index].resetAt) {
+        break;
+      }
+      this.swapHeapRecords(parentIndex, index);
+      index = parentIndex;
+      moved = true;
+    }
+    return moved;
+  }
+
+  private bubbleDown(startIndex: number): void {
+    let index = startIndex;
+    while (true) {
+      const leftIndex = index * 2 + 1;
+      const rightIndex = leftIndex + 1;
+      let earliestIndex = index;
+
+      if (
+        leftIndex < this.expiryHeap.length &&
+        this.expiryHeap[leftIndex].resetAt <
+          this.expiryHeap[earliestIndex].resetAt
+      ) {
+        earliestIndex = leftIndex;
+      }
+      if (
+        rightIndex < this.expiryHeap.length &&
+        this.expiryHeap[rightIndex].resetAt <
+          this.expiryHeap[earliestIndex].resetAt
+      ) {
+        earliestIndex = rightIndex;
+      }
+      if (earliestIndex === index) {
+        return;
+      }
+
+      this.swapHeapRecords(index, earliestIndex);
+      index = earliestIndex;
+    }
+  }
+
+  private swapHeapRecords(leftIndex: number, rightIndex: number): void {
+    const leftRecord = this.expiryHeap[leftIndex];
+    const rightRecord = this.expiryHeap[rightIndex];
+    this.expiryHeap[leftIndex] = rightRecord;
+    this.expiryHeap[rightIndex] = leftRecord;
+    rightRecord.heapIndex = leftIndex;
+    leftRecord.heapIndex = rightIndex;
   }
 
   private getKey(identifier: string): string {
@@ -116,14 +207,17 @@ export class RateLimiter {
    * Reset rate limit for identifier
    */
   reset(identifier: string): void {
-    rateLimitStore.delete(this.getKey(identifier));
+    const record = this.rateLimitStore.get(this.getKey(identifier));
+    if (record) {
+      this.removeRecord(record);
+    }
   }
 
   /**
    * Get current status
    */
   getStatus(identifier: string): { count: number; resetAt: number } | null {
-    return rateLimitStore.get(this.getKey(identifier)) || null;
+    return this.rateLimitStore.get(this.getKey(identifier)) || null;
   }
 
   /**
@@ -134,7 +228,8 @@ export class RateLimiter {
       clearInterval(this.cleanupInterval);
       this.cleanupInterval = null;
     }
-    rateLimitStore.clear();
+    this.rateLimitStore.clear();
+    this.expiryHeap.length = 0;
   }
 }
 
@@ -144,7 +239,7 @@ export class RateLimiter {
 
 export const apiLimiter = new RateLimiter({
   interval: 60 * 1000, // 1 minute
-  uniqueTokenPerInterval: 500,
+  uniqueTokenPerInterval: 10000,
 });
 
 export const authLimiter = new RateLimiter({
