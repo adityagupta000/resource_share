@@ -98,6 +98,22 @@ test.describe("Authentication Flow", () => {
     await page.getByRole("link", { name: "Get started", exact: true }).click();
     await expect(page).toHaveURL(/\/auth\/sign-up$/);
     await expect(page.getByText("Create an account", { exact: true })).toBeVisible();
+    const signUpHomeLink = page.getByRole("link", {
+      name: "Return to home",
+      exact: true,
+    });
+    await expect(signUpHomeLink).toHaveAttribute("href", "/");
+    await signUpHomeLink.click();
+    await expect(page).toHaveURL("/");
+
+    await page.goto("/auth/login");
+    const signInHomeLink = page.getByRole("link", {
+      name: "Return to home",
+      exact: true,
+    });
+    await expect(signInHomeLink).toHaveAttribute("href", "/");
+    await signInHomeLink.click();
+    await expect(page).toHaveURL("/");
 
     await page.goto("/auth/login");
     await page.getByRole("link", { name: "Sign up" }).click();
