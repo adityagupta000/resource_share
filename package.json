@@ -134,6 +134,9 @@
     "babel-plugin-istanbul": "8.0.0",
     "cross-spawn": "7.1.1",
     "glob": "14.0.6",
-    "minimatch": "11.0.10"
+    "@types/jsdom": "28.0.2",
+    "jsdom": "27.3.0",
+    "minimatch": "11.0.10",
+    "parse5": "8.1.1"
   }
 }
