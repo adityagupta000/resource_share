@@ -2,7 +2,7 @@
 
 CampusConnect is a self-hostable campus portal for sharing study materials, tracking personal assignments, recovering lost items, and sending feedback to staff. Students use one account across these workflows. Moderators review campus content, and administrators manage account access and inspect maintenance history.
 
-[Product](#what-people-can-do) · [Architecture](#how-the-application-is-built) · [Access controls](#who-can-see-or-change-data) · [Quick start](#run-it-locally) · [Operations](#backup-cleanup-and-recovery) · [Testing](#how-to-verify-a-change)
+[Product](#what-people-can-do) · [Screenshots](docs/PROJECT_SCREENSHOTS.md) · [Architecture](#how-the-application-is-built) · [Access controls](#who-can-see-or-change-data) · [Quick start](#run-it-locally) · [Operations](#backup-cleanup-and-recovery) · [Testing](#how-to-verify-a-change)
 
 ## What people can do
 
