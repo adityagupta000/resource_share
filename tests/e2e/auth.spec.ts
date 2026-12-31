@@ -231,9 +231,17 @@ test.describe("Authentication Flow", () => {
     await page.goto("/auth/login");
     await page.locator('input[type="email"]').fill("missing@example.test");
     await page.locator('input[type="password"]').fill("Wrong-Pass-123!");
+    const rejectedLogin = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === "/api/auth/signin",
+    );
     await page.getByRole("button", { name: /sign in/i }).click();
+    expect((await rejectedLogin).status()).toBe(401);
     await expect(
-      page.getByText(/invalid|incorrect|unable|credentials/i),
+      page
+        .getByRole("region", { name: /^Notifications/ })
+        .getByText("Invalid email or password", { exact: true }),
     ).toBeVisible();
   });
 

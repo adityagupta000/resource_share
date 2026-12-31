@@ -105,13 +105,10 @@ services:
       - no-new-privileges:true
     networks: [campusconnect]
 
+  # Build app before provisioning an empty checkout. Its default target is the runner.
   admin-provisioner:
     profiles: ["operations"]
     image: ${CAMPUSCONNECT_IMAGE:-campusconnect:latest}
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: runner
     depends_on:
       db:
         condition: service_healthy
@@ -130,6 +127,7 @@ services:
     networks: [campusconnect]
 
   cron:
+    image: ${CAMPUSCONNECT_CRON_IMAGE:-campusconnect-cron:local}
     build:
       context: .
       dockerfile: Dockerfile
@@ -158,6 +156,7 @@ services:
 
   backup:
     profiles: ["operations"]
+    image: ${CAMPUSCONNECT_BACKUP_IMAGE:-campusconnect-backup:local}
     build:
       context: .
       dockerfile: Dockerfile
