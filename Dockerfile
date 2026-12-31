@@ -1,6 +1,6 @@
-# CampusConnect production app and worker images.
-
 # syntax=docker/dockerfile:1
+
+# CampusConnect production app and worker images.
 
 FROM node:22-alpine AS builder
 
@@ -16,7 +16,7 @@ ENV npm_config_nodedir=/usr/local
 ENV npm_config_cache=/tmp/npm-cache
 
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+RUN --mount=type=cache,target=/tmp/npm-cache npm ci --no-audit --no-fund
 COPY . .
 
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -58,13 +58,15 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
 ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["node", "server.js"]
 
-FROM node:22-alpine AS cron
+FROM node:22-alpine AS worker-deps
 
 WORKDIR /app
 ENV npm_config_cache=/tmp/npm-cache
 
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && rm -rf /tmp/npm-cache
+RUN --mount=type=cache,target=/tmp/npm-cache npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+FROM worker-deps AS cron
 
 COPY scripts/cron-service.js ./scripts/
 COPY scripts/cleanup-service.js ./scripts/
@@ -74,16 +76,10 @@ COPY scripts/database-connection.js ./scripts/
 ENV NODE_ENV=production
 CMD ["node", "scripts/cron-service.js"]
 
-FROM node:22-alpine AS backup
-
-WORKDIR /app
-ENV npm_config_cache=/tmp/npm-cache
+FROM worker-deps AS backup
 
 RUN apk add --no-cache ca-certificates postgresql18-client
 ENV PGSSLROOTCERT=/etc/ssl/cert.pem
-
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && rm -rf /tmp/npm-cache
 
 COPY scripts/backup-service.js ./scripts/
 COPY scripts/private-object-storage.js ./scripts/
