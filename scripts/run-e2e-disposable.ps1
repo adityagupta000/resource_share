@@ -15,7 +15,6 @@ $composeFile = Join-Path $repoRoot "compose.yaml"
 $integrationFile = Join-Path $repoRoot ".compose.integration.yaml"
 $runId = [Guid]::NewGuid().ToString("N")
 $projectName = "cc-e2e-$($runId.Substring(0, 12))"
-$imageTag = "campusconnect:e2e-$runId"
 $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) "campusconnect-e2e-$runId"
 $envFile = Join-Path $tempRoot "e2e.env"
 $artifactDir = Join-Path $tempRoot "artifacts"
@@ -30,6 +29,8 @@ $exitCode = 1
 $composeStarted = $false
 $locationPushed = $false
 $trackedEnvironment = @(
+    "CAMPUSCONNECT_IMAGE",
+    "CAMPUSCONNECT_CRON_IMAGE",
     "PLAYWRIGHT_BASE_URL",
     "PLAYWRIGHT_EXPECT_PRODUCTION_CSP",
     "MAILPIT_BASE_URL",
@@ -95,9 +96,7 @@ try {
 
     $environmentLines = Get-Content -LiteralPath $envFile
     $environmentLines = $environmentLines | ForEach-Object {
-        if ($_ -match "^CAMPUSCONNECT_IMAGE=") {
-            "CAMPUSCONNECT_IMAGE=$imageTag"
-        } elseif ($_ -match "^APP_URL=") {
+        if ($_ -match "^APP_URL=") {
             "APP_URL=http://localhost:$appPort"
         } elseif ($_ -match "^APP_PORT=") {
             "APP_PORT=$appPort"
@@ -108,9 +107,6 @@ try {
         } else {
             $_
         }
-    }
-    if (-not ($environmentLines -match "^CAMPUSCONNECT_IMAGE=")) {
-        $environmentLines += "CAMPUSCONNECT_IMAGE=$imageTag"
     }
     if (-not ($environmentLines -match "^DB_TEST_PORT=")) {
         $environmentLines += "DB_TEST_PORT=$databasePort"
@@ -124,8 +120,27 @@ try {
     New-Item -ItemType Directory -Path $privateStorageDir | Out-Null
 
     Write-Host "Starting isolated Compose project $projectName."
+    # Clean revisions share tags. Give uncommitted and exported sources private tags.
+    $imageTag = "e2e-$runId"
+    if ((Test-Path .git) -and (Get-Command git -ErrorAction SilentlyContinue)) {
+        $revision = & git rev-parse --verify HEAD
+        if ($LASTEXITCODE -eq 0) {
+            $changes = & git --no-optional-locks status --porcelain
+            if ($LASTEXITCODE -eq 0 -and -not $changes) {
+                $imageTag = "e2e-$revision"
+            }
+        }
+    }
+    $env:CAMPUSCONNECT_IMAGE = "campusconnect:$imageTag"
+    $env:CAMPUSCONNECT_CRON_IMAGE = "campusconnect-cron:$imageTag"
+
+    # BuildKit checks the actual context even when both tags already exist.
+    & docker compose @composePrefix build app cron
+    if ($LASTEXITCODE -ne 0) {
+        throw "Disposable Compose build failed."
+    }
     $composeStarted = $true
-    & docker compose @composePrefix up --build --detach
+    & docker compose @composePrefix up --no-build --detach
     if ($LASTEXITCODE -ne 0) {
         throw "Disposable Compose startup failed."
     }
@@ -297,7 +312,7 @@ try {
     }
 
     if ($composeStarted) {
-        & docker compose @composePrefix down --rmi local --volumes --remove-orphans
+        & docker compose @composePrefix down --volumes --remove-orphans
         if ($LASTEXITCODE -ne 0) {
             Write-Host "ERROR: Disposable Compose cleanup failed for $projectName." -ForegroundColor Red
             $exitCode = 1
