@@ -19,7 +19,6 @@ build/
 # Environment files and local data
 .env
 .env.*
-!.env.template
 .env.local
 .env*.local
 .env.development.local
@@ -32,6 +31,10 @@ build/
 /tests/
 /docs/
 /interview-hosting-plan/
+/campusconnect-plan/
+/campusconnect-plan.zip
+/scripts/benchmark-search.sql
+/scripts/verify-db.sql
 
 # Testing
 coverage
