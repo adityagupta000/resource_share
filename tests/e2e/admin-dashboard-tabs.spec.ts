@@ -410,6 +410,11 @@ test.describe("Admin dashboard tab behavior", () => {
         }
         await nav.getByRole("link", { name: "Previous page", exact: true }).click();
         await expect(page.getByText(expected[0].label, { exact: true })).toBeVisible();
+        await nav.getByRole("link", { name: "Next page", exact: true }).click();
+        await expect(page.getByText(expected[adminPageSize(tab)].label, { exact: true })).toBeVisible();
+        if (count === adminPageSize(tab) + 1) {
+          await expect(nav.getByRole("link", { name: "Next page", exact: true })).toHaveCount(0);
+        }
         await page.getByLabel("Search all records in this tab").fill(expected.at(-1)!.label);
         await page.getByRole("button", { name: "Search records", exact: true }).click();
         await expect(page.getByText(expected.at(-1)!.label, { exact: true })).toBeVisible();
