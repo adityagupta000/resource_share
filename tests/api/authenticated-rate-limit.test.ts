@@ -82,4 +82,18 @@ describe("authenticated operation quotas", () => {
       withAccountRateLimit("user-b", "resource-rating", 1),
     ).resolves.toMatchObject({ success: true });
   });
+
+  it("keeps a verified account quota across IP changes and isolates other operations", async () => {
+    const from = (account: string, ip: string) => new NextRequest("http://localhost/api/claims", {
+      headers: { "x-test-user": account, "x-campusconnect-client-ip": ip, "x-forwarded-for": ip },
+    });
+    const first = from("user-a", "192.0.2.10");
+    const moved = from("user-a", "192.0.2.11");
+    expect((await withAuthenticatedRateLimit(first, "claims", 1)).success).toBe(true);
+    const blocked = await withAuthenticatedRateLimit(moved, "claims", 1);
+    expect(blocked.response?.status).toBe(429);
+    expect(blocked.userId).toBeUndefined();
+    expect((await withAuthenticatedRateLimit(moved, "resource-rating", 1)).success).toBe(true);
+    expect((await withAuthenticatedRateLimit(from("user-b", "192.0.2.10"), "claims", 1)).success).toBe(true);
+  });
 });
