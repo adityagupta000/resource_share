@@ -76,8 +76,10 @@ export function adminSearchPredicate(tab: AdminTab, isAdmin: boolean, search: st
   if (!search) return { text: "TRUE", values: [] as string[] };
   const fields = [...columns[tab].search];
   if (tab === "users") fields.push(accountReferenceSql);
+  if (tab === "audit-log" && !isAdmin) fields.push(accountReferenceSql.replace("p.id", "sal.user_id"));
+  if (tab === "archive") fields.push(accountReferenceSql.replace("p.id", "lia.user_id"));
   if (isAdmin && tab === "users") fields.push("p.email", "p.roll_number");
-  if (isAdmin && tab === "audit-log") fields.push("u.email", "sal.ip_address", "sal.message");
+  if (isAdmin && tab === "audit-log") fields.push("u.email", "sal.ip_address", "sal.message", "sal.user_id::text");
   if (isAdmin && tab === "archive") fields.push("u.email");
   return {
     text: `(${fields.map(field => `${field} ILIKE $1 ESCAPE chr(92)`).join(" OR ")})`,
