@@ -2,7 +2,7 @@
 
 This procedure is for the hosted Neon database only. Keep the existing local
 Docker Compose database workflow unchanged. Use a disposable Neon branch for
-Phase 2 checks; never point these commands at a branch containing data you need.
+isolated database checks; never point these commands at a branch containing data you need.
 
 ## Connection settings
 
@@ -242,6 +242,7 @@ For an approved production rollout:
    This invokes the real operator workflow, which applies pending migrations
    against the direct Neon endpoint and records the migration only after it
    succeeds. It does not create test accounts or change existing account roles.
+
 4. Verify the app, cron, backup, and administrator-action logins against that
    same branch:
 
@@ -252,6 +253,7 @@ For an approved production rollout:
    The verifier checks the shared app login cannot execute the action function
    or directly write role/suspension state, and that the dedicated login can
    execute the guarded function but cannot write the underlying tables.
+
 5. In Render, set the new `DB_ADMIN_ACTIONS_PASSWORD` value before deploying
    the reviewed commit. Keep the existing `DATABASE_URL` credential-free pooled
    endpoint, `DB_APP_USER=campusconnect_app_login`, and `DB_APP_PASSWORD` intact.
@@ -270,3 +272,33 @@ Before an app rollback, use the new release to restore suspended accounts and
 confirm no suspensions remain, or keep a compatible release running. Do not
 drop the table, function, roles, or audit rows as part of rollback. Retain the
 password setting until the reviewed application release is restored.
+
+## Initialization and migration inventory
+
+Local PostgreSQL 17 is selected by `compose.yaml`; the hosted operations image carries PostgreSQL 18 client tools. The historical Neon PostgreSQL 18 observation does not establish every live branch version. `database/postgres-entrypoint.sh` runs fresh ordered init scripts through the official image, then lexically sorted `*.sql` migrations excluding `*.down.sql`. Successful filenames are recorded only after execution in `public.campusconnect_schema_migrations`; `campusconnect_migration_state.ready` remains false until completion. Existing volumes apply unrecorded forward files at startup. This is file-level tracking, not a whole-directory atomic migration or checksum drift detector. Inspect partial SQL effects before retrying an unrecorded failed file.
+
+The current forward inventory, discovered from tracked paths and independently matched to the fresh database, is:
+
+- [20261125_phase03_runtime_roles.up.sql](../database/migrations/20261125_phase03_runtime_roles.up.sql)
+- [20261125_phase03_secure_definer_search_paths.sql](../database/migrations/20261125_phase03_secure_definer_search_paths.sql)
+- [20261126_phase04_profile_trigger.sql](../database/migrations/20261126_phase04_profile_trigger.sql)
+- [20261126_phase07_approved_claim_guard.sql](../database/migrations/20261126_phase07_approved_claim_guard.sql)
+- [20261126_phase07_claim_lock.sql](../database/migrations/20261126_phase07_claim_lock.sql)
+- [20261126_phase07_message_limit_lock.sql](../database/migrations/20261126_phase07_message_limit_lock.sql)
+- [20261127_phase1_lost_item_visibility_cleanup.up.sql](../database/migrations/20261127_phase1_lost_item_visibility_cleanup.up.sql)
+- [20261127_phase4_single_cleanup_scheduler.up.sql](../database/migrations/20261127_phase4_single_cleanup_scheduler.up.sql)
+- [20261130_phase08_backfill_orphan_profiles.sql](../database/migrations/20261130_phase08_backfill_orphan_profiles.sql)
+- [20261130_phase09_preserve_resources_on_account_delete.sql](../database/migrations/20261130_phase09_preserve_resources_on_account_delete.sql)
+- [20261201_phase10_single_cleanup_owner.up.sql](../database/migrations/20261201_phase10_single_cleanup_owner.up.sql)
+- [20261202_auth_email_apostrophe.sql](../database/migrations/20261202_auth_email_apostrophe.sql)
+- [20261202_phase07_claim_message_state.sql](../database/migrations/20261202_phase07_claim_message_state.sql)
+- [20261203_admin_account_actions.sql](../database/migrations/20261203_admin_account_actions.sql)
+- [20261203_admin_account_actions_backup_read.sql](../database/migrations/20261203_admin_account_actions_backup_read.sql)
+- [20261204_staff_action_passwords.sql](../database/migrations/20261204_staff_action_passwords.sql)
+- [20261206_phase07_claim_conversation_opening.sql](../database/migrations/20261206_phase07_claim_conversation_opening.sql)
+- [20261208_resource_view_session_dedup.up.sql](../database/migrations/20261208_resource_view_session_dedup.up.sql)
+- [20261211_auth_session_token_digests.up.sql](../database/migrations/20261211_auth_session_token_digests.up.sql)
+
+There are 19 forward records at this source revision, not a version-independent requirement. Nine ordered init files are under `database/init/`. `scripts/hosted-db-operator.sh` initializes 01–08 and uses the role migration to source 09; the local fresh image also runs 09 directly before idempotent role migration application. Both execute the forward inventory and set readiness. Fresh-versus-upgrade parity beyond the tested initialization/legacy transition cases is not exhaustively proven for every historical database state. Never edit already deployed migrations to change documented behavior.
+
+The complete [catalog reference](ARCHITECTURE.md#database-catalog-reference) records each column/default/nullability, constraint, index, trigger and application function. The connection/transaction model is in [Architecture](ARCHITECTURE.md#component-and-execution-boundaries); service privileges and the shared-login RLS limitation are in [Security](SECURITY.md#postgresql-roles-rls-and-student-data-boundaries). For local verification use the disposable procedure in [Testing](TESTING_FRAMEWORK.md), not hosted operator commands.
