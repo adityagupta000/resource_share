@@ -1,7 +1,12 @@
 import { getDashboardProfile, getUser } from "@/lib/auth/server";
 import { query } from "@/lib/database/client";
+import type { QueryResultRow } from "pg";
 import { headers } from "next/headers";
-import { createHash } from "node:crypto";
+import {
+  getAdminListQuery, accountReference, adminBoundaryQuery, adminListQuery, adminPageSize,
+  adminSearch, encodeAdminCursor, parseAdminCursor,
+} from "@/lib/admin-pagination";
+import { AdminListPagination } from "@/components/admin/admin-list-pagination";
 import { redirect } from "next/navigation";
 import { isSafeRequestId } from "@/lib/logger";
 import {
@@ -22,8 +27,8 @@ import { LostFoundManagement } from "@/components/admin/lost-found-management";
 import { SecurityAuditLog } from "@/components/admin/security-audit-log";
 import { ArchivedItems } from "@/components/admin/archived-items";
 import { AdminSkeleton } from "@/components/skeletons/admin-skeleton";
-import { Suspense } from "react";
-import { isAdminTab, type AdminTab } from "@/lib/admin-tabs";
+import { Suspense, type ComponentProps } from "react";
+import { isAdminTab } from "@/lib/admin-tabs";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import {
   previewAdminUsers,
@@ -37,108 +42,8 @@ import {
 
 interface AdminPageSearchParams {
   tab?: string | string[];
-}
-
-function accountReference(userId: string): string {
-  const digest = createHash("sha256").update(userId).digest("hex");
-  return `acct-${digest.slice(0, 24)}`;
-}
-
-function getAdminListQuery(tab: AdminTab, isAdmin: boolean): string {
-  switch (tab) {
-    case "users":
-      return isAdmin
-        ? `
-          SELECT p.id, p.name, p.email, p.roll_number, p.semester, p.branch, p.role,
-                 COALESCE(a.suspended_at IS NOT NULL, FALSE) AS is_suspended
-          FROM public.profiles AS p
-          LEFT JOIN auth.account_access AS a ON a.user_id = p.id
-          ORDER BY p.created_at DESC
-          LIMIT 50
-        `
-        : `
-          SELECT id, name, semester, branch, role
-          FROM public.profiles
-          ORDER BY created_at DESC
-          LIMIT 50
-        `;
-    case "resources":
-      return `
-        SELECT r.id, r.title, r.category, r.subject, r.semester, r.verified,
-               CASE
-                 WHEN r.uploaded_by IS NULL THEN 'Past user'
-                 ELSE COALESCE(p.name, 'Anonymous')
-               END AS uploader_name
-        FROM resources r
-        LEFT JOIN profiles p ON p.id = r.uploaded_by
-        ORDER BY r.created_at DESC
-        LIMIT 50
-      `;
-    case "lost-found":
-      return `
-        SELECT li.id, li.title, li.description, li.category, li.location,
-               li.status, li.reward_offered,
-               p.name AS name
-        FROM lost_items li
-        LEFT JOIN profiles p ON li.user_id = p.id
-        ORDER BY li.created_at DESC
-        LIMIT 50
-      `;
-    case "feedback":
-      return `
-        SELECT f.id, f.type, f.subject, f.description, f.priority, f.status,
-               p.name AS user_name
-        FROM feedback f
-        LEFT JOIN profiles p ON p.id = f.user_id
-        ORDER BY f.created_at DESC
-        LIMIT 50
-      `;
-    case "audit-log":
-      return isAdmin
-        ? `
-          SELECT
-            sal.id, sal.event_type, sal.severity, sal.user_id,
-            sal.ip_address, sal.message, sal.created_at,
-            p.name AS user_name, u.email AS user_email
-          FROM security_audit_log sal
-          LEFT JOIN auth.users u ON u.id = sal.user_id
-          LEFT JOIN profiles p ON p.id = sal.user_id
-          ORDER BY sal.created_at DESC
-          LIMIT 200
-        `
-        : `
-          SELECT sal.id, sal.event_type, sal.severity, sal.user_id,
-                 sal.created_at, p.name AS user_name
-          FROM security_audit_log sal
-          LEFT JOIN profiles p ON p.id = sal.user_id
-          ORDER BY sal.created_at DESC
-          LIMIT 200
-        `;
-    case "archive":
-      return isAdmin
-        ? `
-          SELECT
-            lia.id, lia.user_id, lia.title, lia.description, lia.category,
-            lia.location, lia.status, lia.created_at, lia.claimed_at,
-            lia.archived_at, lia.archive_reason,
-            p.name AS user_name, u.email AS user_email
-          FROM lost_items_archive lia
-          LEFT JOIN auth.users u ON u.id = lia.user_id
-          LEFT JOIN profiles p ON p.id = lia.user_id
-          ORDER BY lia.archived_at DESC
-          LIMIT 100
-        `
-        : `
-          SELECT lia.id, lia.user_id, lia.title, lia.description, lia.category,
-                 lia.location, lia.status, lia.created_at, lia.claimed_at,
-                 lia.archived_at, lia.archive_reason,
-                 p.name AS user_name
-          FROM lost_items_archive lia
-          LEFT JOIN profiles p ON p.id = lia.user_id
-          ORDER BY lia.archived_at DESC
-          LIMIT 100
-        `;
-  }
+  cursor?: string | string[];
+  q?: string | string[];
 }
 
 async function AdminContent({
@@ -170,20 +75,28 @@ async function AdminContent({
   }
   const isAdmin = profile.role === "admin";
 
-  const { tab: requestedTab } = await searchParams;
+  const { tab: requestedTab, cursor: requestedCursor, q } = await searchParams;
   const activeTab = isAdminTab(requestedTab) ? requestedTab : "users";
   const adminQuery = (
     text: string,
     label: "admin_dashboard_list" | "admin_dashboard_totals",
+    values?: (string | number | null)[],
   ) =>
     telemetryRequestId
-      ? query(text, undefined, {
+      ? query(text, values, {
           requestId: telemetryRequestId,
           route: "admin_dashboard",
           label,
         })
-      : query(text);
-  let rows;
+      : query(text, values);
+  const search = user.isPreview ? "" : adminSearch(q);
+  let cursor = user.isPreview ? null : parseAdminCursor(requestedCursor, activeTab, isAdmin);
+  if (cursor && activeTab === "users" && !isAdmin) {
+    const boundary = adminBoundaryQuery(cursor, search);
+    const resolved = await adminQuery(boundary.text, "admin_dashboard_list", boundary.values);
+    cursor = resolved.rows.length === 1 ? { ...cursor, id: resolved.rows[0].id } : null;
+  }
+  let rows: QueryResultRow[];
   let totals;
   if (user.isPreview) {
     rows =
@@ -218,8 +131,9 @@ async function AdminContent({
       total_assignments: String(previewTotals.totalAssignments),
     };
   } else {
+    const listing = adminListQuery(getAdminListQuery(activeTab, isAdmin), activeTab, isAdmin, search, cursor);
     const [listResult, totalsResult] = await Promise.all([
-      adminQuery(getAdminListQuery(activeTab, isAdmin), "admin_dashboard_list"),
+      adminQuery(listing.text, "admin_dashboard_list", listing.values),
       adminQuery(
         `SELECT
            (SELECT COUNT(*) FROM public.profiles)::text AS total_users,
@@ -235,6 +149,36 @@ async function AdminContent({
     rows = listResult.rows;
     totals = totalsResult.rows[0];
   }
+  if (user.isPreview) {
+    rows = [...rows].sort((a, b) => {
+      const aTime = a[activeTab === "archive" ? "archived_at" : "created_at"] ?? null;
+      const bTime = b[activeTab === "archive" ? "archived_at" : "created_at"] ?? null;
+      if (aTime === null && bTime !== null) return -1;
+      if (bTime === null && aTime !== null) return 1;
+      return String(bTime ?? "").localeCompare(String(aTime ?? "")) || b.id.localeCompare(a.id);
+    });
+  }
+  const pageSize = adminPageSize(activeTab);
+  const hasMore = rows.length > pageSize;
+  rows = rows.slice(0, pageSize);
+  if (cursor?.direction === "previous") rows.reverse();
+  const pageCursor = (direction: "next" | "previous") => {
+    const row = direction === "next" ? rows[rows.length - 1] : rows[0];
+    if (!row || user.isPreview) return null;
+    return encodeAdminCursor({
+      tab: activeTab, direction, timestamp: row.cursor_time ?? null,
+      id: activeTab === "users" && !isAdmin ? accountReference(row.id) : row.id,
+    });
+  };
+  const previousCursor = rows.length && (cursor?.direction === "next" || (cursor?.direction === "previous" && hasMore))
+    ? pageCursor("previous") : null;
+  const nextCursor = rows.length && (cursor?.direction === "previous" || hasMore)
+    ? pageCursor("next") : null;
+  rows = rows.map((row) => {
+    const clean = { ...row };
+    delete clean.cursor_time;
+    return clean;
+  });
   const users =
     activeTab === "users"
       ? rows.map((row) => ({
@@ -253,9 +197,9 @@ async function AdminContent({
             : {}),
         }))
       : [];
-  const resources = activeTab === "resources" ? rows : [];
-  const feedback = activeTab === "feedback" ? rows : [];
-  const lostItems = activeTab === "lost-found" ? rows : [];
+  const resources = (activeTab === "resources" ? rows : []) as ComponentProps<typeof ResourceManagement>["resources"];
+  const feedback = (activeTab === "feedback" ? rows : []) as ComponentProps<typeof FeedbackManagement>["feedback"];
+  const lostItems = (activeTab === "lost-found" ? rows : []) as ComponentProps<typeof LostFoundManagement>["items"];
   const auditLogs =
     activeTab === "audit-log"
       ? rows.map((log) => {
@@ -432,6 +376,14 @@ async function AdminContent({
           </TabsContent>
         )}
       </AdminTabs>
+      <AdminListPagination
+        tab={activeTab}
+        search={search}
+        previous={previousCursor}
+        next={nextCursor}
+        empty={rows.length === 0}
+        preview={user.isPreview === true}
+      />
     </div>
   );
 }
