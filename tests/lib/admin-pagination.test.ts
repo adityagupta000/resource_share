@@ -71,4 +71,16 @@ describe("admin pagination boundaries", () => {
       expect(result.text).not.toMatch(/u\.email|p\.email|p\.roll_number|sal\.ip_address|sal\.message/);
     }
   });
+
+  it("preserves searchable actor and archive references without exposing moderator UUID search", () => {
+    const audit = adminListQuery(getAdminListQuery("audit-log", false), "audit-log", false, accountReference(id), null);
+    expect(audit.text).toContain("convert_to(sal.user_id::text, 'UTF8')");
+    expect(audit.text).not.toContain("OR sal.user_id::text ILIKE");
+    const adminAudit = adminListQuery(getAdminListQuery("audit-log", true), "audit-log", true, id, null);
+    expect(adminAudit.text).toContain("sal.user_id::text ILIKE");
+    for (const isAdmin of [true, false]) {
+      const archive = adminListQuery(getAdminListQuery("archive", isAdmin), "archive", isAdmin, accountReference(id), null);
+      expect(archive.text).toContain("convert_to(lia.user_id::text, 'UTF8')");
+    }
+  });
 });
