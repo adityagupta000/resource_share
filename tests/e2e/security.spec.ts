@@ -314,7 +314,8 @@ test.describe("Security: Self-Claim Prevention", () => {
 
 test.describe("Security: API Rate Limiting", () => {
   test("API returns 429 on excessive requests", async ({ request }) => {
-    const clientIp = `198.51.100.${randomInt(1, 255)}`;
+    // Keep this quota probe separate from the 198.51.100.* login fixtures.
+    const clientIp = `192.0.2.${randomInt(1, 255)}`;
     const responses: number[] = [];
     for (let i = 0; i < 15; i++) {
       const response = await request.post("/api/auth/signin", {
@@ -327,6 +328,7 @@ test.describe("Security: API Rate Limiting", () => {
       responses.push(response.status());
     }
 
+    console.log("SIGNIN_RATE_LIMIT_SAMPLE", JSON.stringify({ clientIp, responses }));
     expect(responses.slice(0, 5)).toEqual([401, 401, 401, 401, 401]);
     expect(responses.slice(5)).toEqual(Array(10).fill(429));
   });
