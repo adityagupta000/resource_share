@@ -2,6 +2,12 @@
 
 The following screenshots show the application in user-flow order, from the public landing page through student workflows and administration.
 
+The tracked image capture date, source revision and preview-versus-live mode
+were not recorded. Treat this gallery as illustrative historical UI, not
+evidence of current production data, permissions or scheduler execution.
+Maintenance screens may show preview fixtures; their appearance cannot verify
+live backup freshness. All linked images are retained as originally supplied.
+
 ## 01. Landing page
 
 ![CampusConnect public landing page](snaps/01-landing-page.png)
