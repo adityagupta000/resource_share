@@ -12,11 +12,42 @@ has different cleanup gates; current hosted variables and runs were not queried.
 See the current source configuration in
 [disaster recovery](DISASTER_RECOVERY.md#current-repository-workflow-configuration).
 
+## Current worker contract and historical limits
+
+At documentation base `80b990f2391a4ddd34d2a6d3d03c7bd5ed37bd41`,
+`scripts/cleanup-service.js#runCleanupOnce` performs branch/storage/configuration
+checks, then separately runs item archival, expired-session cleanup, optional
+audit retention and private-file batches. Default batch size is 100 (accepted
+1–1,000), attempts three (accepted 1–10), initial retry delay 300 ms; these are
+configured constants, not measured completion-time guarantees. Retries apply
+only to classified transient failures. Safe stage/code/count/run-ID records
+report partial progress and exhausted failures; stages are not one global
+database/storage transaction. Audit cleanup defaults off and hosted YAML sets
+it false independently of other stages.
+
+The local cron target calls this worker daily at 02:00 UTC. Hosted cleanup
+uses the direct endpoint/restricted cron role, independent target guards and
+the documented enablement/full-scope gates. Optional `--named-assets` is a
+distinct exact-two-UUID investigation mode that skips global stages and
+revalidates pending-deletion eligibility/locks/references; the scheduled
+workflow does not accept named IDs. A historical count of two cannot authorize
+two arbitrary current rows. Queueing/pausing a scheduler does not cancel jobs
+already accepted by GitHub. [Storage](PRIVATE_OBJECT_STORAGE.md) explains
+the database/physical-object failure window, retries and read-only orphan review.
+
+The dated approval/status discussions below are historical operational change
+records, not present permission to run production cleanup. Historical fixture
+counts and durations lack a distributed original raw harness in the clone;
+they remain reported outcomes for their stated revision/target only. Reproduce
+current behavior with tracked cleanup tests and the disposable PostgreSQL
+procedure in [Testing](TESTING_FRAMEWORK.md). Do not infer current target
+identities, eligible counts, scheduler values or production effects from them.
+
 ## Cleanup policy and authorization matrix — 2026-12-03
 
 ### Approval chronology and trigger boundaries
 
-- On 2026-12-01, after read-only preflight, the owner approved the **global
+- On 2026-12-01, after read-only preflight, the dated operational authorization covered the **global
   recurring cleanup policy** recorded in Package C. This approves processing
   every record that meets the documented eligibility rules at execution time;
   it is not authorization limited to the two rows counted during preflight.
@@ -40,7 +71,7 @@ See the current source configuration in
 
 | Category                                                      | Eligibility and effect                                                                                                                                          | Recurring policy                                                                                            | One-time production cleanup                                                                                                                  |
 | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lost-item records                                             | Archive when `expires_at < NOW()` (7 days after creation, or 24 hours after claim); queue linked active lost-item assets for deletion.                          | Approved globally on 2026-12-01.                                                                            | Not authorized; current request covers only two named file assets, and their IDs are unavailable.                                            |
+| Lost-item records                                             | Archive when `expires_at < NOW()` (7 days after creation, or 24 hours after claim); queue linked active lost-item assets for deletion.                          | Approved globally on 2026-12-01.                                                                            | Not authorized; historical test authorization covered only two named file assets, and their IDs are unavailable.                                            |
 | Temporary private files                                       | Delete the object and asset row when status is `temporary` and `expires_at <= NOW()`; a current lost-item image reference also excludes the asset.              | Approved globally on 2026-12-01.                                                                            | Not authorized; out of the named-asset scope.                                                                                                |
 | Pending-deletion private files                                | Delete the object and asset row once status is `pending_deletion`; there is no additional grace period. A current lost-item image reference excludes the asset. | Approved globally on 2026-12-01.                                                                            | Pending: only the two previously identified row identities may be tested; IDs are unavailable and only read-only verification is authorized. |
 | Expired sessions                                              | Delete sessions when `expires_at < NOW()`; the existing expiry assigned at session creation remains the retention boundary.                                     | Approved globally on 2026-12-01.                                                                            | Not authorized; out of the named-asset scope.                                                                                                |
@@ -102,31 +133,26 @@ do not establish production execution or authorize a production test.
   storage keys were intentionally omitted, so it cannot identify today's
   intended objects or support an exact-identity authorization.
 - The local `.env` configuration available for this review targets a
-  nonproduction branch and the `campusconnect-phase3-test` bucket. The
+  nonproduction branch and the `<disposable-test-bucket>` bucket. The
   configured database client has no connection, and no production
   backup/read-only storage credentials are available locally. No production
   database or object-store query was attempted using the test target, and no
   current production counts, object identities, live-reference checks, or
   survivor `HeadObject` evidence were obtained.
-- The repository item has since been identified by the owner as item 36,
-  **“Reconcile recurring cleanup policy with narrow test approval”** in the
-  45-item CampusConnect audit list. It requires global recurring-scope versus
-  one-time named-scope reconciliation and execution-time identity, eligibility,
-  reference, drift, and retry checks. It is not GitHub issue #36.
 
-### Owner clarification and execution status — 2026-12-03 16:19 IST
+### Operational scope and execution status — 2026-12-03 16:19 IST
 
-- The owner chose **two specific named pending-deletion rows** for the
+- The authorized scope specified **two specific named pending-deletion rows** for the
   proposed test and explicitly authorized read-only verification only. The
   exact IDs and storage keys are unavailable; matching the historical count
   of two cannot establish identity.
-- The sanitized output supplied by the owner describes the historical
-  2026-12-02 preflight: `neondb` on branch `br-calm-cake-bips8dnj`, queried
+- The sanitized output recorded in the operational handoff describes the historical
+  2026-12-02 preflight: `neondb` on branch `<verified-production-branch>`, queried
   using `neondb_owner`; two pending-deletion rows, zero in other cleanup
   categories, both candidate objects existed, had no live references, and
   four active referenced objects existed. These are stale facts, not current
   execution evidence. No candidate IDs were retained. No cleanup was run.
-- Scheduler status supplied by the owner: workflows active on Dec 3, configured
+- Scheduler status recorded in the operational handoff: workflows active on Dec 3, configured
   native cleanup schedule `03:47 UTC`, `ENABLE_HOSTED_SCHEDULES=true`,
   external scheduler mode unset, Cloudflare probe mode, and no active GitHub
   maintenance run reported at 15:58 IST. These gate values and run status were
@@ -229,9 +255,9 @@ backup`, `Hosted cleanup`, and `Hosted backup freshness`. On production
   unmerged on `security-audit`; production `main` does not yet have the
   independent cleanup gate or the full-scope manual confirmation.
 
-### Owner-approved preparation: Cloudflare cleanup/freshness, manual backup
+### Prepared scheduler configuration: Cloudflare cleanup/freshness, manual backup
 
-The owner approved preparing Cloudflare as the recurring scheduler for
+The dated operational authorization covered preparing Cloudflare as the recurring scheduler for
 freshness and daily cleanup, while explicitly keeping production cleanup
 paused. Backup is manual-only on GitHub and has no Cloudflare mapping. This
 configuration is not deployed; the tracked Worker default remains probe mode.
@@ -290,7 +316,7 @@ It reuses the proven Cloudflare-to-GitHub correlation and rollback evidence.
    manual-only operation. No already-accepted GitHub job is canceled by
    rollback; monitor the shared group until it drains.
 
-**Preparation only.** The owner approved this scheduling design, not production
+**Preparation only.** The dated operational authorization covered this scheduling design, not production
 deployment or cleanup activation. No Worker deployment, GitHub variable
 change, production dispatch, cleanup activation, or schedule cutover was
 performed. Actual recurring freshness verification remains pending cutover;

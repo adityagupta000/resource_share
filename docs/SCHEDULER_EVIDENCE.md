@@ -10,6 +10,17 @@ and gates are summarized in
 No live GitHub variables, Render deployment, or production run was checked for
 this review.
 
+Current use: consult [workflow configuration](DISASTER_RECOVERY.md#current-repository-workflow-configuration)
+and [external scheduler](../external-scheduler/README.md) before operating.
+The historical tables retain reported UTC/IST timestamps, run URLs, SHA and
+outcomes. UTC→IST adds 5 hours 30 minutes; elapsed durations use instants in
+one timezone, not subtraction of differently labelled clock times. Where raw
+logs or a numerical derivation were not recorded, these are historical
+reported results rather than newly reproduced observations. No missing or
+skipped job proves freshness or cleanup effects. Earlier workflow-run-age
+proxies and later Drive-pair age checks are separate methods; neither verifies
+archive contents without checksum/decryption/manifest checks.
+
 - [Work package C — scheduled maintenance preparation (2026-12-01)](#work-package-c--scheduled-maintenance-preparation-2026-12-01)
 
 [Hosted cleanup and disaster recovery](DISASTER_RECOVERY.md)
@@ -40,7 +51,7 @@ this review.
 
 The following inventory was collected without invoking production cleanup,
 changing a schedule, writing to Drive, or pruning backups. Production was
-`neondb` on Neon branch `br-calm-cake-bips8dnj`. The last verified hosted
+`neondb` on Neon branch `<verified-production-branch>`. The last verified hosted
 backup was run #6 on source SHA
 `433ae72ee435c87c819203fbf84de968665df0f0`; see the run URL in Package B.
 Its storage destination was separately listed read-only and contained six
@@ -53,7 +64,7 @@ configuration targets its own `db` service, not production.
 | Encrypted backup and Drive retention | Hosted encrypted backup workflow invokes the snapshot worker, packages/encrypts the pair, uploads both files, then prunes the dedicated Drive folder.                          | Daily `17 2 * * *` UTC (07:47 IST) remains configured on `main`; the Dec 2 native `schedule` event was missing as of 10:47 IST. Manual dispatch remains available.                                                                                     | Retain 30 days; older Drive files are permanently removed (`--drive-use-trash=false`).                                                                                              | Read-only database and bucket credentials; Drive write and permanent-delete access. | Backup #7 succeeded on 2026-12-02 at 14:30:21 UTC after a Cloudflare Cron invocation; see the verified test evidence below.                                     |
 | Expired lost items                   | Hosted/Compose cleanup worker explicitly invokes `public.cleanup_expired_items()`; defining the SQL function alone did not schedule it.                                        | Daily `47 3 * * *` UTC (09:17 IST) is configured on `main`; the latest observed `schedule` event (#47025599162) was skipped and started before the configured cron time. Production `main` still permits manual dispatch without per-run confirmation. | Lost items expire 7 days after creation; claimed items expire 24 hours after claim. The worker archives expired rows, then queues their assets for deletion.                        | Restricted cleanup DB role plus private-storage object delete permission.           | No successful cleanup is verified against the current production branch. Historical hosted cleanup #1 targeted a different branch. Isolated proof below passed. |
 | Temporary and pending-deletion files | Same cleanup worker calls `cleanupExpiredPrivateFiles`.                                                                                                                        | Same configured daily cleanup schedule; no scheduled event or production cleanup execution was observed by 10:47 IST.                                                                                                                                  | Temporary assets are eligible when `expires_at <= now`; `pending_deletion` assets are eligible without an additional grace period. Rows are deleted after object deletion succeeds. | Restricted cleanup DB role and object read/delete access.                           | No successful cleanup is verified against the current production branch. Isolated proof below passed.                                                           |
-| Expired sessions                     | Same cleanup worker calls `auth.cleanup_expired_sessions()`.                                                                                                                   | Same configured daily cleanup schedule; no scheduled event or production cleanup execution was observed by 10:47 IST.                                                                                                                                  | Delete sessions with `expires_at < now`; session lifetime is a 30-day sliding window.                                                                                               | Execute permission on the security-definer helper is granted to the cleanup role.   | No production cleanup success for this newly worker-owned operation is verified. Isolated proof below passed.                                                   |
+| Expired sessions                     | Same cleanup worker calls `auth.cleanup_expired_sessions()`.                                                                                                                   | Same configured daily cleanup schedule; no scheduled event or production cleanup execution was observed by 10:47 IST.                                                                                                                                  | Delete sessions with `expires_at < now`; session lifetime is fixed from JWT issuance (`JWT_EXPIRY` defaults to 30 days); activity does not extend it.                               | Execute permission on the security-definer helper is granted to the cleanup role.   | No production cleanup success for this newly worker-owned operation is verified. Isolated proof below passed.                                                   |
 | Old security audit rows              | Same cleanup worker can call `public.cleanup_old_audit_logs()`, but hosted cleanup explicitly sets `ENABLE_AUDIT_LOG_CLEANUP=false`; the worker defaults the gate to disabled. | Audit purge remains disabled. The hosted cleanup workflow has a separate daily schedule configured, but schedule delivery is tracked separately and does not enable this stage.                                                                        | Proposed 90-day retention; purge is disabled pending owner approval (the runbook does not name the policy owner).                                                                   | Execute permission on the security-definer helper is granted to the cleanup role.   | No purge run; this is intentional. Isolated fixture test used a 90-day boundary only.                                                                           |
 
 An earlier read-only eligibility check before this preparation found the
@@ -69,13 +80,13 @@ following baseline. It is superseded by the fresh pre-activation check below:
 
 ### Fresh pre-activation production preflight — 2026-12-01 14:44 UTC
 
-After the user approved the broader recurring cleanup policy, a repeatable-read,
+After the dated operational authorization covered the broader recurring cleanup policy, a repeatable-read,
 read-only transaction completed at **2026-12-01 14:44:20.473 UTC** using
 `campusconnect_backup_login`. It verified
 `current_database() = neondb` and
-`neon.branch_id = br-calm-cake-bips8dnj`. The storage target was verified
+`neon.branch_id = <verified-production-branch>`. The storage target was verified
 independently as endpoint host
-`br-calm-cake-bips8dnj.storage.c-5.ap-southeast-1.aws.neon.tech` and bucket
+`<verified-production-storage-host>` and bucket
 `campusconnect-files`. Read-only `HeadObject` checks succeeded for each
 pending-deletion object. No cleanup function or workflow was run.
 
@@ -97,8 +108,8 @@ omitted. This is read-only evidence and no deletion occurred.
 
 The repeatable-read, read-only preflight completed at **2026-12-01
 15:05:55.123 UTC**, immediately before activating the schedule gate. It
-reconfirmed `neondb` on branch `br-calm-cake-bips8dnj` and the independent
-storage target `br-calm-cake-bips8dnj.storage.c-5.ap-southeast-1.aws.neon.tech`
+reconfirmed `neondb` on branch `<verified-production-branch>` and the independent
+storage target `<verified-production-storage-host>`
 with bucket `campusconnect-files`. Counts and object checks matched the
 approved 14:44 preflight: 0 expired lost items, 0 associated active lost-item
 assets, 0 expired temporary files, 2 pending-deletion rows/objects (both
@@ -164,14 +175,14 @@ remained absent at this check. The next expected daily runs are backup at
 freshness monitor's next cron tick is 10:30 IST on December 2.
 
 The local Drive check succeeded using
-`C:\Users\Aditya\.config\rclone\campusconnect-production.conf` and remote
+`<private-rclone-configuration>` and remote
 `campusconnect-drive`. A read-only listing of `CampusConnectBackups` confirmed
 the protected Package B archive (3,049,805 bytes) and sidecar (146 bytes),
 both with the expected names. The earlier 403 came from the separate global
 rclone configuration; the specified production configuration returned no 403.
 No Drive write or prune was performed.
 
-A read-only transaction against `neondb` on branch `br-calm-cake-bips8dnj`
+A read-only transaction against `neondb` on branch `<verified-production-branch>`
 queried the pending-deletion inventory. It found two pending rows; both
 corresponding objects returned successful `HeadObject` results and matched
 their database sizes. Neither row had a resource/lost-item parent foreign key
@@ -202,8 +213,7 @@ in commit `2e4dbd5`. No production setting or schedule was changed.
 
 ### Offset-cron probe — 2026-12-02 10:58–12:09 IST
 
-The read-only probe was restored by the active repository author, Aditya
-Gupta, on `main` as commit
+The read-only probe was restored by the repository maintainer, on `main` as commit
 [`95b2095`](https://github.com/adityagupta000/resource_share/commit/95b2095)
 at 10:58:04 IST. Its cron was changed to `3,13,23,33,43,53 * * * *`, an
 offset ten-minute schedule. It requested no token permissions and printed
@@ -288,7 +298,7 @@ by that input. External-scheduler cleanup remains gated by the variable and
 scheduler mode.
 
 The Actions Variables page confirms that `EXPECTED_S3_ENDPOINT_HOST` is set
-to `br-calm-cake-bips8dnj.storage.c-5.ap-southeast-1.aws.neon.tech` and
+to `<verified-production-storage-host>` and
 `EXPECTED_S3_BUCKET` is set to `campusconnect-files`. The
 `PROTECTED_BACKUP_FILE` variable is set to the verified Package B archive
 listed below. The schedule gate is enabled, and the audit-purge opt-in remains
@@ -419,7 +429,7 @@ deletion succeeds but the database transaction rolls back.
 | -------------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Read-only production schedule/pg_cron/Compose inventory  | PASS                             | No `pg_cron` jobs or production-targeting Compose cron worker. Maintenance workflows remain active, `main` retains the configured cron triggers, and `ENABLE_HOSTED_SCHEDULES=true`; no scheduled events were listed by 10:47 IST.                                                                       |
 | Production cleanup eligibility                           | PASS (read-only, 10:15 IST)      | Current check on the verified production DB/storage targets found 2 pending-deletion rows; both objects exist and match row sizes. Neither has a parent FK or live resource/lost-item URL reference. Row-by-row identity versus Dec 1 cannot be established because identifiers were not retained.       |
-| Cleanup policy scope                                     | APPROVED (global policy)         | The worker has no two-object allowlist and processes all eligible lost items, file assets, and sessions. The user approved this recurring scope after review. The 90-day audit purge remains disabled.                                                                                                   |
+| Cleanup policy scope                                     | APPROVED (global policy)         | The worker has no two-object allowlist and processes all eligible lost items, file assets, and sessions. The dated operational authorization covered this recurring scope after review. The 90-day audit purge remains disabled.                                                                                                   |
 | Schedule activation                                      | PASS                             | After the user-approved fresh preflight, `ENABLE_HOSTED_SCHEDULES=true` was saved via GitHub Settings and verified at 2026-12-01 15:11:22 UTC. GitHub displayed the update as "now"; the exact save timestamp was not exposed. Audit-purge remains absent/disabled; no workflow was manually dispatched. |
 | Hosted Drive retention dry-run                           | PASS                             | Run [#46665873953](https://github.com/adityagupta000/resource_share/actions/runs/46665873953) on main SHA `c9257723d919d7c65f015a56945827eb7b124016` completed successfully; 0 candidates and no deletion.                                                                                               |
 | Drive item-by-item inventory                             | PASS (read-only, 10:15 IST)      | `campusconnect-production.conf` with `campusconnect-drive` listed the protected archive (3,049,805 bytes) and sidecar (146 bytes). Both are currently present; no Drive write/prune occurred.                                                                                                            |
@@ -444,7 +454,7 @@ No full repository test suite was run.
 
 ### Activation record and rollback runbook
 
-The user approved schedule activation after the final read-only preflight at
+The dated operational authorization covered schedule activation after the final read-only preflight at
 2026-12-01 15:05:55.123 UTC. `ENABLE_HOSTED_SCHEDULES=true` was saved via
 GitHub Settings and verified at **2026-12-01 15:11:22 UTC**. GitHub displayed
 the update as "now"; the exact save timestamp was not exposed.
@@ -466,7 +476,7 @@ Maintain these safeguards while schedules are enabled:
 2. Keep `EXPECTED_S3_ENDPOINT_HOST` and `EXPECTED_S3_BUCKET` set to the
    independently verified production storage target. Keep backup and cleanup
    credentials distinct and confirm the Neon branch guard still names
-   `br-calm-cake-bips8dnj`.
+   `<verified-production-branch>`.
 3. Keep `ENABLE_AUDIT_LOG_CLEANUP=false`; the 90-day audit purge has no
    approval. The recurring cleanup policy and schedule activation were approved
    on 2026-12-01.
@@ -502,7 +512,7 @@ The temporary probe is no longer present on `main`.
 **Work package C result: IMPLEMENTED; PRODUCTION ROLLOUT NOT COMPLETE.** The
 change is merged, CI passed, isolated cleanup and focused tests passed, the
 simulated freshness alert was received, and the hosted Drive inventory passed
-with the verified recovery pair protected. The user approved the broader
+with the verified recovery pair protected. The dated operational authorization covered the broader
 recurring cleanup policy; the fresh pre-activation check at 14:44:20.473 UTC
 found the same two pending-deletion objects, both present and unreferenced.
 The final pre-activation check at 15:05:55.123 UTC found no scope change.
@@ -525,7 +535,7 @@ failed at 11:33:30 UTC after the then-current workflow-run proxy reported a
 implementation merged in PR #10 and is not a result from that implementation.
 
 The read-only database query completed at 12:26:27 UTC against `neondb`,
-branch `br-calm-cake-bips8dnj`, in a `READ ONLY` transaction as
+branch `<verified-production-branch>`, in a `READ ONLY` transaction as
 `neondb_owner`. The private-object target matched the documented production
 host and `campusconnect-files` bucket. Read-only `HeadObject` checks found
 both pending-deletion objects and all four live referenced objects.
@@ -572,7 +582,7 @@ merged Drive-pair implementation.
 
 ### One-time automatic backup test — 2026-12-02
 
-The user approved one backup-only test at 20:00 IST. Cloudflare Cron invoked
+The dated operational authorization covered one backup-only test at 20:00 IST. Cloudflare Cron invoked
 the existing `hosted-backup.yml` workflow on `main`; this was not an operator
 or manual API dispatch. GitHub records the workflow event as
 `workflow_dispatch`, matched to the Worker timer by its request ID and run ID.
@@ -589,8 +599,8 @@ or manual API dispatch. GitHub records the workflow event as
   `2026-12-02T14:30:21Z`; duration **1m 52s**; conclusion **success**.
   The default-branch and production storage-target checks passed.
 - Read-only target check: database `neondb`, Neon branch
-  `br-calm-cake-bips8dnj`; private storage endpoint
-  `br-calm-cake-bips8dnj.storage.c-5.ap-southeast-1.aws.neon.tech`,
+  `<verified-production-branch>`; private storage endpoint
+  `<verified-production-storage-host>`,
   bucket `campusconnect-files`.
 - New Drive archive:
   `backup_2026-12-02T14-31-37-972Z_42c4bee3-6246-4607-843c-a09c84240172.tar.gz.age`

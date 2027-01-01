@@ -58,3 +58,24 @@ performing privileged actions; missing credentials fail closed.
 
 No production migration, enrollment, or deployment is performed by this
 change.
+
+## Enforcement and failure boundaries
+
+`lib/security/staff-action-password.ts#verifyStaffActionPassword` rechecks
+role, suspension and the enrolled hash, optionally under the caller's
+transactional profile lock. It applies a separate `staff-action-password`
+quota of five attempts/account/minute. Missing enrollment returns 428;
+missing or oversized input returns 400; wrong password or forbidden role
+returns 403, with no privileged mutation. The input-length ceiling is 1,024
+characters. Normal login policy starts at eight characters; this operator CLI
+requires at least 12 and a distinct password. Neither password is a substitute
+for the other's authorization boundary.
+
+Resource verification, cross-owner staff deletion, moderation and account
+actions supply this credential per request as `actionPassword`. Enrollment
+does not grant additional roles. Account role/suspension changes can revoke
+the credential, and a restore intentionally does not recover it from backup.
+These are implemented controls, not a claim that staff sessions cannot be
+compromised. See `tests/lib/staff-action-password.test.ts`,
+`tests/e2e/staff-action-passwords.spec.ts`, and the complete
+[test inventory](../../tests/README.md) for the current actual test paths.

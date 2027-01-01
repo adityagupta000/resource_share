@@ -8,13 +8,31 @@
 
 > How to verify that CampusConnect's security measures are working correctly
 
+Use the isolated PowerShell/PostgreSQL procedure in
+[Testing](TESTING_FRAMEWORK.md) before running state-changing examples.
+Shell loops below are Bash examples retained for reference, not verified
+PowerShell syntax. In production-mode Compose, anonymous auth checks need
+the selected trusted identity: default `X-CampusConnect-Client-IP`, or
+`CF-Connecting-IP` in Render mode. Supply a reserved synthetic identity only
+to a private disposable loopback test, as the browser runner does; production
+ingress must overwrite client values and restrict alternate paths. Without
+an identity the limiter returns 503 before handler validation, not the
+401/429 sequence below. Use a fresh process/identity for each quota experiment.
+NAT neighbors can share anonymous counters. Account operations use separate
+verified account/operation keys. See [limiter details](SECURITY.md#limiter-implementation-and-evidence-boundaries).
+
+Manual SQL examples using `campusconnect-db` are historical illustrative
+container names. Discover the disposable ID with `docker compose -p <test-project>
+ps -q db` and supply the generated fixture's actual role/database. Do not run
+them against a similarly named development or hosted database. Passing a
+manual sample is evidence for that case only, not comprehensive security proof.
+
 ---
 
 ## 1. CSRF Protection
 
 Run these checks only against a local disposable environment with a synthetic
-test account. Protected-route examples require a valid session cookie and both
-CSRF cookies. Do not copy token values into logs or use production accounts or
+test account. Protected-route examples require a valid session cookie, a matching HttpOnly CSRF cookie and request header. Do not copy token values into logs or use production accounts or
 tokens.
 
 ### Verify CSRF cookies are provisioned
@@ -92,11 +110,13 @@ Expected: Attempt 4 returns `429`.
 
 ```bash
 # Without session cookie — should be rejected
-curl -X GET http://localhost:3000/api/resources \
+curl -X GET http://localhost:3000/api/auth/session \
   -H "Content-Type: application/json"
 ```
 
-Expected: `401 Unauthorized`
+Expected: `401 Unauthorized`. `/api/resources` has POST only. The session
+handler returns `{ "error": "No active session" }` without a cookie; a
+matched proxy rejection can occur before that handler.
 
 ---
 
@@ -221,7 +241,11 @@ Expected: Prefix starts with `$argon2id$` — confirms Argon2id (not bcrypt `$2b
 
 Generate a reset token, wait 61 minutes, then attempt to use it:
 
-Expected: `400 Bad Request` — `{ "error": "Reset token has expired" }`
+Submit a synthetic token and policy-valid `password` to
+`POST /api/auth/reset-password/confirm`. Expected: `400 Bad Request` —
+`{ "error": "Invalid or expired reset token" }`. This response does not
+distinguish expiry from invalidity. `resetPassword` in
+`lib/auth/self-hosted.ts` checks the configured one-hour recovery interval.
 
 ---
 

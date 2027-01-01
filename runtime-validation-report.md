@@ -1,7 +1,7 @@
 # Runtime Validation Report
 
 **Generated:** 2026-11-30T08:17:55+05:30  
-**Target:** `C:\Project_Files\campus-connect`
+**Target:** local CampusConnect checkout (personal filesystem path omitted)
 
 This is a historical report. Its source commit SHA was not recorded, so these
 results are not release evidence for the current review branch.
