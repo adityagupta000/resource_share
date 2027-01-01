@@ -1,5 +1,38 @@
 # Tracked Repository Inventory
 
+## Verified current tree
+
+At source base `80b990f2391a4ddd34d2a6d3d03c7bd5ed37bd41`, `git ls-tree -r --name-only <sha>` reports 516 tracked paths. Documentation edits do not add or remove tracked files. These are repository paths, not installed dependencies, ignored local files, Git history size or Docker disk usage.
+
+| Top-level location  | Tracked paths |
+| ------------------- | ------------: |
+| .github/            |             7 |
+| Root files          |            31 |
+| app/                |            66 |
+| components/         |           108 |
+| database/           |            31 |
+| docs/               |            30 |
+| external-scheduler/ |             4 |
+| hooks/              |             4 |
+| lib/                |            49 |
+| public/             |             8 |
+| scripts/            |            29 |
+| tests/              |           149 |
+
+`app/` contains pages/layouts and route handlers; `components/` contains feature interaction and reusable primitives; `lib/` holds authentication, SQL, storage, validation, pagination, preview and maintenance helpers. `database/init/` and `database/migrations/` hold bootstrap and forward SQL. Root Dockerfiles/Compose files and Windows scripts are the supported operational entry points; the empty `docker/` directory is not a missing deployment implementation. `scripts/` includes reset, backup, restore, migration, scheduler and verification assets. [Testing](TESTING_FRAMEWORK.md) and [the per-file test inventory](../tests/README.md) describe every discovered suite.
+
+### Generated artifacts and historical cleanup
+
+The accepted cleanup changed tracked paths from 537 to 516 by removing 21 generated reports/results from the index. Original local copies were retained; this did not remove source generators, historical operational reports or reset SQL. Sum original blob sizes with `git cat-file -s 7635281bbd66165922917aa48becbf1e272dce3e:<path>` for the 21 removed paths from `git diff --name-only --diff-filter=D 7635281bbd66165922917aa48becbf1e272dce3e 982e7a9615473dbbf95c38e679cfdbeb6b04566d`. The sum is 3,576,250 bytes. MiB = 3,576,250 / 1,048,576 = 3.410577774…, rounded to 3.410578 MiB. File reduction = 21 / 537 × 100 = 3.910614525…%, rounded to 3.910615%. These are historical current-tree blob/count measurements, not Git-history, clone-size or build-time savings.
+
+`npm run test:ci` regenerates coverage, HTML and JUnit under `test-reports/`; CI uploads that generated directory. The disposable Playwright runner overrides output to its private temporary artifacts directory and removes it during teardown, so `.last-run.json` is not normally recreated at the root default path. Reports are outputs rather than required clone inputs. `next-env.d.ts`, operational SQL, Windows helpers, sample PDF, migrations and historical `scripts/reports/` remain deliberately tracked. `.tsupgrader/` is absent from this current tracked tree. Neither broad ignore rules nor generated status alone proves a file is safe to delete.
+
+Local `.env*` values, uploads, dependency/build directories, exports and investigation-only SQL are not part of a fresh clone. `scripts/benchmark-search.sql` and `scripts/verify-db.sql` are optional local-only files, ignored and untracked. No public procedure here requires them: use the tracked [performance reproduction](LOAD_TESTING_PERFORMANCE.md) and [catalog verification SQL](TESTING_FRAMEWORK.md). Root export ignore patterns are anchored to generated export names, not all documentation.
+
+## Historical inventory snapshot
+
+The remainder is retained as an older, undated snapshot with an unrecorded source SHA. Its counts, lists, versions, branch state and retained-output decisions describe that snapshot only. They are superseded for current use by the verified inventory and canonical references above. Historical failures remain observations, not current pass claims.
+
 - [Scope and evidence](#scope-and-evidence) · [Repository shape](#repository-shape) · [Framework and application entry points](#framework-and-application-entry-points)
 - [UI generation and compatibility surfaces](#ui-generation-and-compatibility-surfaces) · [Scripts and operations](#scripts-and-operations) · [Tests and validation wiring](#tests-and-validation-wiring)
 - [Configuration and deployment files](#configuration-and-deployment-files) · [Cleanup candidate and decisions](#cleanup-candidate-and-decisions)
