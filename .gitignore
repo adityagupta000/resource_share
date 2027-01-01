@@ -95,6 +95,7 @@ db_cluster-*.backup
 *.pdf
 !public/sample-documents/campusconnect-preview.pdf
 secret.txt
-Campus_Code_Export.txt
-Campus_Markdown_Export.txt
+/Campus_Code_Export*.txt
+/Campus_Markdown_Export*.txt
 campusconnect-plan/
+/campusconnect-plan.zip
