@@ -225,6 +225,28 @@ test.describe("PostgreSQL admin keyset traversal", () => {
     } finally { await db.query("DELETE FROM resources WHERE id = $1 AND title = $2", [id, `${prefix}-new`]); }
   });
 
+  test("searches permitted account references across audit and archive pages", async () => {
+    for (const tab of ["audit-log", "archive"] as const) {
+      const [table, , timestamp] = tables[tab];
+      const expected = (await db.query(`SELECT id FROM ${table} WHERE user_id = $1 ORDER BY ${timestamp} DESC NULLS FIRST,id DESC`, [owner])).rows.map(row => row.id);
+      let cursor: AdminCursor | null = null;
+      const seen: string[] = [];
+      for (;;) {
+        const sql = adminListQuery(getAdminListQuery(tab, false), tab, false, accountReference(owner), cursor);
+        const result = await db.query(sql.text, sql.values);
+        const page = result.rows.slice(0, adminPageSize(tab));
+        seen.push(...page.map(row => row.id));
+        if (result.rows.length <= adminPageSize(tab)) break;
+        const last = page.at(-1)!;
+        cursor = { tab, direction: "next", timestamp: last.cursor_time, id: last.id };
+      }
+      expect(seen).toEqual(expected);
+      expect(seen).toHaveLength(10000);
+      const forbidden = adminListQuery(getAdminListQuery(tab, false), tab, false, owner, null);
+      expect((await db.query(forbidden.text, forbidden.values)).rows).toEqual([]);
+    }
+  });
+
   test("records read-only query plans and moderator lookup cost on the 10000-row fixture", async () => {
     console.log("P03_POSTGRES", (await db.query("SELECT version() AS version")).rows[0].version);
     for (const tab of ADMIN_TABS) {
