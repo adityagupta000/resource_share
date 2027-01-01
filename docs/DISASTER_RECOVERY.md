@@ -1,7 +1,7 @@
 # Hosted cleanup and disaster recovery
 
 - [Backup and recovery path](#backup-and-recovery-path) · [Status and cost estimate](#status-and-cost-estimate) · [Snapshot and privacy behavior](#snapshot-and-privacy-behavior)
-- [Recovery-key handling](#recovery-key-handling) · [GitHub Actions configuration](#github-actions-configuration) · [Phase 5 historical restore verification — 2026-11-28](#phase-5-historical-restore-verification--2026-11-28)
+- [Recovery-key handling](#recovery-key-handling) · [GitHub Actions configuration](#github-actions-configuration) · [Historical restore verification — 2026-11-28](#historical-restore-verification--2026-11-28)
 - [Work package B — hosted backup #6 timed restore (2026-12-01)](#work-package-b--hosted-backup-6-timed-restore-2026-12-01) · [Work package C — scheduled maintenance preparation (2026-12-01)](#work-package-c--scheduled-maintenance-preparation-2026-12-01) · [Cleanup policy and authorization matrix — 2026-12-03](#cleanup-policy-and-authorization-matrix--2026-12-03)
 - [Package C automatic cleanup verification — preparation checkpoint](#package-c-automatic-cleanup-verification--preparation-checkpoint) · [Scheduler inventory and proposed production cutover — 2026-12-03 16:29 IST](#scheduler-inventory-and-proposed-production-cutover--2026-12-03-1629-ist)
 
@@ -24,6 +24,52 @@ offset probe cron, not a production dispatch mode. Repository files establish
 the triggers and conditions above, but do not reveal current GitHub variable
 values, deployed Worker settings, or whether any hosted job ran. Verify those
 separately before rollout or operational action.
+
+## Failure boundaries and an isolated recovery drill
+
+Inventory-based snapshot backup verifies the rows/objects it lists. It does
+not prove there are no extra untracked objects in storage; those bytes are
+omitted. A listed missing object, size mismatch or hash mismatch fails the
+set rather than publishing a complete recoverable pair. Online snapshots
+coordinate PostgreSQL dump/inventory, not a cross-system atomic snapshot of
+mutable storage. Shared backup/cleanup concurrency reduces one source of
+races but does not stop user deletion or every external writer. Local writer
+pause is an operator assertion about all writers, not a global lock.
+
+To rehearse recovery, use a newly provisioned isolated Compose project and
+synthetic uploads. Create a paired set using the documented manual backup
+entry point, with only that project's writers paused and no external writers.
+Keep the SQL archive, object archive and manifest together. For an encrypted
+hosted-format rehearsal, use a disposable age key/recipient and private scratch
+directory; verify ciphertext sidecar, decrypt locally, then verify both inner
+archive SHA-256 values and every listed restored object using
+`scripts/verify-backup-objects.js`. Never copy a production key into a fixture.
+
+`scripts/restore-backup.sh <manifest> <new-project> <private-env-file>` checks
+archive names/checksums and refuses an existing target's containers, volumes
+or network. It restores into new resources, reconciles bootstrap/tracking and
+verifies object inventory before application use. This is a Bash script;
+Windows operators need a suitable Bash environment and Docker, not native
+PowerShell interpretation. Its Windows Bash path compatibility is not
+established for every setup. Record shell/version and resolve path handling
+in an isolated fixture before relying on it operationally.
+
+After restore, verify migration readiness and expected rows, auth/session
+behavior, owner file SHA-256, signed-out denial and unrelated temporary-file
+denial. Staff action credentials are excluded intentionally; reenroll active
+staff through the masked CLI. Preserve failure logs without credentials;
+leave a failed target stopped and investigate instead of reusing partial state.
+Use a new target on retry. Remove only positively identified disposable
+resources after preserving results; keep recovery archives off-host.
+
+Record UTC drill start/end, archive retrieval/decryption/restore/application
+check boundaries and hardware/data size. The historical
+[restore record](RESTORE_EVIDENCE.md#measurement-provenance-and-interpretation)
+separates script time from complete drill time and lists unverified production
+RTO/RPO/freshness. This documentation verification did not execute a new
+production restore or dispatch hosted jobs. Mocked backup/package/object tests
+and current isolated SQL/storage tests are narrower evidence than a full new
+off-host recovery drill.
 
 ## Backup and recovery path
 
@@ -76,13 +122,10 @@ of database storage and zero private objects. Treat these as historical
 baseline values, not the current inventory or a measured compressed backup: a
 PostgreSQL logical dump can differ in size from relation storage, and the
 object portion grows with uploads. Recheck storage and free quota before
-enabling backups. A conservative 30-copy baseline is about **300 MiB before
-compression**. Reserve **1 GiB** for the current demo and reassess after real
-demo files are present. For example, a retained 50 MiB object adds roughly 50
-MiB to each full paired backup, or about 1.5 GiB across 30 daily copies.
+enabling backups. The earlier 300 MiB/1 GiB planning allowances were unverified capacity estimates and are not operational recommendations. Re-measure actual compressed paired-set sizes, object inventory, retention exclusions and destination free quota. As an illustrative arithmetic example only, 50 MiB repeated in 30 full copies is 1,500 MiB = 1.46484375 GiB before compression/overhead; this is not measured project usage.
 
 Google accounts provide up to **15 GB shared across Drive, Gmail, and Photos**;
-that is the practical ₹0 independent destination, subject to your account's
+the available destination capacity is subject to your account's
 remaining quota. The initial planning baseline had no private objects; the
 later read-only production inventory recorded six. Re-measure current object
 size and Drive quota before making capacity decisions.
@@ -204,7 +247,7 @@ Repository **Settings → Secrets and variables → Actions → Variables**:
 | `EXPECTED_NEON_BRANCH_ID`                         | Guard requiring the intended Neon branch                                                                                              |
 | `EXPECTED_S3_ENDPOINT_HOST`, `EXPECTED_S3_BUCKET` | Independent storage target guard; set to the verified production endpoint and bucket                                                  |
 | `PROTECTED_BACKUP_FILE`                           | Exact encrypted archive filename for the last recovery-verified pair; the workflow excludes it and its `.sha256` sidecar from pruning |
-| `ENABLE_HOSTED_SCHEDULES`                         | Verified as `true` at 15:11:22 UTC; scheduled jobs are enabled                                                                        |
+| `ENABLE_HOSTED_SCHEDULES`                         | Historical value was true at the recorded checkpoint; current value unverified                                                        |
 | `RCLONE_REMOTE`                                   | Name of the Google Drive remote in the rclone configuration                                                                           |
 
 GitHub documents repository [Actions secrets and
@@ -226,9 +269,9 @@ branch. The backup workflow requires only object reads. Cleanup requires object
 deletion. The future restore test needs separate write credentials for its
 disposable target bucket.
 
-## Phase 5 historical restore verification — 2026-11-28
+## Historical restore verification — 2026-11-28
 
-[Read the complete record](RESTORE_EVIDENCE.md#phase-5-historical-restore-verification--2026-11-28).
+[Read the complete record](RESTORE_EVIDENCE.md#historical-restore-verification--2026-11-28).
 
 ## Work package B — hosted backup #6 timed restore (2026-12-01)
 
@@ -330,9 +373,9 @@ disposable target bucket.
 
 [Scheduler, current run evidence, and scope gate — 2026-12-03 15:22 IST](CLEANUP_POLICY.md#scheduler-current-run-evidence-and-scope-gate--2026-12-03-1522-ist)
 
-<a id="owner-clarification-and-execution-status--2026-12-03-1619-ist"></a>
+<a id="operational-scope-and-execution-status--2026-12-03-1619-ist"></a>
 
-[Owner clarification and execution status — 2026-12-03 16:19 IST](CLEANUP_POLICY.md#owner-clarification-and-execution-status--2026-12-03-1619-ist)
+[Operational scope and execution status — 2026-12-03 16:19 IST](CLEANUP_POLICY.md#operational-scope-and-execution-status--2026-12-03-1619-ist)
 
 ## Scheduler inventory and proposed production cutover — 2026-12-03 16:29 IST
 
@@ -342,10 +385,28 @@ disposable target bucket.
 
 [Current implementation and observed state](CLEANUP_POLICY.md#current-implementation-and-observed-state)
 
-<a id="owner-approved-preparation-cloudflare-cleanupfreshness-manual-backup"></a>
+<a id="prepared-scheduler-configuration-cloudflare-cleanupfreshness-manual-backup"></a>
 
-[Owner-approved preparation: Cloudflare cleanup/freshness, manual backup](CLEANUP_POLICY.md#owner-approved-preparation-cloudflare-cleanupfreshness-manual-backup)
+[Prepared scheduler configuration: Cloudflare cleanup/freshness, manual backup](CLEANUP_POLICY.md#prepared-scheduler-configuration-cloudflare-cleanupfreshness-manual-backup)
 
 <a id="cutover-proof-and-rollback-gates"></a>
 
 [Cutover, proof, and rollback gates](CLEANUP_POLICY.md#cutover-proof-and-rollback-gates)
+
+## CI and operational workflow inventory
+
+Checked against tracked YAML at source base `80b990f2391a4ddd34d2a6d3d03c7bd5ed37bd41`. CI runs on pull requests and pushes to main; an ordinary feature-branch push has no CI trigger. The verify job installs locked dependencies, audits, typechecks/lints, runs coverage Jest, auth runtime and scheduler tests, builds, runs eight required real PostgreSQL suites, verifies their report and validates Compose. It uploads generated Jest reports even after failure and tears down the disposable DB. Full Playwright and supplemental TLS/token-digest runs remain separate local gates. This repository does not establish an automatic production deployment from verify success.
+
+| Source                                                                                                          | Name                           | Referenced Actions secrets/variables (names only)                                                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------------------------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [.github/workflows/ci.yml](../.github/workflows/ci.yml)                                                         | CI                             | No external secrets/variables referenced                                                                                                                                                                                                                                            |
+| [.github/workflows/hosted-backup-freshness.yml](../.github/workflows/hosted-backup-freshness.yml)               | Hosted backup freshness        | ENABLE_HOSTED_SCHEDULES, HOSTED_SCHEDULER_MODE, RCLONE_CONFIG, RCLONE_REMOTE                                                                                                                                                                                                        |
+| [.github/workflows/hosted-backup.yml](../.github/workflows/hosted-backup.yml)                                   | Hosted encrypted backup        | BACKUP_AGE_RECIPIENT, DATABASE_DIRECT_URL, DB_BACKUP_PASSWORD, EXPECTED_NEON_BRANCH_ID, EXPECTED_S3_BUCKET, EXPECTED_S3_ENDPOINT_HOST, PROTECTED_BACKUP_FILE, RCLONE_CONFIG, RCLONE_REMOTE, S3_BACKUP_ACCESS_KEY_ID, S3_BACKUP_SECRET_ACCESS_KEY, S3_BUCKET, S3_ENDPOINT, S3_REGION |
+| [.github/workflows/hosted-cleanup.yml](../.github/workflows/hosted-cleanup.yml)                                 | Hosted cleanup                 | DATABASE_DIRECT_URL, DB_CRON_PASSWORD, ENABLE_HOSTED_CLEANUP, ENABLE_HOSTED_SCHEDULES, EXPECTED_NEON_BRANCH_ID, EXPECTED_S3_BUCKET, EXPECTED_S3_ENDPOINT_HOST, HOSTED_SCHEDULER_MODE, S3_ACCESS_KEY_ID, S3_BUCKET, S3_ENDPOINT, S3_REGION, S3_SECRET_ACCESS_KEY                     |
+| [.github/workflows/hosted-drive-retention-dry-run.yml](../.github/workflows/hosted-drive-retention-dry-run.yml) | Hosted Drive retention dry-run | PROTECTED_BACKUP_FILE, RCLONE_CONFIG, RCLONE_REMOTE                                                                                                                                                                                                                                 |
+| [.github/workflows/hosted-pg-dump-diagnostic.yml](../.github/workflows/hosted-pg-dump-diagnostic.yml)           | Hosted pg_dump diagnostic      | BACKUP_AGE_RECIPIENT, DATABASE_DIRECT_URL, DB_BACKUP_PASSWORD, EXPECTED_NEON_BRANCH_ID                                                                                                                                                                                              |
+| [.github/workflows/hosted-scheduler-probe.yml](../.github/workflows/hosted-scheduler-probe.yml)                 | Hosted scheduler probe         | No external secrets/variables referenced                                                                                                                                                                                                                                            |
+
+Backup/freshness/cleanup triggers and mode gates are in the current configuration table above. The retention dry-run is a read-only operator workflow, dump diagnostic is a separately guarded operator diagnostic, and scheduler probe prints safe event/time/SHA without production credentials. Consult each linked YAML for its dispatch input/default-branch checks. Worker secrets are documented in [external scheduling](../external-scheduler/README.md); they are not database/storage credentials. Runtime deployment secrets remain server-only.
+
+A successful CI verify does not prove live Render environment values, Neon migration state, object bucket policy, ingress sanitization, replica count, actual traffic or recovery readiness. A job can succeed, fail, remain pending, skip at its condition, be cancelled, or not trigger at all; none of the latter states is a pass. Historical skipped backup-freshness checks preserve uncertainty. No hosted workflow was dispatched for this documentation verification.
