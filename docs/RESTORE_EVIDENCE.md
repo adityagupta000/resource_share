@@ -2,7 +2,7 @@
 
 [Hosted cleanup and disaster recovery](DISASTER_RECOVERY.md)
 
-## Phase 5 historical restore verification — 2026-11-28
+## Historical restore verification — 2026-11-28
 
 The manual paired-backup recovery check completed on 2026-11-28. The encrypted
 archive was retrieved from Drive, checksum-verified, decrypted, and restored
@@ -14,7 +14,7 @@ anonymous bucket access returned 403. The restore took 131.9 seconds.
 
 No additional hosted restore target was created. Only the synthetic source
 account, asset row, and object were removed after verification; the Drive
-archives were preserved. At the time of this Phase 5 check, the hosted
+archives were preserved. At the time of this historical restore check, the hosted
 workflows were manual-only and no hosted cleanup had been run.
 
 ## Work package B — hosted backup #6 timed restore (2026-12-01)
@@ -105,3 +105,40 @@ workflows were manual-only and no hosted cleanup had been run.
 **Package B result: COMPLETE — PASS.** The timed isolated SQL restore, all six
 S3 object checks, authenticated PDF checksum, signed-out and anonymous
 denials, cross-account temporary-file denial, and this report are complete.
+
+## Measurement provenance and interpretation
+
+These are historical reported observations for the dated archives and source
+revisions above, not freshly executed restores of the current release. The
+11.430-second interval covers the recorded restore-script invocation after
+preparation; individual script start/end timestamps and raw Stopwatch samples
+are not included in this public record. It excludes archive retrieval,
+decryption, provisioning/application checks and the later first authenticated
+PDF checksum. Do not manufacture missing timestamps or treat it as complete
+disaster recovery time.
+
+The broader recorded boundaries are explicit UTC timestamps:
+
+```text
+2026-12-01 09:45:44.544 - 2026-12-01 09:16:55.834
+  = 1,728.710 seconds = 28 minutes 48.710 seconds
+2026-12-01 09:45:44.544 - 2026-12-01 07:20:01.102
+  = 8,743.442 seconds = 2 hours 25 minutes 43.442 seconds
+```
+
+The first is archive-verification start through first successful authenticated
+PDF checksum; the second is the snapshot age at that successful read, not
+continuous service outage. The earlier 131.9-second November restore has a
+different fixture and no complete raw timing boundaries here. Dataset counts,
+bytes and hashes above describe the particular manifest/database; they are
+not current production inventory. Exact historical seed/raw data is not
+distributed, so this record alone cannot reproduce that archive byte-for-byte.
+The operation can be repeated with a newly generated synthetic paired set
+using the [isolated recovery procedure](DISASTER_RECOVERY.md).
+
+RTO is a desired maximum recovery interval; RPO is the desired maximum data
+loss measured in time. No production RTO or RPO is established by these
+experiments. Snapshot age, script wall time, complete drill duration and hosted
+backup freshness are separate quantities. A skipped freshness job does not
+establish an acceptable RPO. No new production or destructive restore was
+performed for documentation verification.
