@@ -132,7 +132,8 @@ hosted deployments using external SMTP can start only the required services:
 
 ```bash
 docker compose -f compose.yaml up -d --build db
-docker compose -f compose.yaml run --rm admin-provisioner
+docker compose -f compose.yaml build app
+docker compose -f compose.yaml run --rm --no-deps admin-provisioner
 docker compose -f compose.yaml up -d --build app cron
 ```
 
@@ -235,8 +236,7 @@ the new project's volumes. If restore fails, leave that disposable project stopp
 it; production writers remain unaffected. To retry, use a different new project
 name rather than deleting or reusing a target that may contain partial data.
 
-The Compose `cron` worker is the only supported scheduler for item archival and
-private-file cleanup; it runs daily at 02:00 UTC. The pg_cron item-archival job
+The local Compose `cron` worker handles item archival and private-file cleanup daily at 02:00 UTC. Hosted workflows invoke the worker separately under their own gates. The pg_cron item-archival job
 is removed from fresh setup and unscheduled by a forward migration on existing
 volumes. A separate external HTTP cleanup endpoint is not supported.
 
@@ -280,7 +280,8 @@ With external SMTP configured, start without Mailpit:
 
 ```bash
 docker compose -f compose.yaml up -d --build db
-docker compose -f compose.yaml run --rm admin-provisioner
+docker compose -f compose.yaml build app
+docker compose -f compose.yaml run --rm --no-deps admin-provisioner
 docker compose -f compose.yaml up -d --build app cron
 ```
 
@@ -291,8 +292,7 @@ supported by this Compose setup; use its bundled private-network database.
 
 ## Proxy identity and quota behavior
 
-Anonymous authentication quotas trust only the validated
-`X-CampusConnect-Client-IP` header. The edge or reverse proxy must strip any
+Anonymous authentication quotas select the validated `X-CampusConnect-Client-IP` header by default, or only `CF-Connecting-IP` when `TRUSTED_CLIENT_IP_SOURCE=render`. The edge or reverse proxy must strip any
 client-supplied copy and overwrite it with the verified client IP. The app does
 not fall back to `X-Forwarded-For` or `X-Real-IP`; production requests subject
 to an IP quota with a missing or malformed trusted identity receive `503`.
@@ -302,8 +302,7 @@ The bundled Compose topology has one app service bound to loopback and no
 ingress proxy configuration. The header overwrite requirement is therefore an
 external deployment assumption; verify the actual proxy configuration before
 production traffic. Rate-limit counters are process-local, reset on restart,
-and are not aggregated across replicas. This matches the documented
-single-instance deployment, not a multi-replica deployment.
+and are not aggregated across replicas. The tracked topology defines one app service; actual live replica count is unverified.
 
 ## Compose file history
 
@@ -337,3 +336,93 @@ Clone the repository and enter its root before running setup.
 git clone https://github.com/adityagupta000/resource_share.git
 cd resource_share
 ```
+
+## Effective stages, reuse and isolated verification
+
+The root `Dockerfile` starts with the BuildKit syntax directive. `builder`
+copies the manifests first, runs full `npm ci` with `/tmp/npm-cache` mounted
+as a BuildKit cache, then copies source and builds standalone output. `runner`
+copies traced server dependencies/public/static files, uses non-root `nextjs`
+UID/GID 1001 and tini, and checks `/api/health/ready`. `default` derives from
+runner, so the app and one-shot admin-provisioner use the same built image.
+Build `app` explicitly before first provisioning; the provisioner has no
+separate build block.
+
+`worker-deps` installs production dependencies once with
+`--omit=dev --ignore-scripts --no-audit --no-fund` and the same npm cache
+mount. `cron` and `backup` derive from it. The backup target additionally
+installs CA certificates and PostgreSQL 18 client tools. Workers retain their
+distinct command/script copies; the app's non-root/tini settings do not
+automatically apply to the worker stages. `Dockerfile.neon-operations` is a
+separate operator image. Local PostgreSQL is the Compose 17 image; client-tool
+version and server version are different facts.
+
+`.dockerignore` controls COPY inputs independently of Git ignore. It excludes
+private environment and operational data, SQL scratch, tests/docs/reports and local dependency/
+build outputs. Do not infer effective context equality only from tracked SHA:
+allowed generated public assets can change context. Manifest/lockfile changes
+invalidate dependency layers; source-only changes can retain dependency layers
+while rerunning COPY/build. Cache-mount priming and registry metadata checks
+are distinct from package/blob downloads. A tag's existence does not establish
+freshness. The disposable runner validates cached app/cron builds with
+revision/content-specific tags before `up --no-build`; it retains reusable
+images on teardown while removing only its project volumes/network.
+
+Use one unchanged dependency installation for compatible local checks and a
+single full disposable browser command per verified revision. Do not build a
+new app image for each Jest file. Keep independent database/storage fixtures
+for runs that mutate data. Do not use global Docker prune as routine cleanup.
+`down -v` above is destructive and appropriate only for an ownership-verified
+disposable project, never a normal way to stop persistent development data.
+
+### Historical build measurements — 2026-12-31
+
+Baseline `b929c3984b9c7b51982993e8d2e9b6a160b4f18f` versus the accepted
+Docker configuration subsequently merged from
+`d52bc56cb6bbcd9cc1a905039832d1a74e244eaa`. Windows, Docker 29.10.2,
+Compose 5.8.1, BuildKit 0.35.2, shared desktop-linux builder and Node 22 Alpine.
+The measurement was a monotonic Stopwatch around Compose build of app, cron
+and backup, including export/unpack, excluding config/inspect. These are
+reported historical samples, not new measurements of this checkout.
+
+```powershell
+docker compose --progress plain --env-file <disposable-env> -p <unique-project> -f compose.yaml --profile operations build app cron backup
+```
+
+| Case                                         |        Wall seconds | Observed npm-ci executions |
+| -------------------------------------------- | ------------------: | -------------------------: |
+| Earlier partially warm                       |             132.388 |                          1 |
+| Earlier immediate unchanged                  |               3.048 |                          0 |
+| Candidate initial                            |             302.717 |                          2 |
+| Candidate immediate unchanged                |              22.936 |                          0 |
+| Candidate source-only marker                 |              49.854 |                          0 |
+| Candidate scratch lockfile whitespace change |             146.830 |                          2 |
+| Restored lockfile                            |               9.563 |                          0 |
+| Alternating unchanged baseline samples       | 8.531, 5.929, 6.292 |                     0 each |
+| Alternating unchanged candidate samples      | 9.437, 8.364, 7.592 |                     0 each |
+| Controlled dependency-layer miss baseline    |             366.636 |                          3 |
+| Controlled dependency-layer miss candidate   |             127.644 |                          2 |
+
+Sort each three-sample unchanged set and select the middle value: medians
+6.292 s baseline and 8.364 s candidate, difference +2.072 s. No unchanged
+warm-build speedup was demonstrated. The dependency-miss pair shows the
+structural reduction from three installs to two, but is one pair: baseline
+overlapped Chromium, candidate npm mounts were primed, and no equivalent cold
+cache reset was verified. The 238.992 s observed difference cannot be assigned
+as a causal percentage improvement. Initial frontend download and export/tag
+work also differ across cases. Hardware utilization was not pinned; historical
+plain logs are not shipped as required clone inputs. To repeat the procedure,
+use two clean checkouts at those SHAs, identical synthetic env/context inputs,
+the same builder, alternating unchanged samples and separate disposable-only
+source/lock changes; retain plain logs and compare distinct executed RUN
+vertices, not duplicate printed stage labels. Do not promise identical times.
+
+The tracked sample PDF `public/sample-documents/campusconnect-preview.pdf`
+was present in the baseline and accepted app images despite the broad PDF
+ignore rule. The historical student-preview HTTP check returned 200,
+`application/pdf`, with byte equality and SHA-256
+`60fbfe210fb334e3a4ff2aa35feca8b6885fffa78f768ec118a4f385a1075956`
+matching `git show <sha>:public/sample-documents/campusconnect-preview.pdf`
+and the image file. This was regression verification, not a repaired missing
+file. Use `Get-FileHash -Algorithm SHA256` for a local copy; do not infer
+private-file access policy from this intentionally public preview sample.
