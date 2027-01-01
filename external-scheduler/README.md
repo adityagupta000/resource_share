@@ -53,8 +53,7 @@ repositories.
 
 Store `GITHUB_APP_ID`, `GITHUB_INSTALLATION_ID`, and
 `GITHUB_APP_PRIVATE_KEY` as Cloudflare Worker secrets. Never add them to this
-repository or `wrangler.toml`. Configure the app after the PR has been reviewed;
-no credential or live dispatch is part of this PR.
+repository or `wrangler.toml`. Configure credentials through a reviewed operator deployment; repository configuration does not prove a live installation.
 
 ## Read-only probe validation
 
@@ -65,18 +64,16 @@ no credential or live dispatch is part of this PR.
    `event`, `timestamp`, and `sha`.
 4. If the Worker cannot observe the corresponding run, it reports
    `workflow_run_not_observed` with no production dispatch. The local tests
-   exercise both the confirmed and missed-run paths. A live missed-run test
-   is not part of this PR; do not disable the workflow to simulate one because
+   exercise both the confirmed and missed-run paths. A live missed-run experiment is not established here; do not disable the workflow to simulate one because
    that can turn dispatch into an API error rather than a verified missed run.
 
-The PR's local tests can prove the dispatch and missed-run logic with mocked
+The local tests exercise the dispatch and missed-run logic with mocked
 GitHub responses. A live Cloudflare timer run cannot be claimed until the
 repository-scoped App credential is provisioned and the Worker is deployed.
 
 ## Production cutover (approval required)
 
-Do not perform these steps until the PR is reviewed and the owner explicitly
-approves external scheduling and activation.
+Perform production cutover only through an authorized operator change with verified current gates and targets.
 
 1. Deploy the reviewed workflow gate code to `main`. Confirm the cleanup gate
    is absent or false, `ENABLE_HOSTED_SCHEDULES=true`, the cleanup and
@@ -86,7 +83,7 @@ approves external scheduling and activation.
 2. Deploy the Worker with cleanup and freshness UTC triggers only:
    - Cleanup: `47 3 * * *`
    - Freshness: `*/15 * * * *`
-   Keep the Worker in `probe` mode while deploying these triggers.
+     Keep the Worker in `probe` mode while deploying these triggers.
 3. Verify that native schedule events are behaving as expected and that no
    maintenance action is queued or running. The Dec 3 scheduled backup and
    cleanup events were skipped despite the previously reported enabled gate;
@@ -142,3 +139,22 @@ maintenance job from running.
 Run `npm run test:external-scheduler` to exercise safe dispatch, global and
 cleanup-specific gates, duplicate recognition, and missed-run behavior without
 contacting GitHub or production.
+
+## Dispatch guarantees and current uncertainty
+
+`src/index.mjs#runScheduledEvent` derives a request ID from the planned task
+and scheduled time, searches matching workflow titles/default branch, then
+dispatches if no matching run is observed. Defaults poll up to 12 times with
+5,000 ms intervals. These are configured observation limits, not a delivery
+deadline guarantee. Duplicate recognition depends on GitHub run visibility;
+there is no durable global timer lock or proof of exactly-once dispatch across
+simultaneous Workers. A missed observation is reported rather than converted
+into a fabricated success. Tests mock API/token/polling behavior; a live
+deployed credential, actual timers and recurring maintenance effects remain
+separate operational evidence. Historical one-time backup correlation does
+not establish current recurring cleanup or backup freshness.
+
+Production mode, GitHub gate values, installation permissions and private
+ingress restrictions are not established by this file. Backups remain manual
+in the current mapping. Revisit scheduling only with measured delivery needs,
+verified operator requirements and preserved target/concurrency guards.
