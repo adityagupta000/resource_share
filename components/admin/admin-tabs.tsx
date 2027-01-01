@@ -22,6 +22,8 @@ export function AdminTabs({
     }
 
     const params = new URLSearchParams(searchParams.toString());
+    params.delete("cursor");
+    params.delete("q");
     if (nextValue === "users") {
       params.delete("tab");
     } else {
