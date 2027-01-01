@@ -1,8 +1,9 @@
 /**
- * Rate Limiting - Enterprise Grade
- * Prevents brute force attacks and API abuse
+ * Anonymous fixed windows live in this process and reset on restart.
+ * Replicas have independent counters. Sign-in has its own IP pool so
+ * exhaustion of the shared route pool cannot block new sign-in clients.
+ * The ingress must overwrite the selected header with the verified client IP.
  */
-
 import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 import type { NextRequest } from "next/server";
