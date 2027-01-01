@@ -1,5 +1,7 @@
 # API Documentation
 
+[Complete route/method inventory](#complete-implemented-route-inventory) · [Validation and failures](#input-schemas-and-failure-interpretation)
+
 - [Authentication Endpoints](#authentication-endpoints) · [Resources Endpoints](#resources-endpoints) · [Assignments Endpoints](#assignments-endpoints)
 - [Lost Items Endpoints](#lost-items-endpoints) · [Claims Endpoints](#claims-endpoints) · [Feedback Endpoints](#feedback-endpoints)
 - [Upload Endpoint](#upload-endpoint) · [Admin Endpoints](#admin-endpoints) · [Health Endpoint](#health-endpoint)
@@ -21,7 +23,8 @@ The proxy provisions cookies but does not validate mutation headers. See
 [SECURITY.md](SECURITY.md#api-security) for public-route and handler-order
 examples.
 
-**Response format:** JSON — `{ success: true, data: ... }` or `{ error: "message" }`
+**Response format:** Route-specific JSON, streamed bytes or redirects; there
+is no universal success envelope. Examples use synthetic accounts and IDs.
 
 ---
 
@@ -149,7 +152,8 @@ Change a role:
 ```json
 {
   "role": "moderator",
-  "reason": "Assigning moderation duties"
+  "reason": "Assigning moderation duties",
+  "actionPassword": "<separate-staff-action-password>"
 }
 ```
 
@@ -158,7 +162,8 @@ Suspend or restore access:
 ```json
 {
   "action": "suspend",
-  "reason": "Temporary access review"
+  "reason": "Temporary access review",
+  "actionPassword": "<separate-staff-action-password>"
 }
 ```
 
@@ -297,7 +302,7 @@ action password.
 
 ### POST /api/resources/[id]/ratings
 
-Submit or update a star rating.
+Create a star rating; use PATCH on this same path to update an existing rating.
 
 **Request:** `{ "rating": 4, "comment": "Very helpful!" }`
 
@@ -307,13 +312,14 @@ Submit or update a star rating.
 
 ### POST /api/resources/[id]/download
 
-Increment download count and return the file URL.
+Stream authorized private file bytes and increment the download count.
 
 ---
 
 ### GET /api/resources/[id]/preview
 
-Get a presigned URL for PDF preview.
+Stream authorized PDF bytes with private cache headers and range support.
+Non-PDF files return 415. No browser-facing presigned URL is issued.
 
 ---
 
@@ -335,9 +341,11 @@ run-history tables continue to use the latest 10 runs per workflow.
 
 All operations scoped to the authenticated user.
 
-### GET /api/assignments
+### GET /assignments (page)
 
-List assignments. Query params: `status`, `priority`, `sort`.
+The server-rendered page lists the current user's assignments. There is no
+collection GET API at `/api/assignments`; page filters and ordering are in
+`app/(dashboard)/assignments/page.tsx`.
 
 ### POST /api/assignments
 
@@ -363,9 +371,10 @@ Read, update, or delete an assignment (owner only).
 
 ## Lost Items Endpoints
 
-### GET /api/lost-items
+### GET /lost-and-found (page)
 
-List active items. Query params: `status` (`lost`|`found`), `category`, `search`, `page`.
+The server-rendered page lists non-expired items with status, category,
+literal search and offset pagination. `/api/lost-items` has POST only.
 
 ### POST /api/lost-items
 
@@ -380,7 +389,7 @@ Post a new lost or found item.
   "category": "accessories",
   "status": "lost",
   "location": "Library",
-  "reward": 100
+  "reward_offered": "Optional reward"
 }
 ```
 
@@ -394,29 +403,30 @@ Get messages for an item. Requires auth + item participation.
 
 ### POST /api/lost-items/messages
 
-Send a message. Max 2 per participant (DB trigger enforced).
+Send a message. Max two per requester after poster opening (database enforced); poster replies are exempt from this count cap.
 
-**Request:** `{ "item_id": "uuid", "receiver_id": "uuid", "message": "I found it!" }`
+**Request:** `{ "itemId": "00000000-0000-4000-8000-000000000001", "receiverId": "00000000-0000-4000-8000-000000000002", "messageText": "I have identifying information." }`
 
 ---
 
 ## Claims Endpoints
 
-### GET /api/claims
+### Claim reads (server-rendered item page)
 
-List claims. Item owners see all claims on their items; claimers see their own.
+The item detail page selects owner/claimant-scoped claims. `/api/claims`
+exports POST only, with no collection GET handler.
 
 ### POST /api/claims
 
 Submit a claim on an item.
 
-**Request:** `{ "item_id": "uuid", "message": "This is my wallet, it has initials JD." }`
+**Request:** `{ "item_id": "00000000-0000-4000-8000-000000000001", "claim_description": "This is my wallet, with identifying marks." }`
 
 ### PATCH /api/claims/[id]
 
 Update claim status (item owner only).
 
-**Request:** `{ "status": "approved" }`
+**Request:** `{ "action": "approve" }` (or `reject`).
 
 ---
 
@@ -445,7 +455,7 @@ can review all submissions there and in the admin panel.
 Resolve feedback. Requires an authenticated admin or moderator session and
 CSRF protection.
 
-**Request:** `{ "status": "resolved" }`
+**Request:** `{ "status": "resolved", "actionPassword": "<separate-staff-action-password>" }`
 
 Only `open` and `in-progress` feedback can transition to `resolved`. Repeating
 the request for an already resolved item is an idempotent success; `closed`
@@ -462,9 +472,9 @@ to see the current status of their own submissions on `/feedback`.
 Upload a file to private filesystem storage. The returned reference is served
 through the authenticated `/api/files/{id}` endpoint.
 
-**Form data:** `file` (multipart), `type` (`resource` or `image`)
+**Form data:** `file` (multipart), `type` (`resource`, `image`, or `profile`)
 
-**Limits:** 50 MB for documents and 10 MB for images. The server validates
+**Limits:** 50 MiB for documents and 10 MiB for images. The server validates
 file signatures, MIME types, extensions, and size.
 
 **Response:**
@@ -561,4 +571,397 @@ PostgreSQL statement timeout.
 | 429    | Rate limit exceeded                                               |
 | 500    | Internal server error (details logged, not exposed)               |
 
+Additional route-specific statuses: 202 accepts a completed metadata deletion
+with deferred physical cleanup; 409 reports uniqueness/state/account-action
+conflicts; 413 rejects oversized bodies/files; 415 rejects unsupported file or
+preview types; 416 rejects invalid byte ranges; 428 requires staff credential
+enrollment; 503 reports unavailable identity capacity, auth/dependencies or
+readiness. These codes are not emitted by every handler. A 404 can conceal an
+authorization boundary; a database/storage failure does not universally imply
+there were no earlier side effects.
+
 Error body: `{ "error": "human-readable message" }`
+
+## Complete implemented route inventory
+
+Checked against all tracked `app/**/route.ts` exports at source base `80b990f2391a4ddd34d2a6d3d03c7bd5ed37bd41`, including export aliases. Dynamic `[id]` values are UUIDs where handler validation requires them. Each subsection names the actual source and a representative test; [all test files](../tests/README.md) explain the wider coverage. Unsupported collection GETs are not APIs merely because a page lists those entities.
+
+For protected requests, proxy JWT checks precede route-specific live auth/CSRF/role/ownership checks. A valid JWT does not prove a current session. Proxy and shared guard errors can return 401, 403, 429 or configuration/service errors before handler bodies below; preview mutation guards apply separately. See [Security](SECURITY.md#api-security) for actual order and [quotas](SECURITY.md#limiter-implementation-and-evidence-boundaries) for key scopes, capacity, headers and restart behavior. HTTP success envelopes differ; streamed bytes and redirects are not JSON.
+
+### PUT /api/admin/feedback/[id]
+
+Source: [app/api/admin/feedback/[id]/route.ts](../app/api/admin/feedback/[id]/route.ts). Test: [tests/api/feedback-authorization.test.ts](../tests/api/feedback-authorization.test.ts).
+
+Input: Staff resolveFeedbackSchema: status=resolved, actionPassword.
+
+Admin/moderator; CSRF; feedback-resolution 30/min plus action-password quota. UPDATE only open/in-progress; already resolved is idempotent, closed returns 409. Best-effort audit; success keys success/feedback.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`; `error, fieldErrors`; `success, unchanged, data`. Byte/redirect responses follow the contract above.
+
+### GET /api/admin/maintenance-timeline
+
+Source: [app/api/admin/maintenance-timeline/route.ts](../app/api/admin/maintenance-timeline/route.ts). Test: [tests/api/admin-maintenance-timeline.test.ts](../tests/api/admin-maintenance-timeline.test.ts).
+
+Input: from/to valid YYYY-MM-DD calendar dates, ordered range.
+
+Exact admin role; private/no-store timeline object; invalid dates 400, missing identity 401, forbidden role 403. Reads paginated GitHub history or fictional preview data; no database writes.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`. Byte/redirect responses follow the contract above.
+
+### PUT /api/admin/users/[id]
+
+Source: [app/api/admin/users/[id]/route.ts](../app/api/admin/users/[id]/route.ts). Test: [tests/integration/admin-account-actions.integration.test.ts](../tests/integration/admin-account-actions.integration.test.ts).
+
+Input: UUID; strict role+reason or action=suspend|restore+reason; actionPassword.
+
+Exact admin, CSRF, admin-user-action 20/min and action-password gate. Dedicated pool calls auth.admin_manage_user; account state, revoked sessions and audit commit together. Self/last-usable-admin conflicts 409, missing target 404.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`; `error, fieldErrors`; `success, unchanged, data`. Byte/redirect responses follow the contract above.
+
+### POST /api/analytics/vitals
+
+Source: [app/api/analytics/vitals/route.ts](../app/api/analytics/vitals/route.ts). Test: [tests/lib/web-vitals.test.ts](../tests/lib/web-vitals.test.ts).
+
+Input: Allowlisted metric JSON, capped 1 KiB; configured name/type/value/rating/timestamp ranges.
+
+Live account, no CSRF wrapper; analytics-vitals 60/min. Optional outbound forwarding with one-second timeout; no persistence, invalid input 400, provider unavailable/delivery 503/502.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`. Byte/redirect responses follow the contract above.
+
+### GET / PATCH / DELETE /api/assignments/[id]
+
+Source: [app/api/assignments/[id]/route.ts](../app/api/assignments/[id]/route.ts). Test: [tests/api/assignments-profile-validation.test.ts](../tests/api/assignments-profile-validation.test.ts).
+
+Input: UUID; PATCH optional title/subject/description/due_date/priority/status.
+
+GET returns assignment scoped by user_id; PATCH/DELETE require CSRF and distinct 30/min operation keys. Owner-only SQL; hidden/missing row 404; no-update body 400. DELETE success uses success.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`; `success, data`; `success`; `data`. Byte/redirect responses follow the contract above.
+
+### POST /api/assignments
+
+Source: [app/api/assignments/route.ts](../app/api/assignments/route.ts). Test: [tests/api/assignments-profile-validation.test.ts](../tests/api/assignments-profile-validation.test.ts).
+
+Input: createAssignmentSchema: title, due_date; optional subject/description/priority/status.
+
+Live account, CSRF, assignment-create 10/min; INSERT derives user_id from session; success 201 with assignment. Collection GET is not implemented.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error, fieldErrors`; `assignment`; `error`. Byte/redirect responses follow the contract above.
+
+### POST /api/auth/change-password
+
+Source: [app/api/auth/change-password/route.ts](../app/api/auth/change-password/route.ts). Test: [tests/api/auth-change-password.test.ts](../tests/api/auth-change-password.test.ts).
+
+Input: current_password,new_password; server password policy.
+
+Live account, CSRF, password-change 5/min. Verifies old password; transactional new hash, recovery clearing and all-session revocation; clears cookie. Wrong current password 400, success/message on success.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error, fieldErrors`; `success, message`; `error`. Byte/redirect responses follow the contract above.
+
+### GET / POST /api/auth/confirm
+
+Source: [app/api/auth/confirm/route.ts](../app/api/auth/confirm/route.ts). Test: [tests/api/auth-confirmation.test.ts](../tests/api/auth-confirmation.test.ts).
+
+Input: GET token query redirects; POST token query plus password in JSON/form.
+
+Public link path, anonymous verification 5/15min, no CSRF. GET never consumes token. POST binds digest/24-hour link to password, confirms account and creates session; HTML accepts produce redirects, JSON errors use confirmationFailure. Welcome mail is a subsequent effect.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`. Byte/redirect responses follow the contract above.
+
+### POST /api/auth/resend-confirmation
+
+Source: [app/api/auth/resend-confirmation/route.ts](../app/api/auth/resend-confirmation/route.ts). Test: [tests/api/auth-resend-confirmation.test.ts](../tests/api/auth-resend-confirmation.test.ts).
+
+Input: Normalized email JSON.
+
+Public, 5/15min/IP, no CSRF; pending account gets a new link and attempted mail, generic success prevents account-state disclosure. Invalid address 400, send-service failure 503.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `success, message`; `error, fieldErrors`; `error`. Byte/redirect responses follow the contract above.
+
+### GET / POST /api/auth/reset-password/confirm
+
+Source: [app/api/auth/reset-password/confirm/route.ts](../app/api/auth/reset-password/confirm/route.ts). Test: [tests/integration/auth-token-lifecycle.integration.test.ts](../tests/integration/auth-token-lifecycle.integration.test.ts).
+
+Input: GET token query redirects; POST token,password JSON.
+
+Public link-token, 5/15min/IP, no CSRF. Strict token minimum length 32 plus valid password; digest/one-hour/row-lock check. Invalid or expired returns 400; success revokes sessions and returns success/message.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error, fieldErrors`; `error`; `success, message`. Byte/redirect responses follow the contract above.
+
+### POST /api/auth/reset-password
+
+Source: [app/api/auth/reset-password/route.ts](../app/api/auth/reset-password/route.ts). Test: [tests/api/auth-password-reset-request.test.ts](../tests/api/auth-password-reset-request.test.ts).
+
+Input: Normalized email JSON.
+
+Public, 3/hour/IP, no CSRF; issues recovery digest for an existing user and attempts mail. Generic success for missing accounts and mail failure; malformed/invalid body 400, unexpected service error 500.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `success, message`; `error, fieldErrors`; `error`. Byte/redirect responses follow the contract above.
+
+### GET /api/auth/session
+
+Source: [app/api/auth/session/route.ts](../app/api/auth/session/route.ts). Test: [tests/integration/auth-session-revocation.integration.test.ts](../tests/integration/auth-session-revocation.integration.test.ts).
+
+Input: Cookie only.
+
+Live JWT/database session and profile check; no separate route quota or refresh. Safe user projection; 401 missing/invalid session, 404 missing profile, 500 service failure.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`; `user`. Byte/redirect responses follow the contract above.
+
+### POST /api/auth/signin
+
+Source: [app/api/auth/signin/route.ts](../app/api/auth/signin/route.ts). Test: [tests/api/auth-signin-route.test.ts](../tests/api/auth-signin-route.test.ts).
+
+Input: Normalized email and nonempty password JSON.
+
+Public; dedicated 5/15min/IP, no CSRF. Argon2 verifies, confirmation/suspension checked, session inserted before cookie. Audit is best-effort, last_login update asynchronous. 200 success/user/message; 401 credentials, 403 confirmation, 503 service/identity capacity.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error, fieldErrors`; `success, user, message`; `error`; `error, resend_available`. Byte/redirect responses follow the contract above.
+
+### POST /api/auth/signout
+
+Source: [app/api/auth/signout/route.ts](../app/api/auth/signout/route.ts). Test: [tests/api/signout-phase03.test.ts](../tests/api/signout-phase03.test.ts).
+
+Input: Session cookie and CSRF token.
+
+CSRF, no operation quota. Revoke presented session digest and clear cookie; success is state-idempotent, no cookie handler result 400, revocation failure 503. Proxy can reject earlier.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`; `success, message`. Byte/redirect responses follow the contract above.
+
+### POST /api/auth/signup
+
+Source: [app/api/auth/signup/route.ts](../app/api/auth/signup/route.ts). Test: [tests/integration/auth-signup-preservation.integration.test.ts](../tests/integration/auth-signup-preservation.integration.test.ts).
+
+Input: email,password,name; optional roll_number,branch,semester JSON.
+
+Public 3/hour/IP, no CSRF; server schema/policy validates and auth/profile creation persists. Audit/mail are later effects, not one atomic HTTP transaction. 201 success/user/requires_confirmation/message; conflict 409; mail/config failure 503 can follow account creation.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error, retry_available`; `error, fieldErrors`; `success, message, user, requires_confirmation`; `error`. Byte/redirect responses follow the contract above.
+
+### PATCH /api/claims/[id]
+
+Source: [app/api/claims/[id]/route.ts](../app/api/claims/[id]/route.ts). Test: [tests/integration/phase07-conversations-postgres.integration.test.ts](../tests/integration/phase07-conversations-postgres.integration.test.ts).
+
+Input: UUID; strict action=approve|reject.
+
+Owner-only; CSRF, claim-decision 20/min. Item-then-claim locks and database triggers make decision and competing rejection atomic. 200 claim, conflicts 409, forbidden 403, missing 404.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`; `error, fieldErrors`. Byte/redirect responses follow the contract above.
+
+### POST /api/claims
+
+Source: [app/api/claims/route.ts](../app/api/claims/route.ts). Test: [tests/api/claims.test.ts](../tests/api/claims.test.ts).
+
+Input: Strict item_id UUID, claim_description 10–1000 trimmed characters.
+
+CSRF then validation then live auth/quota claims 20/min. Item lock and pending INSERT in transaction; no synthetic message; self claim 403, missing 404, expired/claimed/duplicate conflict 409.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error, fieldErrors`; `error`. Byte/redirect responses follow the contract above.
+
+### POST /api/feedback
+
+Source: [app/api/feedback/route.ts](../app/api/feedback/route.ts). Test: [tests/api/feedback-authorization.test.ts](../tests/api/feedback-authorization.test.ts).
+
+Input: createFeedbackSchema: type,subject,description; optional priority/resource_id/screenshot_url.
+
+Live account, CSRF, feedback-create 5/min; validated author-owned INSERT. Referenced resource checked; unauthorized relation 403. Success 201 with feedback. Lists are server-rendered, not GET API.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error, fieldErrors`; `error`; `success, data`. Byte/redirect responses follow the contract above.
+
+### GET /api/files/[id]
+
+Source: [app/api/files/[id]/route.ts](../app/api/files/[id]/route.ts). Test: [tests/api/private-file-route.test.ts](../tests/api/private-file-route.test.ts).
+
+Input: UUID plus optional Range header.
+
+Live account; private-file-read 60/min. Metadata/state/reference access check then byte stream; 200/206, inaccessible/missing 404, invalid range 416. No mutation, private/no-store.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`. Byte/redirect responses follow the contract above.
+
+### GET /api/health/ready
+
+Source: [app/api/health/ready/route.ts](../app/api/health/ready/route.ts). Test: [tests/api/health-route.test.ts](../tests/api/health-route.test.ts).
+
+Input: None.
+
+Public DB readiness probe; migration ready row under app role and 1500ms statement timeout. 200 status=ready or 503 status=not_ready.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `status`. Byte/redirect responses follow the contract above.
+
+### GET /api/health
+
+Source: [app/api/health/route.ts](../app/api/health/route.ts). Test: [tests/api/health-route.test.ts](../tests/api/health-route.test.ts).
+
+Input: None.
+
+Public liveness JSON status=ok with implicit 200; no DB, auth or CSRF.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `status`. Byte/redirect responses follow the contract above.
+
+### GET / PATCH / DELETE /api/lost-items/[id]
+
+Source: [app/api/lost-items/[id]/route.ts](../app/api/lost-items/[id]/route.ts). Test: [tests/api/assignments-profile-validation.test.ts](../tests/api/assignments-profile-validation.test.ts).
+
+Input: UUID; PATCH allowed lost-item fields and optional actionPassword; DELETE optional staff credential.
+
+GET authenticated item/profile, expiry/owner visibility and caller-scoped context. PATCH owner or allowed staff path; DELETE owner/staff; CSRF and shared lost-item-mutation 30/min. Image locks/retirement, deferred physical cleanup can return 202 cleanupPending.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`; `error, fieldErrors`; `success, cleanupPending, data`; `success, data`; `success, cleanupPending`; `success`. Byte/redirect responses follow the contract above.
+
+### GET / POST /api/lost-items/messages
+
+Source: [app/api/lost-items/messages/route.ts](../app/api/lost-items/messages/route.ts). Test: [tests/api/lost-item-messages-access.test.ts](../tests/api/lost-item-messages-access.test.ts).
+
+Input: GET itemId query; POST strict itemId,receiverId,messageText.
+
+Live participants; GET read 60/min, POST CSRF/send 30/min. Poster opening and two-per-requester admission enforced in transaction/triggers. 200 messages, POST 201; missing/hidden conversation 404, closed/limit conflict 409, invalid input 400.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`; `messages`; `error, fieldErrors`; `message`. Byte/redirect responses follow the contract above.
+
+### POST /api/lost-items
+
+Source: [app/api/lost-items/route.ts](../app/api/lost-items/route.ts). Test: [tests/integration/private-uploads-postgres.integration.test.ts](../tests/integration/private-uploads-postgres.integration.test.ts).
+
+Input: createLostItemSchema: title,description,category,location; optional status,date_lost,reward_offered,item_image_url.
+
+CSRF, live account, lost-items-create 10/min; item plus optional locked owned image activation transaction; 201 item, unavailable asset 404, invalid shape 400.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error, fieldErrors`; `error`. Byte/redirect responses follow the contract above.
+
+### POST /api/preview/exit
+
+Source: [app/api/preview/exit/route.ts](../app/api/preview/exit/route.ts). Test: [tests/e2e/role-previews.spec.ts](../tests/e2e/role-previews.spec.ts).
+
+Input: CSRF; existing preview/session cookies if any.
+
+CSRF; clears preview cookie, returns destination based on cookie validity/JWT precheck. This destination hint is not a live-session authorization grant.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `destination`. Byte/redirect responses follow the contract above.
+
+### POST /api/preview/start
+
+Source: [app/api/preview/start/route.ts](../app/api/preview/start/route.ts). Test: [tests/e2e/role-previews.spec.ts](../tests/e2e/role-previews.spec.ts).
+
+Input: role=student|moderator|admin JSON.
+
+Public preview entry plus CSRF; validates preview role and sets separate signed two-hour preview cookie. No database account/session creation. Invalid role 400, success true.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`; `success`. Byte/redirect responses follow the contract above.
+
+### POST /api/profile/revalidate
+
+Source: [app/api/profile/revalidate/route.ts](../app/api/profile/revalidate/route.ts). Test: [tests/api/assignments-profile-validation.test.ts](../tests/api/assignments-profile-validation.test.ts).
+
+Input: No business body.
+
+Live account, CSRF, profile-cache-revalidate 10/min; revalidates profile/dashboard paths/tags and returns success; not a persisted profile update.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `success`; `error`. Byte/redirect responses follow the contract above.
+
+### PATCH /api/profile
+
+Source: [app/api/profile/route.ts](../app/api/profile/route.ts). Test: [tests/api/profile-picture.test.ts](../tests/api/profile-picture.test.ts).
+
+Input: Strict nonempty name/roll_number/semester/branch/profile_picture_asset_id PATCH.
+
+Live account, CSRF, profile-update 30/min. Owner-derived UPDATE with optional image lock/activation/retirement transaction; success profile; unavailable asset 404, roll conflict 409. No bio update field is supported here.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error, fieldErrors`; `error`; `success, data`. Byte/redirect responses follow the contract above.
+
+### POST /api/resources/[id]/download
+
+Source: [app/api/resources/[id]/download/route.ts](../app/api/resources/[id]/download/route.ts). Test: [tests/api/private-resource-delete.test.ts](../tests/api/private-resource-delete.test.ts).
+
+Input: UUID; POST plus CSRF.
+
+Live account, download 30/min; resolve active matching asset and stream attachment bytes, update downloads. File response is not a JSON URL. Physical stream and DB counter are not an exactly-once transfer transaction.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`. Byte/redirect responses follow the contract above.
+
+### GET /api/resources/[id]/preview
+
+Source: [app/api/resources/[id]/preview/route.ts](../app/api/resources/[id]/preview/route.ts). Test: [tests/api/private-file-route.test.ts](../tests/api/private-file-route.test.ts).
+
+Input: UUID plus optional Range header.
+
+Live account, resource-preview 60/min. PDF-only active asset; streams inline, 415 non-PDF, 404 unavailable, 206/416 ranges. No object-store signed URL exposed.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`. Byte/redirect responses follow the contract above.
+
+### POST / PATCH /api/resources/[id]/ratings
+
+Source: [app/api/resources/[id]/ratings/route.ts](../app/api/resources/[id]/ratings/route.ts). Test: [tests/api/resource-ratings.test.ts](../tests/api/resource-ratings.test.ts).
+
+Input: POST integer rating 1–5/comment; PATCH also ratingId.
+
+Live account, CSRF; resource-rating shared 10/min. Uploader cannot rate own resource (403); resource-null uploader permitted. Unique pair prevents duplicate POST (409); PATCH user-scopes rating. Trigger updates average, response success/rating/average_rating.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`; `success, rating, average_rating`. Byte/redirect responses follow the contract above.
+
+### GET / PATCH / DELETE /api/resources/[id]
+
+Source: [app/api/resources/[id]/route.ts](../app/api/resources/[id]/route.ts). Test: [tests/api/private-resource-delete.test.ts](../tests/api/private-resource-delete.test.ts).
+
+Input: UUID; PATCH metadata/verified/actionPassword; DELETE optional actionPassword.
+
+GET resource for authenticated catalog; PATCH/DELETE owner or authorized staff with shared resource-mutation 30/min and CSRF. Verification/cross-owner staff actions require action password. Deletion queues file transactionally, physical cleanup later; 202 cleanupPending or 200 success.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`; `error, fieldErrors`; `success, data`; `success, cleanupPending`; `success`. Byte/redirect responses follow the contract above.
+
+### POST /api/resources/[id]/view
+
+Source: [app/api/resources/[id]/view/route.ts](../app/api/resources/[id]/view/route.ts). Test: [tests/api/resource-views.test.ts](../tests/api/resource-views.test.ts).
+
+Input: UUID and session cookie; no body.
+
+Live account plus CSRF, no separate operation quota. One SQL CTE locks resource and session, inserts unique resource/session pair and conditionally increments views. Returns views; missing resource 404, invalidated session 401.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`; `views`. Byte/redirect responses follow the contract above.
+
+### POST /api/resources
+
+Source: [app/api/resources/route.ts](../app/api/resources/route.ts). Test: [tests/integration/private-uploads-postgres.integration.test.ts](../tests/integration/private-uploads-postgres.integration.test.ts).
+
+Input: createResourceSchema including private file_url.
+
+Live account, CSRF, resource-create 10/min; owner/purpose/expiry asset lock, resource INSERT and activation transaction. 201 resource; inaccessible uploaded asset 404.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error, fieldErrors`; `error`; `success, data`. Byte/redirect responses follow the contract above.
+
+### POST / DELETE /api/upload
+
+Source: [app/api/upload/route.ts](../app/api/upload/route.ts). Test: [tests/api/private-upload-failure.test.ts](../tests/api/private-upload-failure.test.ts).
+
+Input: POST multipart file/type; DELETE fileId or legacy path query.
+
+Live account, CSRF; upload 10/min, upload-delete 20/min. POST validates sizes/extensions/MIME/signature, writes bytes then metadata; 200 success/data. 413 size, 415 format, 400 malformed; DELETE checks owner/state then removes/queues file. See storage residual risk.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error, fieldErrors`; `error`; `success, data`; `error, code, requestId`. Byte/redirect responses follow the contract above.
+
+### GET /api/uploads/[...path]
+
+Source: [app/api/uploads/[...path]/route.ts](../app/api/uploads/[...path]/route.ts). Test: [tests/api/private-file-route.test.ts](../tests/api/private-file-route.test.ts).
+
+Input: Legacy path.
+
+GET always unavailable 404; proxy can short-circuit too. Not an authenticated compatibility serving route.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): `error`. Byte/redirect responses follow the contract above.
+
+### GET /auth/callback
+
+Source: [app/auth/callback/route.ts](../app/auth/callback/route.ts). Test: [tests/api/auth-confirmation.test.ts](../tests/api/auth-confirmation.test.ts).
+
+Input: token query.
+
+Legacy GET redirects into confirmation flow; no implicit confirmation/session bypass.
+
+Declared JSON shapes in this path's handlers/helpers (alternatives, not a combined schema): . Byte/redirect responses follow the contract above.
+
+## Input schemas and failure interpretation
+
+`lib/validation.ts` supplies create/update resource, assignment, feedback, profile, claim, message and rating schemas. Resource title 3–200 characters, description up to 1,000, subject 2–100, tags at most 10 with 50 characters each; resource category is notes/pyq/assignment/books. Semester is integer 1–8 and branch is the enumerated set in that file. PATCH resource cannot replace file_url and only staff may set verified. Profile accepts name 2–100, roll_number at most 50, optional nullable semester/branch and profile_picture_asset_id; unknown keys and empty updates are rejected. Lost-item title 3–255, description 10–2,000, location 3–255, category 1–100, optional date_lost, reward_offered and image reference. Claim notes are trimmed 10–1,000; message text trimmed 1–2,000. Ratings are integer 1–5 with optional 500-character comment. Feedback subject is 5–200, description 10–2,000, and type/priority are enums. These configured bounds are not runtime benchmark results. Null/omission behavior is schema-specific; resource/lost-item/profile PATCH schemas are strict, while assignment update behavior has its own field selection and no-fields check. The unused generic resourceFilterSchema does not set the actual catalog page defaults.
+
+Shared auth readers limit body bytes to 64 KiB; multipart uses MAX_MULTIPART_BYTES = 50 MiB + 2 MiB overhead, while actual image file bytes remain capped at 10 MiB. Staff password failures can return 428 missing enrollment, 400 missing/oversized password, 403 invalid password/role and 429 its independent quota. These are in addition to the outer route quota. Parameter values stay bound in SQL. File operations and SMTP cannot roll back with PostgreSQL, so a failed HTTP response does not universally imply no side effect; signup mail/audit failure and upload compensation are important examples.
+
+Safe synthetic examples throughout are illustrative request/response shapes, not recorded real accounts, JWTs or credentials. Error bodies can include `fieldErrors`, `code`, `requestId` or `message` depending on the handler. 202 cleanupPending means the row operation succeeded while physical cleanup remains queued; it is not a failed deletion response. 409 describes the route's conflict (unique pair/state/last-admin), not a universal retry guarantee.
