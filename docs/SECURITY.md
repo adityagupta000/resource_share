@@ -1,5 +1,7 @@
 # Security
 
+[Limiter implementation](#limiter-implementation-and-evidence-boundaries) · [Independent-process probe](#independent-process-reproduction) · [Control limits](#control-coverage-and-limitations)
+
 - [Controls by risk](#controls-by-risk) · [Password Hashing — Argon2id](#password-hashing--argon2id) · [Session Management](#session-management)
 - [Password Reset and Email Confirmation Tokens](#password-reset-and-email-confirmation-tokens) · [CSRF Protection](#csrf-protection) · [Rate Limiting](#rate-limiting)
 - [Security Headers](#security-headers) · [Input Validation and Sanitization](#input-validation-and-sanitization) · [User Directory and Role Management](#user-directory-and-role-management)
@@ -313,7 +315,7 @@ after the quota is exceeded.
 | `POST /api/auth/resend-confirmation`    | Public; no CSRF          |                        5 / 15 min / IP | Account lookup and confirmation mail when applicable                           |
 | `POST /api/auth/confirm`                | Link token; no CSRF      |                        5 / 15 min / IP | Token consumption and session creation                                         |
 | `POST /api/auth/reset-password/confirm` | Link token; no CSRF      |                        5 / 15 min / IP | Password update and session revocation transaction                             |
-| `POST /api/auth/change-password`        | Account + CSRF           |                     10 / min / account | Password update and session revocation transaction                             |
+| `POST /api/auth/change-password`        | Account + CSRF           |                      5 / min / account | Password update and session revocation transaction                             |
 | `POST /api/auth/signout`                | Session cookie + CSRF    |                           Unrestricted | Revokes only the caller's session; repeat after revocation is state-idempotent |
 | `POST /api/analytics/vitals`            | Account session; no CSRF |                     60 / min / account | Validated allowlisted metric; optional bounded outbound request                |
 | `POST /api/assignments`                 | Account + CSRF           |                     10 / min / account | Inserts one user-owned assignment                                              |
@@ -330,7 +332,7 @@ after the quota is exceeded.
 | `POST /api/lost-items`                  | Account + CSRF           |                     10 / min / account | Lost-item insert and image attachment transaction                              |
 | `PATCH /api/lost-items/[id]`            | Account + CSRF           | 30 / min / account, shared with DELETE | Locks/updates item; may replace or clean up stored image                       |
 | `DELETE /api/lost-items/[id]`           | Account + CSRF           |  30 / min / account, shared with PATCH | Deletes item and cleans up its private image                                   |
-| `POST /api/claims`                      | Account + CSRF           |                     20 / min / account | Claim and initial conversation message in one transaction                      |
+| `POST /api/claims`                      | Account + CSRF           |                     20 / min / account | Pending claim only; the poster opens conversation by replying                  |
 | `PATCH /api/claims/[id]`                | Account + CSRF           |                     20 / min / account | Claim decision, item state, and conversation updates in one transaction        |
 
 The Web Vitals producer is loaded by the root theme provider, but the analytics
@@ -346,8 +348,10 @@ TTFB has only `type`, `value`, and `timestamp`. Only those validated fields are
 forwarded. Request URLs, user agents, and arbitrary client fields are not
 forwarded. Provider forwarding is disabled when `NEXT_PUBLIC_ANALYTICS_URL` is
 unset; configured requests have a one-second timeout.
+| Method | Authentication / CSRF | Limit | Work and user impact |
+|---|---|---|---|
 | `POST /api/feedback` | Account + CSRF | 5 / min / account | Inserts one feedback record |
-| `PUT /api/admin/users/[id]` | Admin + CSRF | 20 / min / account | Changes only the target role in a transaction; prevents removing the last usable admin and records actual changes |
+| `PUT /api/admin/users/[id]` | Admin + CSRF | 20 / min / account | Changes role or suspension in a guarded transaction with audit/session effects; protects the last usable admin |
 | `PUT /api/admin/feedback/[id]` | Admin/moderator + CSRF | 30 / min / account | Resolves open or in-progress feedback; repeat resolution is idempotent |
 | `POST /api/upload` | Account + CSRF | 10 / min / account | Parses, validates, and stores an object plus asset record |
 | `DELETE /api/upload` | Account + CSRF | 20 / min / account | Retires asset, deletes temporary object, then removes metadata |
@@ -370,10 +374,9 @@ and does not verify or consume a token. `GET /api/auth/session` has no separate
 route quota.
 
 Both active stores are process-local and fixed-window. Anonymous auth entries
-expire at their window boundary, are swept every five minutes, and are capped
-at 10,000 keys; a full store rejects new identities with `503` until capacity
+expire at their window boundary, are swept every five minutes, and use separate capacities: 10,000 shared route/IP keys and 5,000 dedicated sign-in identities; a full store rejects new identities with `503` until capacity
 is available. Account-operation entries expire after 60 seconds, are swept
-every minute, and are capped at 500 unique account/operation keys; a new key at
+every minute, and are capped at 10,000 unique account/operation keys; a new key at
 capacity is denied rather than growing memory. A Node process restart clears
 both stores and therefore resets active quotas.
 
@@ -528,9 +531,7 @@ never an accepted destination. Assigning the current role is an idempotent
 no-op. An admin may demote any admin only when at least one other usable admin
 remains. For this guard, a usable admin is a profile with
 `role = 'admin'` joined to an auth user with a confirmed email and an
-Argon2id-format password hash. The auth schema has no separate disabled-account
-flag; this is a structural eligibility check and cannot detect an externally
-corrupted hash. Production defaults to requiring email confirmation; the guard
+Argon2id-format password hash. Suspension is stored in `auth.account_access`; the guarded function excludes suspended accounts. Structural eligibility checks cannot detect every externally corrupted hash. Production defaults to requiring email confirmation; the guard
 intentionally keeps this confirmed-email requirement even when the explicit
 development override `EMAIL_CONFIRMATION_REQUIRED=false` is set. No current
 session is required because a confirmed account can sign in again.
@@ -602,7 +603,7 @@ isolation:
 | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `campusconnect_app_login` / `campusconnect_app`                     | Shared web-query role with broad table access; cannot change `profiles.role` or suspension state, create roles, or execute the administrator-action function. |
 | `campusconnect_cron_login` / `campusconnect_cron`                   | Cleanup-only grants, including execution of cleanup functions; no direct access to profiles or auth tables.                                                   |
-| `campusconnect_backup_login` / `campusconnect_backup`               | Read-only backup access; account-access data is excluded.                                                                                                     |
+| `campusconnect_backup_login` / `campusconnect_backup`               | Read-only backup access, including account-access state; staff action credentials are excluded.                                                               |
 | `campusconnect_admin_actions_login` / `campusconnect_admin_actions` | Separate function-only access for `auth.admin_manage_user`; no direct table privileges.                                                                       |
 | `DB_OWNER`                                                          | Operator/bootstrap access for migrations and provisioning; never a web-process identity.                                                                      |
 
@@ -670,15 +671,14 @@ not by every event type declared in `SecurityEventType`:
   transaction as the change, with actor, target, reason, and before/after
   state.
 
-Application audit writes are best-effort: a database write failure does not
-change the sign-in, signup, or feedback response. The account-management SQL
+Sign-in audit writes and feedback-resolution audit writes are best-effort. Signup awaits its audit insert: a failure can return an error after account creation; the entire HTTP/mail/audit flow is not a single transaction. The account-management SQL
 function is the exception: its audit insert and account change commit or roll
 back together. Types such as logout, email confirmation, password reset,
 rate-limit, CSRF, and unauthorized-access events are defined in the helper
 enum, but currently have no database-audit call sites.
 
 The `/admin` audit tab requires an authenticated admin or moderator session
-and fetches up to the 200 newest rows without a date filter. Administrators
+and fetches keyset pages of 200 rows with server-side search and no dedicated date filter. Administrators
 receive actor ID, IP, display name, joined account email, and message.
 Moderators receive display name and a stable, truncated SHA-256 account
 reference instead of the raw ID; they do not receive email, IP, or message.
@@ -732,9 +732,9 @@ resolution, and account role/suspension/restoration actions. The event enum
 also defines logout, email-confirmation, password-reset, rate-limit, CSRF, and
 unauthorized-access types, but those types do not currently have database
 writers. Account role/suspension/restoration events are inserted in the same
-transaction as the state change; other application writes are best-effort.
+transaction as the state change; other application audit failure handling is caller-specific (sign-in and feedback best-effort; signup awaits its insert).
 
-The admin audit tab returns up to 200 newest rows without a date filter.
+The admin audit tab returns keyset pages of 200 rows with server-side search and no dedicated date filter.
 Administrators can see event type/severity/time, actor ID, joined email, IP,
 display name, and message. Moderators see event type/severity/time, display
 name, and a stable pseudonymous account reference, not raw ID, email, IP, or
@@ -857,7 +857,7 @@ fixed application is restored.
 
 ### Pre-deployment
 
-- [ ] `JWT_SECRET` is a 256-bit (64-char) random key (`openssl rand -base64 64`)
+- [ ] `JWT_SECRET` meets `lib/auth/jwt-secret.ts` validation; generate it with the tracked secret generator rather than assuming characters equal bits
 - [ ] `DB_PASSWORD` changed from default
 - [ ] `SESSION_COOKIE_SECURE=true`
 - [ ] `NODE_ENV=production`
@@ -877,3 +877,139 @@ fixed application is restored.
 
 - [Security Features](SECURITY.md) — feature-level security summary
 - [Architecture](ARCHITECTURE.md) — security layers diagram
+
+## Limiter implementation and evidence boundaries
+
+The source constants in `lib/rate-limit.ts` and
+`lib/security/rate-limit.ts` govern two distinct implementations:
+
+| Store                  | Key and admission                                                                                                | Capacity and expiry                                                                          | Failure contract                                                                                           |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Account `apiLimiter`   | Verified account plus operation, from `lib/api-utils.ts`; target ID and request IP do not partition an operation | 10,000 live keys, first-hit 60-second fixed windows; inline reclamation and one-minute sweep | Quota or new-key capacity rejection gives 429 with Retry-After; existing live counters remain              |
+| Anonymous shared pool  | Pathname plus normalized trusted address; query string ignored; paths over 256 characters hashed                 | 10,000 live keys, route-configured windows; inline reclamation and five-minute sweep         | Missing production identity or new-key capacity rejection gives 503; exhausted established quota gives 429 |
+| Anonymous sign-in pool | Address only, independent of shared path pool                                                                    | 5,000 live keys, 5 attempts per 15-minute window                                             | Shared-pool pressure cannot consume sign-in capacity; sign-in exhaustion still rejects                     |
+
+The account class and anonymous factory each use a Map plus indexed expiry
+min-heap. Admission bookkeeping is synchronous before any awaited handler;
+this avoids same-process async oversubscription but does not coordinate
+processes. They do not evict active counters to make room. Memory cardinality
+is bounded, not a guarantee against every CPU/input/connection attack. The
+account limiter increments admitted requests; the anonymous limiter also counts
+denied attempts. Fixed windows can permit adjacent-boundary bursts. The unused
+`authLimiter` has 100 keys/15-minute windows; unused presets do not determine
+actual route quotas. Resource PATCH/DELETE share `resource-mutation`; ratings
+POST/PATCH share `resource-rating`; lost-item PATCH/DELETE share their operation.
+The current password-change caller is 5/minute. Staff action-password checks
+add an independent 5/minute account bucket to the route's operation quota.
+
+IPv4 is keyed exactly; mapped IPv6 normalizes to IPv4; native IPv6 groups by
+/64. Campus NAT users share anonymous quotas, while authenticated account
+operations remain isolated. The selected header is validated as one IP, but
+validation cannot prove who supplied it. Live replica count, public ingress
+replacement and private-ingress restrictions remain unverified. A direct
+untrusted path carrying a spoofed selected header would defeat that identity
+assumption; repository configuration alone does not prove such a path exists.
+
+`RateLimiter.getStatus` deletes expired entries on read and returns a fresh
+`{count,resetAt}` snapshot. Callers cannot mutate internal keys/heap records
+through the returned object. Tests reproduced stale/mutable helper behavior
+before its correction. No application route calling that status helper was
+identified, so this is not evidence of a production authentication bypass.
+
+Counters clear on restart and remain independent in separate Node processes.
+No Redis, persistent quota table or distributed lock is implemented. Retaining
+the simpler implementation is conditional on current requirements; revisit
+it if verified multi-process deployment or restart-resistant aggregate abuse
+quotas require shared atomic state. Representative tests are
+`tests/lib/rate-limit.test.ts`, `tests/lib/security-rate-limit.test.ts`, and
+`tests/api/authenticated-rate-limit.test.ts` (mocked authenticated identity).
+
+### Independent-process reproduction
+
+In an isolated checkout after `npm ci`, save this diagnostic locally as
+`limiter-probe.cjs` and run `node limiter-probe.cjs`. It loads the actual
+TypeScript modules with the installed compiler, not a rewritten limiter.
+Each child accepts the first request and rejects the second at a synthetic
+limit of one. Distinct PIDs and fresh first admissions show process isolation
+and restart reset, not service-wide quota enforcement. It uses no database,
+production header or real account. The loader hook is diagnostic-only.
+
+```javascript
+const { spawnSync } = require("node:child_process");
+const code = String.raw`
+ const fs = require('node:fs');
+ const Module = require('node:module');
+ const ts = require('typescript');
+ const resolve = Module._resolveFilename;
+ Module._resolveFilename = function(name, ...args) {
+   return resolve.call(this, name === '@/lib/security/rate-limit'
+     ? process.cwd() + '/lib/security/rate-limit.ts' : name, ...args);
+ };
+ require.extensions['.ts'] = (mod, file) => mod._compile(
+   ts.transpileModule(fs.readFileSync(file, 'utf8'), {compilerOptions:{
+     module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022,
+     esModuleInterop:true
+   }}).outputText, file);
+ const {RateLimiter} = require('./lib/rate-limit.ts');
+ const {createAnonymousRateLimiter} = require('./lib/security/rate-limit.ts');
+ const {NextRequest} = require('next/server');
+ (async () => {
+   const account = new RateLimiter({interval:60000, uniqueTokenPerInterval:2});
+   const anonymous = createAnonymousRateLimiter({shared:2, signIn:2});
+   const request = new NextRequest('http://localhost/api/auth/signin', {
+     headers:{'x-campusconnect-client-ip':'192.0.2.200'}
+   });
+   const policy = {windowMs:60000, maxRequests:1};
+   console.log(JSON.stringify({pid:process.pid,
+     account:[await account.check('synthetic-account',1),
+              await account.check('synthetic-account',1)],
+     anonymous:[anonymous.checkRateLimit(request,policy,'sign-in'),
+                anonymous.checkRateLimit(request,policy,'sign-in')]}));
+   account.destroy();
+ })().catch(() => {process.exitCode=1;});
+`;
+for (let i = 0; i < 3; i++) {
+  const child = spawnSync(process.execPath, ["-e", code], {
+    encoding: "utf8",
+    env: { ...process.env, NODE_ENV: "test", TRUSTED_CLIENT_IP_SOURCE: "" },
+  });
+  if (child.status !== 0) throw new Error("Diagnostic child failed");
+  process.stdout.write(child.stdout);
+}
+```
+
+The historical experiment used two independent children with the same keys;
+the third child here explicitly repeats fresh startup. Same-process factory
+isolation and module reload tests are separate evidence. Passing these probes
+does not establish live ingress configuration or production replica count.
+
+## Control coverage and limitations
+
+Authentication uses `sub`, `email`, `jti`, `iat` and `exp` JWT claims and an
+HS256-only verifier (`lib/auth/jwt-only.ts`), followed by a live session digest
+lookup and suspension check. Expiry defaults to 30 days in
+`lib/auth/self-hosted.ts`; no sliding refresh is implemented. Password policy
+requires at least eight characters plus upper/lowercase, digit and a supported
+special character (`lib/auth/password-validation.ts`). Link tokens use 32
+random bytes/64 hexadecimal characters, with 24-hour confirmation and one-hour
+recovery intervals. These are source constants, not measured resistance claims.
+Public auth parsers bound JSON/form bytes to 64 KiB in
+`lib/auth/request-body.ts`, with 400 malformed and 413 oversized responses.
+Other handler body bounds differ; do not infer universal 64 KiB parsing.
+
+CSRF cookies last 24 hours and use 32 random bytes in
+`lib/security/csrf-tokens.ts`. Double-submit comparison requires cookie/header
+agreement on wrapped mutations; it does not protect a compromised browser or
+replace authorization. SQL parameters protect data values; static SQL
+identifiers remain implementation-controlled. React text rendering escapes
+markup, but that is not blanket sanitization of every possible HTML sink.
+File signature checks are format validation, not antivirus or content safety.
+
+Real PostgreSQL session revocation, role, account action, private upload and
+server-page tests establish their specific database paths. Mocked API tests
+establish error ordering/serialization under supplied dependencies. Browser
+tests establish selected user flows and headers in disposable Chromium.
+`npm audit` scans known dependency advisories; zero findings does not certify
+the application. [Testing](TESTING_FRAMEWORK.md) records exact populations and
+coverage denominators. Production storage policy, TLS/ingress effective
+settings and every possible concurrent schedule remain outside that evidence.
