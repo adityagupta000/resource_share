@@ -1,9 +1,3 @@
-// lib/rate-limit.ts - FIXED VERSION
-/**
- * Production-ready rate limiter with automatic cleanup
- * For production, migrate to Redis using @upstash/ratelimit
- */
-
 import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { getTrustedClientIp } from "@/lib/security/rate-limit";
@@ -19,9 +13,14 @@ type RateLimitStore = Map<string, RateLimitRecord>;
 
 export interface RateLimitConfig {
   interval: number; // Time window in milliseconds
-  uniqueTokenPerInterval: number; // Max requests per interval
+  uniqueTokenPerInterval: number; // Maximum live identifiers per instance
 }
 
+/**
+ * Fixed windows per identifier, local to this instance. Restarting clears
+ * counters and separate processes enforce independent quotas. At capacity
+ * new identifiers are denied until space is available.
+ */
 export class RateLimiter {
   private config: RateLimitConfig;
   private readonly rateLimitStore: RateLimitStore = new Map();
@@ -31,7 +30,6 @@ export class RateLimiter {
   constructor(config: RateLimitConfig) {
     this.config = config;
 
-    // ✅ FIXED: Scheduled cleanup instead of random
     if (typeof setInterval !== "undefined") {
       this.cleanupInterval = setInterval(() => {
         this.cleanup();
@@ -94,7 +92,7 @@ export class RateLimiter {
   }
 
   /**
-   * ✅ FIXED: Deterministic cleanup of expired records
+   * Remove expired records in reset order.
    */
   private cleanup(): void {
     this.cleanupExpired(Date.now());
@@ -217,7 +215,13 @@ export class RateLimiter {
    * Get current status
    */
   getStatus(identifier: string): { count: number; resetAt: number } | null {
-    return this.rateLimitStore.get(this.getKey(identifier)) || null;
+    const record = this.rateLimitStore.get(this.getKey(identifier));
+    if (!record) return null;
+    if (record.resetAt <= Date.now()) {
+      this.removeRecord(record);
+      return null;
+    }
+    return { count: record.count, resetAt: record.resetAt };
   }
 
   /**
@@ -246,47 +250,6 @@ export const authLimiter = new RateLimiter({
   interval: 15 * 60 * 1000, // 15 minutes
   uniqueTokenPerInterval: 100,
 });
-
-// ============================================
-// Redis-based rate limiter (Production)
-// ============================================
-
-/**
- * For production deployment, use Redis:
- *
- * 1. Install: npm install @upstash/ratelimit @upstash/redis
- *
- * 2. Create lib/rate-limit-redis.ts:
- *
- * import { Ratelimit } from "@upstash/ratelimit"
- * import { Redis } from "@upstash/redis"
- *
- * const redis = new Redis({
- *   url: process.env.UPSTASH_REDIS_REST_URL!,
- *   token: process.env.UPSTASH_REDIS_REST_TOKEN!,
- * })
- *
- * export const apiLimiter = new Ratelimit({
- *   redis,
- *   limiter: Ratelimit.slidingWindow(100, "1 m"),
- *   analytics: true,
- * })
- *
- * export const authLimiter = new Ratelimit({
- *   redis,
- *   limiter: Ratelimit.slidingWindow(5, "15 m"),
- * })
- *
- * 3. Usage:
- *
- * const { success, remaining } = await apiLimiter.limit(identifier)
- *
- * Benefits of Redis:
- * - Distributed (works across multiple servers)
- * - Persistent (survives restarts)
- * - More accurate (atomic operations)
- * - Better performance at scale
- */
 
 // ============================================
 // Helper: Get identifier from request
