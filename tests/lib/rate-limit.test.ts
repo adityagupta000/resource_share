@@ -134,6 +134,27 @@ describe("RateLimiter", () => {
       expect(limiter.getStatus("unknown")).toBeNull();
     });
 
+    it("reports an expired window as absent before scheduled cleanup", async () => {
+      const clock = jest.spyOn(Date, "now").mockReturnValue(10_000);
+      try {
+        await limiter.check("boundary", 1);
+        clock.mockReturnValue(69_999);
+        expect(limiter.getStatus("boundary")).toEqual({ count: 1, resetAt: 70_000 });
+        clock.mockReturnValue(70_000);
+        expect(limiter.getStatus("boundary")).toBeNull();
+        expect(await limiter.check("boundary", 1)).toEqual({ success: true, remaining: 0 });
+      } finally {
+        clock.mockRestore();
+      }
+    });
+
+    it("keeps status snapshots independent of quota enforcement", async () => {
+      await limiter.check("snapshot", 1);
+      const snapshot = limiter.getStatus("snapshot")!;
+      snapshot.count = 0;
+      expect((await limiter.check("snapshot", 1)).success).toBe(false);
+    });
+
     it("should return current count and resetAt", async () => {
       await limiter.check("user-1", 10);
 
@@ -360,6 +381,27 @@ describe("Rate limiter security scenarios", () => {
     } finally {
       boundedLimiter.destroy();
       jest.useRealTimers();
+    }
+  });
+
+  it("starts an empty account window when the module reloads", async () => {
+    const key = "operation:restart:user:synthetic";
+    try {
+      expect((await apiLimiter.check(key, 1)).success).toBe(true);
+      expect((await apiLimiter.check(key, 1)).success).toBe(false);
+      await jest.isolateModulesAsync(async () => {
+        const fresh = require("@/lib/rate-limit") as typeof import("@/lib/rate-limit");
+        try {
+          expect(fresh.apiLimiter.getStatus(key)).toBeNull();
+          expect((await fresh.apiLimiter.check(key, 1)).success).toBe(true);
+        } finally {
+          fresh.apiLimiter.destroy();
+          fresh.authLimiter.destroy();
+        }
+      });
+      expect((await apiLimiter.check(key, 1)).success).toBe(false);
+    } finally {
+      apiLimiter.reset(key);
     }
   });
 
