@@ -440,6 +440,30 @@ describe("API route rate limits", () => {
     expect(restartedLimiter.checkRateLimit(clientRequest, config).allowed).toBe(true);
   });
 
+  it("isolates instances and reserves sign-in quota before asynchronous handlers finish", async () => {
+    const first = createAnonymousRateLimiter({ shared: 1, signIn: 1 });
+    const second = createAnonymousRateLimiter({ shared: 1, signIn: 1 });
+    const client = request("/api/auth/signin", "192.0.2.18");
+    const handler = jest.fn(async () => new Response("ok"));
+    const route = first.withRateLimit({ windowMs: 1000, maxRequests: 2 }, handler, "sign-in");
+    const clock = jest.spyOn(Date, "now").mockReturnValue(500);
+    try {
+      const results = await Promise.all(Array.from({ length: 8 }, () => route(client)));
+      expect(results.map(response => response.status)).toEqual([200, 200, 429, 429, 429, 429, 429, 429]);
+      expect(handler).toHaveBeenCalledTimes(2);
+      expect(first.checkRateLimit(client, config).allowed).toBe(true);
+      expect(second.checkRateLimit(client, config, "sign-in").allowed).toBe(true);
+      clock.mockReturnValue(1499);
+      expect((await route(client)).headers.get("Retry-After")).toBe("1");
+      clock.mockReturnValue(1500);
+      expect(first.cleanupExpiredEntries(Date.now())).toBe(1);
+      expect((await route(client)).status).toBe(200);
+      expect(first.checkRateLimit(client, config).allowed).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("bounds the anonymous limiter store and fails closed at capacity", async () => {
     jest.resetModules();
     const isolatedLimiter = require("@/lib/security/rate-limit") as typeof import("@/lib/security/rate-limit");
