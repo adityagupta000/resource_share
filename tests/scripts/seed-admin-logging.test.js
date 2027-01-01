@@ -19,7 +19,9 @@ describe("admin provisioning operational logs", () => {
     try {
       logProvisioningFailure(error);
 
-      const output = JSON.stringify(errorSpy.mock.calls);
+      const output = errorSpy.mock.calls
+        .map(([message]) => String(message))
+        .join("\n");
       expect(output).toContain("admin_provisioning_failed");
       expect(output).toContain('"code":"28P01"');
       expect(output).toContain('"run_id"');
