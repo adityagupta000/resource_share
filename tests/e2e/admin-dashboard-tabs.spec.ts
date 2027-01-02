@@ -311,9 +311,9 @@ test.describe("Admin dashboard tab behavior", () => {
     await pool.query(
       `INSERT INTO public.resources
        (title, description, category, subject, file_url, file_name, uploaded_by)
-       VALUES ($1, 'Synthetic admin tab fixture', 'notes', 'Admin tabs',
+       VALUES ($1, 'Synthetic admin tab fixture', 'notes', $3,
                'https://example.test/admin-tabs.pdf', 'admin-tabs.pdf', $2)`,
-      [`${fixturePrefix} resource`, users[0].id],
+      [`${fixturePrefix} resource`, users[0].id, "Admin tabs %_\\"],
     );
     await pool.query(
       `INSERT INTO public.security_audit_log
@@ -372,6 +372,19 @@ test.describe("Admin dashboard tab behavior", () => {
         `${fixturePrefix} audit message`,
       );
 
+      await moderatorPage.getByLabel("Search all records in this tab").fill(`${fixturePrefix} audit message`);
+      await expect(moderatorPage.getByLabel("Search all records in this tab")).toHaveValue(`${fixturePrefix} audit message`);
+      await moderatorPage.getByLabel("Search all records in this tab").press("Enter");
+      await expect(moderatorPage).toHaveURL(new RegExp(`q=${fixturePrefix}\\+audit\\+message$`));
+      await expect(moderatorPage.getByRole("status")).toHaveText("No matching records.");
+
+      await adminPage.getByLabel("Search all records in this tab").fill("%_\\");
+      await adminPage.getByLabel("Search all records in this tab").press("Enter");
+      await expect(adminPage.getByText(`${fixturePrefix} resource`, { exact: true })).toBeVisible();
+      await adminPage.getByLabel("Search all records in this tab").fill("%_\\ missing");
+      await adminPage.getByLabel("Search all records in this tab").press("Enter");
+      await expect(adminPage.getByRole("status")).toHaveText("No matching records.");
+
       await studentPage.goto(`${appBaseURL}/admin?tab=resources`);
       await expect(studentPage).toHaveURL(/\/dashboard$/);
       await expect(
@@ -412,10 +425,35 @@ test.describe("Admin dashboard tab behavior", () => {
         const expected = (await pool.query(`SELECT id, ${field} AS label FROM ${source} WHERE ${field} LIKE $1
           ORDER BY ${stamp} DESC NULLS FIRST,id DESC`, [`${marker}-%`])).rows;
         await page.goto(`${appBaseURL}/admin?${new URLSearchParams({ tab, q: marker })}`);
+        const searchInput = page.getByLabel("Search all records in this tab");
+        await expect(page.locator('input[placeholder^="Search"]')).toHaveCount(1);
+        await expect(searchInput).toHaveAttribute("name", "q");
+        await expect(page.getByRole("button", { name: "Search records", exact: true })).toHaveCount(0);
+        for (const width of [390, 768, 1440]) {
+          await page.setViewportSize({ width, height: 900 });
+          await expect(searchInput).toBeVisible();
+          let layout = { width: 0, top: 0, panelTop: 0, fits: false };
+          await expect.poll(async () => {
+            layout = await searchInput.evaluate((input) => {
+              const panel = input.closest('[role="tabpanel"]')!;
+              const box = input.getBoundingClientRect();
+              return { width: box.width, top: box.top, panelTop: panel.getBoundingClientRect().top,
+                fits: document.documentElement.scrollWidth <= window.innerWidth };
+            });
+            return { fits: layout.fits, usableWidth: layout.width > 150, originalTop: layout.top - layout.panelTop < 100 };
+          }).toEqual({ fits: true, usableWidth: true, originalTop: true });
+          expect(layout.fits).toBe(true);
+          expect(layout.width).toBeGreaterThan(150);
+          expect(layout.top - layout.panelTop).toBeLessThan(100);
+          await expect(page.getByRole("link", { name: "Clear search", exact: true })).toBeVisible();
+          console.log("ADMIN_SEARCH_LAYOUT", JSON.stringify({ tab, viewportWidth: width, ...layout }));
+        }
         const nav = page.getByRole("navigation", { name: "Admin list pagination" });
         await expect(page.getByText(expected[0].label, { exact: true })).toBeVisible();
+        await expect(page.getByText(expected.at(-1)!.label, { exact: true })).toHaveCount(0);
         const next = nav.getByRole("link", { name: "Next page", exact: true });
         const href = await next.getAttribute("href");
+        expect(new URL(href!, appBaseURL).searchParams.get("q")).toBe(marker);
         const cursor = new URL(href!, appBaseURL).searchParams.get("cursor")!;
         const decoded = JSON.parse(Buffer.from(cursor, "base64url").toString());
         if (tab === "users") {
@@ -425,6 +463,7 @@ test.describe("Admin dashboard tab behavior", () => {
         await next.click();
         await expect(page.getByText(expected[adminPageSize(tab)].label, { exact: true })).toBeVisible();
         const previousHref = await nav.getByRole("link", { name: "Previous page", exact: true }).getAttribute("href");
+        expect(new URL(previousHref!, appBaseURL).searchParams.get("q")).toBe(marker);
         if (tab === "users") {
           const reverse = JSON.parse(Buffer.from(new URL(previousHref!, appBaseURL).searchParams.get("cursor")!, "base64url").toString());
           expect(reverse.id).toBe(accountReference(expected[50].id));
@@ -437,8 +476,17 @@ test.describe("Admin dashboard tab behavior", () => {
         if (count === adminPageSize(tab) + 1) {
           await expect(nav.getByRole("link", { name: "Next page", exact: true })).toHaveCount(0);
         }
-        await page.getByLabel("Search all records in this tab").fill(expected.at(-1)!.label);
-        await page.getByRole("button", { name: "Search records", exact: true }).click();
+        await page.getByRole("link", { name: "Clear search", exact: true }).click();
+        await expect(page).toHaveURL(new RegExp(`/admin\\?tab=${tab}$`));
+        await expect(searchInput).toHaveValue("");
+        await expect(nav.getByRole("link", { name: "Next page", exact: true })).toBeVisible();
+        await searchInput.fill(expected.at(-1)!.label);
+        expect(new URL(page.url()).searchParams.has("q")).toBe(false);
+        await page.goto(`${appBaseURL}/admin?${new URLSearchParams({ tab, q: marker, cursor })}`);
+        await searchInput.fill(expected.at(-1)!.label);
+        expect(new URL(page.url()).searchParams.get("q")).toBe(marker);
+        expect(new URL(page.url()).searchParams.get("cursor")).toBe(cursor);
+        await page.getByLabel("Search all records in this tab").press("Enter");
         await expect(page.getByText(expected.at(-1)!.label, { exact: true })).toBeVisible();
         expect(new URL(page.url()).searchParams.has("cursor")).toBe(false);
         await expect(nav.getByRole("link", { name: "Next page", exact: true })).toHaveCount(0);
@@ -446,9 +494,11 @@ test.describe("Admin dashboard tab behavior", () => {
         await page.reload();
         await expect(nav.getByRole("status")).toHaveText("No matching records.");
         await page.getByLabel("Search all records in this tab").fill(`${marker}-missing`);
-        await page.getByRole("button", { name: "Search records", exact: true }).click();
+        await page.getByLabel("Search all records in this tab").press("Enter");
         await expect(nav.getByRole("status")).toHaveText("No matching records.");
         await expect(nav.getByRole("link", { name: "First page", exact: true })).toBeVisible();
+        await page.goto(`${appBaseURL}/admin?${new URLSearchParams({ tab, q: marker, cursor })}`);
+        await expect(searchInput).toHaveValue(marker);
         await page.getByRole("tab", { name: tab === "resources" ? "Users" : "Resources", exact: true }).click();
         await expect(page).toHaveURL(tab === "resources" ? /\/admin$/ : /\/admin\?tab=resources$/);
         expect(new URL(page.url()).searchParams.has("q")).toBe(false);
