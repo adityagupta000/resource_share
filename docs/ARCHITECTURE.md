@@ -322,11 +322,13 @@ services are not justified by synthetic scale alone.
 
 `lib/admin-pagination.ts` and `app/(dashboard)/admin/page.tsx` query only the
 active listing. `components/admin/admin-list-pagination.tsx` renders GET
-search/previous/next links. `admin-tabs.tsx` clears search/cursor on tab change.
+search at each original top input and previous/next links below the listing.
+`admin-tabs.tsx` clears search/cursor on tab change.
 Page sizes from `adminPageSize` are users/resources/lost-found/feedback 50,
 audit-log 200, archive 100; fetching one extra row detects continuation. They
-replace historical total-list caps. Existing management-component filters
-operate on the current page; the parent search queries the database.
+replace historical total-list caps. Each tab has one top text-search input
+querying authorized records in the database.
+The remaining dropdown filters operate on the current page.
 
 All lists use timestamp DESC NULLS FIRST, UUID DESC. Archive uses `archived_at`;
 the others use `created_at`. Forward from a null timestamp selects lower UUIDs
