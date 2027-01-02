@@ -1,13 +1,48 @@
+"use client";
+
+import { useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
+import { Input } from "@/components/ui/input";
 import Link from "next/link";
 import type { AdminTab } from "@/lib/admin-tabs";
 
-export function AdminListPagination({ tab, search, previous, next, empty, preview }: {
+const subscribe = () => () => {};
+const hydratedSnapshot = () => true;
+const serverSnapshot = () => false;
+
+export function AdminListSearchInput(props: ComponentProps<typeof Input>) {
+  // Prevent text entered into the streamed HTML from being lost during hydration.
+  const hydrated = useSyncExternalStore(subscribe, hydratedSnapshot, serverSnapshot);
+  return <Input {...props} disabled={!hydrated || props.disabled} />;
+}
+
+export function AdminListSearch({ tab, search, preview, className, children }: {
+  tab: AdminTab;
+  search: string;
+  preview: boolean;
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <form key={`${tab}:${search}`} action="/admin" method="get" className={className}>
+      <input type="hidden" name="tab" value={tab} />
+      {children}
+      {search && !preview && (
+        <Link href={`/admin?${new URLSearchParams({ tab })}`} aria-label="Clear search"
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded bg-background px-1 text-xs underline focus-visible:outline-2">
+          Clear
+        </Link>
+      )}
+      {preview && <span className="sr-only">Preview uses a fixed sample. Dataset search is available in the live workspace.</span>}
+    </form>
+  );
+}
+
+export function AdminListPagination({ tab, search, previous, next, empty }: {
   tab: AdminTab;
   search: string;
   previous: string | null;
   next: string | null;
   empty: boolean;
-  preview: boolean;
 }) {
   const url = (cursor?: string) => {
     const params = new URLSearchParams({ tab });
@@ -17,17 +52,6 @@ export function AdminListPagination({ tab, search, previous, next, empty, previe
   };
   return (
     <div className="space-y-4">
-      {preview ? <p className="text-sm text-muted-foreground">Preview uses a fixed sample. Dataset search is available in the live workspace.</p> : (
-        <form key={`${tab}:${search}`} action="/admin" method="get" className="flex flex-wrap items-end gap-2">
-          <input type="hidden" name="tab" value={tab} />
-          <label className="grid gap-1 text-sm">
-            Search all records in this tab
-            <input name="q" defaultValue={search} maxLength={160} className="rounded-md border bg-background px-3 py-2" />
-          </label>
-          <button type="submit" className="rounded-md border px-3 py-2 text-sm">Search records</button>
-        </form>
-      )}
-      <p className="text-sm text-muted-foreground">Management filters above apply to the current page.</p>
       <nav aria-label="Admin list pagination" className="flex items-center gap-4 text-sm">
         {previous && <Link href={url(previous)}>Previous page</Link>}
         {next && <Link href={url(next)}>Next page</Link>}
