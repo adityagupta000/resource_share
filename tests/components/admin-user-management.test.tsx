@@ -67,7 +67,7 @@ describe("UserManagement", () => {
     jest.clearAllMocks();
   });
 
-  it("keeps moderator search and display limited to names and account references", async () => {
+  it("keeps moderator display private while preparing server-side search", async () => {
     const user = userEvent.setup();
     const { container } = render(
       <UserManagement
@@ -91,9 +91,21 @@ describe("UserManagement", () => {
     ).toBeNull();
 
     await user.type(search, adminUser.email!);
+    expect(search).toHaveValue(adminUser.email);
+    expect(screen.getByText(adminUser.name)).toBeVisible();
     expect(
-      screen.getByText("No users found matching your search."),
-    ).toBeVisible();
+      screen.queryByText("No users found matching your search."),
+    ).not.toBeInTheDocument();
+    expect(container.textContent).not.toContain(adminUser.email);
+    expect(container.textContent).not.toContain(adminUser.roll_number);
+
+    const form = search.closest("form");
+    expect(form).toHaveAttribute("action", "/admin");
+    expect(form).toHaveAttribute("method", "get");
+    expect(Array.from(new FormData(form!).entries())).toEqual([
+      ["tab", "users"],
+      ["q", adminUser.email],
+    ]);
   });
 
   it("submits role changes and reversible suspension actions with reasons", async () => {
