@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { AdminListSearch, AdminListSearchInput } from "@/components/admin/admin-list-pagination";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -22,27 +22,22 @@ interface AdminFeedback {
 }
 
 interface FeedbackManagementProps {
+  search?: string;
   feedback: AdminFeedback[];
   isPreview?: boolean;
 }
 
 export function FeedbackManagement({
+  search = "",
   feedback,
   isPreview = false,
 }: FeedbackManagementProps) {
   const router = useRouter();
-  const [search, setSearch] = useState("");
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [pendingFeedback, setPendingFeedback] = useState<{
     feedback: AdminFeedback;
     trigger: HTMLElement | null;
   } | null>(null);
-
-  const filteredFeedback = feedback.filter(
-    (item) =>
-      item.subject.toLowerCase().includes(search.toLowerCase()) ||
-      item.description.toLowerCase().includes(search.toLowerCase()),
-  );
 
   const getPriorityColor = (priority: string) => {
     const colors: Record<string, { bg: string; text: string; border: string }> =
@@ -158,18 +153,21 @@ export function FeedbackManagement({
 
   return (
     <div className="space-y-4">
-      <div className="relative">
+      <AdminListSearch tab="feedback" search={search} preview={isPreview} className="relative">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          placeholder="Search the latest 50 feedback entries..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="pl-10"
+        <AdminListSearchInput
+          placeholder="Search feedback entries..."
+          name="q"
+          aria-label="Search all records in this tab"
+          defaultValue={search}
+          maxLength={160}
+          disabled={isPreview}
+          className={search ? "pl-10 pr-14" : "pl-10"}
         />
-      </div>
+      </AdminListSearch>
 
       <div className="grid gap-3">
-        {filteredFeedback.map((item) => {
+        {feedback.map((item) => {
           const priorityColor = getPriorityColor(item.priority);
           const typeColor = getTypeColor(item.type);
           const statusColor = getStatusColor(item.status);
@@ -236,7 +234,7 @@ export function FeedbackManagement({
         })}
       </div>
 
-      {filteredFeedback.length === 0 && (
+      {feedback.length === 0 && (
         <Card className="border-2 p-12 text-center bg-muted/30">
           <p className="text-muted-foreground">
             No feedback found matching your search.

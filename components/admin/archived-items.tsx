@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { AdminListSearch, AdminListSearchInput } from "@/components/admin/admin-list-pagination";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -30,6 +30,8 @@ export interface ArchivedItem {
 }
 
 interface ArchivedItemsProps {
+  search?: string;
+  isPreview?: boolean;
   items: ArchivedItem[];
   showSensitiveDetails?: boolean;
 }
@@ -47,51 +49,44 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export function ArchivedItems({
+  search = "",
+  isPreview = false,
   items,
   showSensitiveDetails = false,
 }: ArchivedItemsProps) {
-  const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [reasonFilter, setReasonFilter] = useState("all");
 
   const filtered = items.filter((item) => {
-    const matchesSearch =
-      !search ||
-      item.title.toLowerCase().includes(search.toLowerCase()) ||
-      item.description.toLowerCase().includes(search.toLowerCase()) ||
-      item.category.toLowerCase().includes(search.toLowerCase()) ||
-      item.location.toLowerCase().includes(search.toLowerCase()) ||
-      item.user_name?.toLowerCase().includes(search.toLowerCase()) ||
-      item.account_ref?.toLowerCase().includes(search.toLowerCase()) ||
-      (showSensitiveDetails &&
-        item.user_email?.toLowerCase().includes(search.toLowerCase()));
-
     const matchesStatus =
       statusFilter === "all" || item.status === statusFilter;
 
     const matchesReason =
       reasonFilter === "all" || item.archive_reason === reasonFilter;
 
-    return matchesSearch && matchesStatus && matchesReason;
+    return matchesStatus && matchesReason;
   });
 
   return (
     <div className="space-y-4">
       {/* Filters */}
       <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:items-center">
-        <div className="relative col-span-2 min-w-0 sm:col-span-1 sm:flex-1">
+        <AdminListSearch tab="archive" search={search} preview={isPreview} className="relative col-span-2 min-w-0 sm:col-span-1 sm:flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
+          <AdminListSearchInput
             placeholder={
               showSensitiveDetails
                 ? "Search by title, category, location, or user..."
                 : "Search by title, category, location, or account reference..."
             }
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9"
+            name="q"
+            aria-label="Search all records in this tab"
+            defaultValue={search}
+            maxLength={160}
+            disabled={isPreview}
+            className={search ? "w-full pl-9 pr-14" : "w-full pl-9"}
           />
-        </div>
+        </AdminListSearch>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
           <SelectTrigger className="w-full sm:w-36">
             <SelectValue placeholder="Status" />
