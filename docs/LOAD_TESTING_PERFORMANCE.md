@@ -649,7 +649,7 @@ Source `7635281bbd66165922917aa48becbf1e272dce3e`; the database/search implement
 
 PostgreSQL 17.12 Alpine x86-64, pg_trgm 1.6; Windows Intel Core i5-1340P, 16 logical processors and approximately 16 GB host RAM. Docker 29.10.2 exposed 16 CPUs and 8,139,239,424 guest-memory bytes with no explicit per-container CPU/memory cap. This is finite guest memory, not unlimited capacity. Host utilization was not pinned; no competing build/browser benchmark was intentionally started. The existing PostgreSQL image and initialized schema with 19 forward migrations were reused in a fresh isolated project.
 
-Baseline resource heap/index/total bytes at 100,000 rows were 37,707,776 / 57,786,368 / 95,544,296; candidate 37,707,776 / 77,881,344 / 115,638,272. Additional indexes: title 4,513,792, description 13,787,136, subject 1,794,048 bytes. Sum 20,094,976 / 1,048,576 = 19.1640625 MiB, rounded half-up to six decimal places 19.164063 MiB. At 5,000 rows the extra indexes used 1,613,824 bytes = 1.5390625 MiB. These are pg_relation_size/index measurements, not filesystem allocation or production growth forecasts.
+Baseline resource heap/index/total bytes at 100,000 rows were 37,707,776 / 57,786,368 / 95,543,296; candidate 37,707,776 / 77,881,344 / 115,638,272. Additional indexes: title 4,513,792, description 13,787,136, subject 1,794,048 bytes. Sum 20,094,976 / 1,048,576 = 19.1640625 MiB, rounded half-up to six decimal places 19.164063 MiB. At 5,000 rows the extra indexes used 1,613,824 bytes = 1.5390625 MiB. These are pg_relation_size/index measurements, not filesystem allocation or production growth forecasts.
 
 ### Dataset and SQL semantics
 
@@ -720,7 +720,7 @@ Two 100K-row tables copied with baseline indexes, matching owner foreign key and
 
 | Operation / arm          | Ten execution samples (ms)                                                                  | Median (ms) |
 | ------------------------ | ------------------------------------------------------------------------------------------- | ----------: |
-| insert / write_base      | 251.196, 364.238, 278.020, 287.194, 265.493, 320.045, 263.662, 232.209, 229.326, 328.924    |     271.756 |
+| insert / write_base      | 251.196, 364.238, 278.020, 287.194, 265.493, 320.045, 263.662, 232.209, 229.326, 328.924    |     271.757 |
 | insert / write_candidate | 511.424, 472.820, 465.953, 475.596, 424.800, 469.265, 545.886, 514.789, 481.383, 425.647    |     474.208 |
 | update / write_base      | 1461.290, 821.511, 350.350, 433.725, 246.135, 332.680, 222.190, 514.101, 228.822, 299.976   |     341.515 |
 | update / write_candidate | 1243.018, 1283.306, 1142.426, 693.655, 640.255, 533.540, 828.485, 653.635, 871.660, 568.561 |     761.070 |
