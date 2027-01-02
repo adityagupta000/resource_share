@@ -292,6 +292,7 @@ async function AdminContent({
               </h3>
             </div>
             <UserManagement
+              search={search}
               users={users || []}
               canSearchEmail={isAdmin}
               canEditRoles={isAdmin}
@@ -310,6 +311,7 @@ async function AdminContent({
               </h3>
             </div>
             <ResourceManagement
+              search={search}
               resources={resources || []}
               isPreview={user.isPreview === true}
             />
@@ -325,6 +327,7 @@ async function AdminContent({
               </h3>
             </div>
             <LostFoundManagement
+              search={search}
               items={lostItems || []}
               isPreview={user.isPreview === true}
             />
@@ -340,6 +343,7 @@ async function AdminContent({
               </h3>
             </div>
             <FeedbackManagement
+              search={search}
               feedback={feedback || []}
               isPreview={user.isPreview === true}
             />
@@ -355,8 +359,10 @@ async function AdminContent({
               </h3>
             </div>
             <SecurityAuditLog
+              search={search}
               logs={auditLogs || []}
               showSensitiveDetails={isAdmin}
+              isPreview={user.isPreview === true}
             />
           </TabsContent>
         )}
@@ -370,8 +376,10 @@ async function AdminContent({
               </h3>
             </div>
             <ArchivedItems
+              search={search}
               items={archivedItems || []}
               showSensitiveDetails={isAdmin}
+              isPreview={user.isPreview === true}
             />
           </TabsContent>
         )}
@@ -382,7 +390,6 @@ async function AdminContent({
         previous={previousCursor}
         next={nextCursor}
         empty={rows.length === 0}
-        preview={user.isPreview === true}
       />
     </div>
   );
