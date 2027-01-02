@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { AdminListSearch, AdminListSearchInput } from "@/components/admin/admin-list-pagination";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { DeleteConfirmationDialog } from "@/components/delete-confirmation-dialog";
 import { Search, Trash2, MapPin } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -24,28 +24,22 @@ interface LostItem {
 }
 
 interface LostFoundManagementProps {
+  search?: string;
   items: LostItem[];
   isPreview?: boolean;
 }
 
 export function LostFoundManagement({
+  search = "",
   items,
   isPreview = false,
 }: LostFoundManagementProps) {
   const router = useRouter();
-  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState<{
     itemId: string;
     trigger: HTMLElement | null;
   } | null>(null);
-
-  const filteredItems = items.filter(
-    (item) =>
-      item.title.toLowerCase().includes(search.toLowerCase()) ||
-      item.description.toLowerCase().includes(search.toLowerCase()) ||
-      item.location.toLowerCase().includes(search.toLowerCase())
-  );
 
   const handleDeleteItem = async (
     itemId: string,
@@ -101,18 +95,21 @@ export function LostFoundManagement({
 
   return (
     <div className="space-y-4">
-      <div className="relative">
+      <AdminListSearch tab="lost-found" search={search} preview={isPreview} className="relative">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          placeholder="Search the latest 50 items by title, description, or location..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="pl-10"
+        <AdminListSearchInput
+          placeholder="Search items by title, description, or location..."
+          name="q"
+          aria-label="Search all records in this tab"
+          defaultValue={search}
+          maxLength={160}
+          disabled={isPreview}
+          className={search ? "pl-10 pr-14" : "pl-10"}
         />
-      </div>
+      </AdminListSearch>
 
       <div className="grid gap-3">
-        {filteredItems.map((item) => {
+        {items.map((item) => {
           const statusColor = getStatusColor(item.status);
           return (
             <Card
@@ -196,7 +193,7 @@ export function LostFoundManagement({
         })}
       </div>
 
-      {filteredItems.length === 0 && (
+      {items.length === 0 && (
         <Card className="border-2 p-12 text-center bg-muted/30">
           <p className="text-muted-foreground">
             No items found matching your search.
