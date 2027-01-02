@@ -212,6 +212,27 @@ an unknown persistent database to recover a test fixture.
 
 ## Browser and build verification
 
+The real-admin maintenance-history range-picker case uses the existing live
+GitHub history loader. Outcome charts are required when the workflow tables
+contain runs, and their accessible totals must match those rows. When history
+is empty or unavailable, the case requires the explicit empty/unavailable
+message and no chart; `Run outcomes` appears only when at least one workflow
+has runs. This preserves the UI contract without assuming GitHub always
+returns non-empty data. Range selection, calendar focus, responsive layouts,
+deadlines, one-worker execution and zero retries remain unchanged.
+
+Run only this case with the disposable fixture:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-e2e-disposable.ps1 -Grep 'a real Admin sees the same range picker over the existing run loader' -KeepTempOnFailure
+```
+
+Targeted verification on 2027-01-02: this command ran one Chromium test,
+with **1 passed, 0 failed and 0 skipped** (16.1 seconds). Live history
+contained 9 backup runs and 10 cleanup runs, so this execution exercised
+the chart-present path. Empty/unavailable handling was not exercised by
+this run. No other test suites were rerun for this correction.
+
 `playwright.config.ts` defines Chromium, Firefox, WebKit and two mobile
 projects, with external-base-URL support or a local dev server. The Windows
 disposable entry point intentionally selects Chromium, one worker, no retries,
@@ -318,28 +339,27 @@ against the generated readiness port and executed zero browser tests. Clearing
 the external fixture variables corrected it without application, test or
 runner changes. Keep failure/skip/cancelled/not-triggered states separate.
 
-
 ## Current local verification — 2027-01-01
 
 Verified application/database/runner content from `80b990f2391a4ddd34d2a6d3d03c7bd5ed37bd41`; the separately invoked JavaScript logging test matches correction `f08244b`. Documentation changes do not alter application runtime inputs. This is a separate fresh controlled checkout, not the historical run above. Windows, Node 26.15.1, npm 11.4.2, Docker 29.10.2, Compose 5.8.1, PostgreSQL 17.12, generated TLS/private-storage fixtures and Chromium. Lockfile installation completed with 785 packages added/792 audited in 56.740 command-wall seconds. These npm counts describe this dependency state, not application modules or test coverage.
 
 Each entry below exited zero. Times are Stopwatch whole-command wall seconds; PostgreSQL startup/teardown are separate, auth/DB framework durations can be smaller, and browser includes cached build validation, startup, readiness, tests and teardown. Existing assertions, workers, limits, retries and deadlines were preserved.
 
-| Command | Result | Wall seconds |
-|---|---|---:|
-| `npm run typecheck` | Passed | 15.124 |
-| `npm run lint` | Passed | 14.494 |
-| `npm test` | 1016 passed; 0 failed; 61 database-gated | 97.108 |
-| `npm run test:ci` | 1016 passed; 0 failed; 61 database-gated | 102.543 |
-| `npm run test:auth-runtime (standard)` | 92 passed; 0 failed; 7 database-gated | 10.005 |
-| `npm run test:external-scheduler` | 14 passed; none skipped | 1.275 |
-| `npm audit --json` | Zero reported advisories | 2.720 |
-| `npm run test:integration (all fixture flags)` | 107 passed; 0 failed; 0 database-gated | 43.634 |
-| `node scripts/verify-required-postgres-suites.js <report>` | 8 required suites verified; individual assertions have no skips | 0.185 |
-| `npm run test:auth-runtime (real DB)` | 99 passed; 0 failed; 0 database-gated | 16.438 |
-| `npm run build` | Passed | 28.659 |
-| `npm run test:e2e:disposable` | 114 passed; none failed/skipped/unrun | 341.285 |
-| `npx jest --runInBand --testMatch '**/tests/scripts/seed-admin-logging.test.js'` | 1 passed; 0 failed; 0 database-gated | 16.528 |
+| Command                                                                          | Result                                                          | Wall seconds |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------- | -----------: |
+| `npm run typecheck`                                                              | Passed                                                          |       15.124 |
+| `npm run lint`                                                                   | Passed                                                          |       14.494 |
+| `npm test`                                                                       | 1016 passed; 0 failed; 61 database-gated                        |       97.108 |
+| `npm run test:ci`                                                                | 1016 passed; 0 failed; 61 database-gated                        |      102.543 |
+| `npm run test:auth-runtime (standard)`                                           | 92 passed; 0 failed; 7 database-gated                           |       10.005 |
+| `npm run test:external-scheduler`                                                | 14 passed; none skipped                                         |        1.275 |
+| `npm audit --json`                                                               | Zero reported advisories                                        |        2.720 |
+| `npm run test:integration (all fixture flags)`                                   | 107 passed; 0 failed; 0 database-gated                          |       43.634 |
+| `node scripts/verify-required-postgres-suites.js <report>`                       | 8 required suites verified; individual assertions have no skips |        0.185 |
+| `npm run test:auth-runtime (real DB)`                                            | 99 passed; 0 failed; 0 database-gated                           |       16.438 |
+| `npm run build`                                                                  | Passed                                                          |       28.659 |
+| `npm run test:e2e:disposable`                                                    | 114 passed; none failed/skipped/unrun                           |      341.285 |
+| `npx jest --runInBand --testMatch '**/tests/scripts/seed-admin-logging.test.js'` | 1 passed; 0 failed; 0 database-gated                            |       16.528 |
 
 The standalone JavaScript logging test initially failed because its assertion double-stringified an already JSON-encoded console message, then passed after reading emitted messages directly with every event/code/run-ID and secret-redaction assertion retained. It remains outside default TypeScript test discovery and is not added to the 1,016 default count. No application/logger change was needed. Default and coverage runs each have 109 passed/9 gated suites; real PostgreSQL has 12 passed suites/107 tests, and real auth 10 passed suites/99 tests. Do not sum these overlapping populations.
 
@@ -347,11 +367,11 @@ The standalone JavaScript logging test initially failed because its assertion do
 
 `npm run test:ci -- --json --outputFile=<external-report>` generated `coverage-summary.json` for the configuration described above. Each percentage is reporter-truncated to two decimals from covered/total × 100, not rounded to claim additional reach. `branchesTrue` has a zero denominator and is not used as a project metric.
 
-| Metric | Covered | Total | Calculation | Reported percent |
-|---|---:|---:|---|---:|
-| statements | 4232 | 8526 | 4232 / 8526 × 100 | 49.63% |
-| lines | 4064 | 8145 | 4064 / 8145 × 100 | 49.89% |
-| functions | 576 | 1472 | 576 / 1472 × 100 | 39.13% |
-| branches | 2460 | 5617 | 2460 / 5617 × 100 | 43.79% |
+| Metric     | Covered | Total | Calculation       | Reported percent |
+| ---------- | ------: | ----: | ----------------- | ---------------: |
+| statements |    4232 |  8526 | 4232 / 8526 × 100 |           49.63% |
+| lines      |    4064 |  8145 | 4064 / 8145 × 100 |           49.89% |
+| functions  |     576 |  1472 | 576 / 1472 × 100  |           39.13% |
+| branches   |    2460 |  5617 | 2460 / 5617 × 100 |           43.79% |
 
 This instrumentation population excludes declarations/build/dependencies/tests per `collectCoverageFrom`; unexecuted branches and untested operational/production conditions remain. The generated per-file report defines the actual included population; it is reproducible with the command, not shipped as a committed snapshot. The PostgreSQL delayed-shutdown warning remained and the process exited naturally. Tooling NO_COLOR/FORCE_COLOR warnings remained unsuppressed. No new production deployment, hosted backup freshness check or full off-host recovery drill was performed.

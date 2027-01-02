@@ -281,9 +281,44 @@ test("a real Admin sees the same range picker over the existing run loader", asy
     await selectRangeOption(page, "Last 12 months");
     await expect(page.getByText(/monthly buckets/)).toBeVisible();
     await expect(page.getByText(/latest 10 loaded runs per workflow/)).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Run outcomes" }),
-    ).toBeVisible();
+    const historyCards = page.locator('[data-slot="card"]').filter({
+      has: page.getByText("Latest 10 runs from the main branch.", { exact: true }),
+    });
+    await expect(historyCards).toHaveCount(2);
+    const workflowStates = [];
+    for (const title of ["Backups", "Cleanups"]) {
+      const card = historyCards.filter({
+        has: page.getByText(title, { exact: true }),
+      });
+      await expect(card).toBeVisible();
+      const rowCount = await card.locator("tbody tr").count();
+      expect(rowCount).toBeLessThanOrEqual(10);
+      const chart = page.getByRole("img", {
+        name: new RegExp(`^${title} run outcomes:`),
+      });
+      if (rowCount > 0) {
+        await expect(chart).toBeVisible();
+        await expect(chart).toHaveAccessibleName(
+          new RegExp(`across ${rowCount} runs?$`),
+        );
+      } else {
+        await expect(chart).toHaveCount(0);
+        await expect(
+          card.getByText("No runs are available for this workflow.", { exact: true })
+            .or(card.getByRole("status").filter({
+              hasText: "GitHub Actions history is unavailable right now.",
+            })),
+        ).toBeVisible();
+      }
+      workflowStates.push({ workflow: title, rows: rowCount });
+    }
+    const outcomesHeading = page.getByRole("heading", { name: "Run outcomes" });
+    if (workflowStates.some(({ rows }) => rows > 0)) {
+      await expect(outcomesHeading).toBeVisible();
+    } else {
+      await expect(outcomesHeading).toHaveCount(0);
+    }
+    console.info("MAINTENANCE_HISTORY_INPUT_STATE", JSON.stringify(workflowStates));
     await expect(
       page.getByRole("heading", { name: "Recorded Rollbacks" }),
     ).toBeVisible();
