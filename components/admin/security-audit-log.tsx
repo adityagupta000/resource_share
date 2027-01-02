@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { AdminListSearch, AdminListSearchInput } from "@/components/admin/admin-list-pagination";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -27,6 +27,8 @@ export interface AuditLogEntry {
 }
 
 interface SecurityAuditLogProps {
+  search?: string;
+  isPreview?: boolean;
   logs: AuditLogEntry[];
   showSensitiveDetails: boolean;
 }
@@ -54,32 +56,22 @@ const EVENT_LABELS: Record<string, string> = {
 };
 
 export function SecurityAuditLog({
+  search = "",
+  isPreview = false,
   logs,
   showSensitiveDetails,
 }: SecurityAuditLogProps) {
-  const [search, setSearch] = useState("");
   const [severityFilter, setSeverityFilter] = useState("all");
   const [eventFilter, setEventFilter] = useState("all");
 
   const filtered = logs.filter((log) => {
-    const matchesSearch =
-      !search ||
-      log.event_type.toLowerCase().includes(search.toLowerCase()) ||
-      log.user_name?.toLowerCase().includes(search.toLowerCase()) ||
-      log.actor_ref?.toLowerCase().includes(search.toLowerCase()) ||
-      (showSensitiveDetails &&
-        (log.message?.toLowerCase().includes(search.toLowerCase()) ||
-          log.ip_address?.includes(search) ||
-          log.user_id?.toLowerCase().includes(search.toLowerCase()) ||
-          log.user_email?.toLowerCase().includes(search.toLowerCase())));
-
     const matchesSeverity =
       severityFilter === "all" || log.severity === severityFilter;
 
     const matchesEvent =
       eventFilter === "all" || log.event_type === eventFilter;
 
-    return matchesSearch && matchesSeverity && matchesEvent;
+    return matchesSeverity && matchesEvent;
   });
 
   const uniqueEvents = [...new Set(logs.map((l) => l.event_type))].sort();
@@ -88,19 +80,22 @@ export function SecurityAuditLog({
     <div className="space-y-4">
       {/* Filters */}
       <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:items-center">
-        <div className="relative col-span-2 min-w-0 sm:col-span-1 sm:flex-1">
+        <AdminListSearch tab="audit-log" search={search} preview={isPreview} className="relative col-span-2 min-w-0 sm:col-span-1 sm:flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
+          <AdminListSearchInput
             placeholder={
               showSensitiveDetails
                 ? "Search by event, account, IP, email, or message..."
                 : "Search by event, account reference, or user..."
             }
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9"
+            name="q"
+            aria-label="Search all records in this tab"
+            defaultValue={search}
+            maxLength={160}
+            disabled={isPreview}
+            className={search ? "w-full pl-9 pr-14" : "w-full pl-9"}
           />
-        </div>
+        </AdminListSearch>
         <Select value={severityFilter} onValueChange={setSeverityFilter}>
           <SelectTrigger className="w-full sm:w-40">
             <SelectValue placeholder="Severity" />
@@ -129,8 +124,7 @@ export function SecurityAuditLog({
       </div>
 
       <p className="text-sm text-muted-foreground">
-        Showing {filtered.length} of {logs.length} loaded entries (up to 200
-        most recent; no date filter)
+        Showing {filtered.length} of {logs.length} entries on this page (no date filter)
       </p>
 
       {filtered.length === 0 ? (
