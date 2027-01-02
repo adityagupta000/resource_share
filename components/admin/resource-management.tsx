@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { AdminListSearch, AdminListSearchInput } from "@/components/admin/admin-list-pagination";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { DeleteConfirmationDialog } from "@/components/delete-confirmation-dialog";
 import { Search, Trash2, CheckCircle, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -12,6 +12,7 @@ import { fetchWithCSRF } from "@/lib/csrf";
 import { StaffActionDialog } from "@/components/admin/staff-action-dialog";
 
 interface ResourceManagementProps {
+  search?: string;
   isPreview?: boolean;
   resources: {
     id: string;
@@ -25,11 +26,11 @@ interface ResourceManagementProps {
 }
 
 export function ResourceManagement({
+  search = "",
   resources,
   isPreview = false,
 }: ResourceManagementProps) {
   const router = useRouter();
-  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState<{
     resourceId: string;
@@ -41,12 +42,6 @@ export function ResourceManagement({
     title: string;
     trigger: HTMLElement | null;
   } | null>(null);
-
-  const filteredResources = resources.filter(
-    (resource) =>
-      resource.title.toLowerCase().includes(search.toLowerCase()) ||
-      resource.subject.toLowerCase().includes(search.toLowerCase()),
-  );
 
   const handleDeleteResource = async (
     resourceId: string,
@@ -140,18 +135,21 @@ export function ResourceManagement({
 
   return (
     <div className="space-y-4">
-      <div className="relative">
+      <AdminListSearch tab="resources" search={search} preview={isPreview} className="relative">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          placeholder="Search the latest 50 resources by title or subject..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="pl-10"
+        <AdminListSearchInput
+          placeholder="Search resources by title or subject..."
+          name="q"
+          aria-label="Search all records in this tab"
+          defaultValue={search}
+          maxLength={160}
+          disabled={isPreview}
+          className={search ? "pl-10 pr-14" : "pl-10"}
         />
-      </div>
+      </AdminListSearch>
 
       <div className="grid gap-3">
-        {filteredResources.map((resource) => {
+        {resources.map((resource) => {
           const categoryColor = getCategoryColor(resource.category);
           return (
             <Card
@@ -248,7 +246,7 @@ export function ResourceManagement({
         })}
       </div>
 
-      {filteredResources.length === 0 && (
+      {resources.length === 0 && (
         <Card className="border-2 p-12 text-center bg-muted/30">
           <p className="text-muted-foreground">
             No resources found matching your search.
