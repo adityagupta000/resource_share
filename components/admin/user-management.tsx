@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AdminListSearch, AdminListSearchInput } from "@/components/admin/admin-list-pagination";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +33,7 @@ export interface AdminUser {
 type RoleSelection = NonNullable<AdminUser["role"]> | "unassigned";
 
 interface UserManagementProps {
+  search?: string;
   users: AdminUser[];
   canSearchEmail: boolean;
   canEditRoles: boolean;
@@ -48,6 +50,7 @@ function getRoleMap(users: AdminUser[]) {
 }
 
 export function UserManagement({
+  search = "",
   users,
   canSearchEmail,
   canEditRoles,
@@ -55,7 +58,6 @@ export function UserManagement({
   isPreview = false,
 }: UserManagementProps) {
   const router = useRouter();
-  const [search, setSearch] = useState("");
   const [selectedRoles, setSelectedRoles] = useState(() => getRoleMap(users));
   const [actionReasons, setActionReasons] = useState<Record<string, string>>({});
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
@@ -68,15 +70,6 @@ export function UserManagement({
   useEffect(() => {
     setSelectedRoles(getRoleMap(users));
   }, [users]);
-
-  const filteredUsers = users.filter(
-    (user) =>
-      user.name.toLowerCase().includes(search.toLowerCase()) ||
-      user.account_ref.toLowerCase().includes(search.toLowerCase()) ||
-      (canSearchEmail &&
-        (user.email?.toLowerCase().includes(search.toLowerCase()) ||
-          user.roll_number?.toLowerCase().includes(search.toLowerCase()))),
-  );
 
   const openAction = (
     user: AdminUser,
@@ -197,22 +190,25 @@ export function UserManagement({
   };
   return (
     <div className="space-y-4">
-      <div className="relative">
+      <AdminListSearch tab="users" search={search} preview={isPreview} className="relative">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
+        <AdminListSearchInput
           placeholder={
             canSearchEmail
               ? "Search by name, email, or roll number..."
               : "Search by name or account reference..."
           }
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="h-11 border-border/70 bg-background pl-10"
+          name="q"
+          aria-label="Search all records in this tab"
+          defaultValue={search}
+          maxLength={160}
+          disabled={isPreview}
+          className={search ? "h-11 border-border/70 bg-background pl-10 pr-14" : "h-11 border-border/70 bg-background pl-10"}
         />
-      </div>
+      </AdminListSearch>
 
       <div className="grid gap-3">
-        {filteredUsers.map((user) => {
+        {users.map((user) => {
           const roleColor = getRoleBadgeColor(user.role ?? "unassigned");
           const selectedRole = selectedRoles[user.account_ref] ?? "unassigned";
           const reason = actionReasons[user.account_ref] ?? "";
@@ -364,7 +360,7 @@ export function UserManagement({
         })}
       </div>
 
-      {filteredUsers.length === 0 && (
+      {users.length === 0 && (
         <Card className="border-2 p-12 text-center bg-muted/30">
           <p className="text-muted-foreground">
             No users found matching your search.
